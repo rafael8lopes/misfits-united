@@ -4,19 +4,35 @@ import type { ViewState } from './match-view';
 
 const FOLLOW_RATE = 6;
 const ZOOM_RATE = 2.5;
+const MENU_RADIUS = 60;
 
 export function createCamera(scene: Scene): ArcRotateCamera {
-  const camera = new ArcRotateCamera('camera', CAMERA_ALPHA, CAMERA_BETA, 45, Vector3.Zero(), scene);
+  const camera = new ArcRotateCamera('camera', CAMERA_ALPHA, CAMERA_BETA, MENU_RADIUS, Vector3.Zero(), scene);
   camera.fov = CAMERA_FOV;
   camera.minZ = 1;
   camera.maxZ = 400;
   return camera;
 }
 
-/** Eases the camera toward the pose computed from the interpolated view. Cosmetic only; the simulation never reads it. */
-export function followAction(camera: ArcRotateCamera, view: ViewState, dtSeconds: number, snap: boolean): void {
+/** Frames the whole pitch for the menu. */
+export function resetCamera(camera: ArcRotateCamera): void {
+  camera.target.set(0, 0, 0);
+  camera.radius = MENU_RADIUS;
+}
+
+/**
+ * Eases the camera toward the pose computed from the interpolated view. Cosmetic only; the simulation never
+ * reads it. It follows the ball and zooms out to keep the controlled player in view.
+ */
+export function followAction(
+  camera: ArcRotateCamera,
+  view: ViewState,
+  controlled: number,
+  dtSeconds: number,
+  snap: boolean,
+): void {
   const ball = view.balls[0];
-  const player = view.players[0];
+  const player = view.players[controlled];
   if (!ball || !player) return;
 
   const pose = computeRigPose({ ball, player });

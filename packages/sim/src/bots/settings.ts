@@ -1,0 +1,27 @@
+/** How well the bots play. Difficulty levels only change these numbers, never the attributes of the characters. */
+export interface BotSettings {
+  /** Ticks between tactical decisions such as shooting or passing. */
+  readonly reactionTicks: number;
+  /** Random error added to the direction of shots and passes. */
+  readonly aimErrorRadians: number;
+  /** Ticks between the keeper re-reading the ball. */
+  readonly keeperReactionTicks: number;
+  /** Random error, in metres, in where the keeper thinks a shot will cross the line. */
+  readonly keeperReadErrorMetres: number;
+  /** Distance to goal within which a bot with the ball starts a shot. */
+  readonly shootRange: number;
+  /** Distance to an opponent at which a bot with the ball feels pressured. */
+  readonly pressureRange: number;
+  /** Ticks between tackle attempts. */
+  readonly tackleCooldownTicks: number;
+}
+
+export const MEDIUM_BOT: BotSettings = {
+  reactionTicks: 8,
+  aimErrorRadians: 0.1,
+  keeperReactionTicks: 14,
+  keeperReadErrorMetres: 1.2,
+  shootRange: 22,
+  pressureRange: 3,
+  tackleCooldownTicks: 40,
+};

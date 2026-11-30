@@ -47,3 +47,69 @@ export const KICK = {
   /** Ticks of holding the shoot button for a full-power shot. */
   fullChargeTicks: 54,
 } as const;
+
+export const MATCH = {
+  defaultSeconds: 180,
+  goldenGoalSeconds: 60,
+  /** Frozen countdown before the first kick-off and after each goal. */
+  openingCountdownTicks: 120,
+  resumeCountdownTicks: 60,
+  celebrationTicks: 180,
+} as const;
+
+export const COMBAT = {
+  maxHealth: 100,
+  knockdownTicks: 180,
+  stumbleTicks: 30,
+  /** Grace period after getting up, so nobody is chain-knocked-down. */
+  recoveryImmunityTicks: 60,
+  /** A player knocked down by reaching zero health returns with this fraction of maximum health. */
+  healthAfterKnockdown: 0.5,
+  /** Placeholder until attributes arrive in M3. */
+  strength: 1,
+  /** Seeded random contribution to a body contact, on top of strength. */
+  rollRange: 0.6,
+  /** Closest two players may stand before they push each other apart. */
+  separationDistance: 1.0,
+  stumbleSpeedFactor: 0.35,
+  recoverySpeedFactor: 0.3,
+} as const;
+
+export const LOB = { speed: 13, loft: 0.6 } as const;
+
+export interface ActionSpec {
+  /** Ticks the action drives movement. */
+  readonly ticks: number;
+  readonly speed: number;
+  /** Distance ahead of the player's centre that can touch things. */
+  readonly reach: number;
+  /** Ticks before another action is possible. */
+  readonly recovery: number;
+  readonly stamina: number;
+  readonly damage: number;
+  readonly strengthBonus: number;
+  /** Tackle immunity granted to the player while and just after the action. */
+  readonly immunity: number;
+}
+
+export const ACTIONS = {
+  standing: { ticks: 8, speed: 8, reach: 1.1, recovery: 20, stamina: 6, damage: 8, strengthBonus: 0, immunity: 0 },
+  slide: { ticks: 20, speed: 12, reach: 1.3, recovery: 45, stamina: 12, damage: 14, strengthBonus: 0.3, immunity: 0 },
+  shoulder: { ticks: 8, speed: 11, reach: 1.0, recovery: 24, stamina: 10, damage: 10, strengthBonus: 0.15, immunity: 0 },
+  dash: { ticks: 10, speed: 12, reach: 0, recovery: 6, stamina: 15, damage: 0, strengthBonus: 0, immunity: 18 },
+  spin: { ticks: 14, speed: 0, reach: 0, recovery: 6, stamina: 15, damage: 0, strengthBonus: 0, immunity: 22 },
+} as const satisfies Record<string, ActionSpec>;
+
+export type ActionKind = keyof typeof ACTIONS;
+
+/** Radius around the tackler's tip within which a ball counts as touched. */
+export const TACKLE_BALL_TOUCH_RADIUS = 0.7;
+
+export const KEEPER = {
+  /** The keeper stays inside this box in front of their goal. */
+  areaHalfWidth: 8,
+  areaDepth: 5.5,
+  pickupReach: 1.7,
+  pickupMaxBallHeight: 2.4,
+  speed: 8,
+} as const;

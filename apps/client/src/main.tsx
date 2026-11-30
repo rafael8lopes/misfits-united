@@ -1,0 +1,58 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createCamera } from './camera';
+import { createEngine } from './engine';
+import { Game } from './game';
+import { KeyboardInput } from './input';
+import { buildPitchScene } from './pitch';
+import { DEFAULT_ARENA } from '@spf/sim';
+import { App } from './ui/App';
+import './ui/styles.css';
+
+declare global {
+  interface Window {
+    /** Exposed in development so end-to-end tests can read the simulation. */
+    __spf?: { game: Game };
+  }
+}
+
+async function boot(): Promise<void> {
+  const canvas = document.getElementById('game-canvas');
+  const root = document.getElementById('root');
+  if (!(canvas instanceof HTMLCanvasElement) || !root) {
+    throw new Error('Missing #game-canvas or #root element');
+  }
+
+  const preferWebGPU = new URLSearchParams(window.location.search).get('renderer') === 'webgpu';
+  const { engine, renderer } = await createEngine(canvas, preferWebGPU);
+
+  const scene = buildPitchScene(engine, DEFAULT_ARENA);
+  const camera = createCamera(scene);
+  const input = new KeyboardInput(window);
+  const game = new Game(engine, scene, camera, input);
+  if (import.meta.env.DEV) window.__spf = { game };
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && !event.repeat) game.togglePause();
+  });
+  window.addEventListener('blur', () => game.pause());
+  window.addEventListener('resize', () => engine.resize());
+
+  createRoot(root).render(
+    <StrictMode>
+      <App game={game} />
+    </StrictMode>,
+  );
+
+  engine.runRenderLoop(() => game.tick(performance.now()));
+
+  document.body.dataset.renderer = renderer;
+  scene.executeWhenReady(() => {
+    document.body.dataset.ready = 'true';
+  });
+}
+
+boot().catch((error: unknown) => {
+  document.body.dataset.error = error instanceof Error ? error.message : String(error);
+  console.error(error);
+});

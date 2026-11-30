@@ -3,8 +3,8 @@ export const CAMERA_ALPHA = -Math.PI / 4;
 export const CAMERA_BETA = Math.PI / 3.6;
 export const CAMERA_FOV = 0.55;
 
-const MIN_RADIUS = 38;
-const MAX_RADIUS = 62;
+const MIN_RADIUS = 46;
+const MAX_RADIUS = 72;
 /** Extra distance per metre between the ball and the controlled character. */
 const ZOOM_PER_METRE = 0.9;
 const LOOK_AHEAD_SECONDS = 0.25;

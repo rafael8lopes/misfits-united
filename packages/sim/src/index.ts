@@ -1,5 +1,8 @@
 export * from './arena';
+export * from './bots';
+export * from './combat';
 export * from './commands';
+export * from './formation';
 export * from './hash';
 export * from './loop';
 export * from './physics/custom-world';
@@ -7,3 +10,4 @@ export * from './physics/world';
 export * from './rng';
 export * from './simulation';
 export * from './tuning';
+export * from './types';

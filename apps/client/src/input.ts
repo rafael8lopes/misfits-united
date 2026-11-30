@@ -11,8 +11,10 @@ const MOVE_KEYS = {
 const SPRINT_KEYS = ['ShiftLeft', 'ShiftRight'];
 const PASS_KEY = 'KeyJ';
 const SHOOT_KEY = 'KeyK';
+const LOB_KEY = 'KeyL';
+const TRICK_KEY = 'Space';
 
-const HANDLED = new Set<string>([...Object.values(MOVE_KEYS).flat(), ...SPRINT_KEYS, PASS_KEY, SHOOT_KEY]);
+const HANDLED = new Set<string>([...Object.values(MOVE_KEYS).flat(), ...SPRINT_KEYS, PASS_KEY, SHOOT_KEY, LOB_KEY, TRICK_KEY]);
 
 /** Turns held keys into the simulation's per-tick command. Keys are fixed for now; rebinding arrives in M7. */
 export class KeyboardInput {
@@ -42,6 +44,8 @@ export class KeyboardInput {
       sprint: down(SPRINT_KEYS),
       pass: this.held.has(PASS_KEY),
       shoot: this.held.has(SHOOT_KEY),
+      lob: this.held.has(LOB_KEY),
+      trick: this.held.has(TRICK_KEY),
     };
   }
 }

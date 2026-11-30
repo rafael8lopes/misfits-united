@@ -42,7 +42,7 @@ describe('computeRigPose', () => {
     const far = computeRigPose({ ball: { x: 0, z: 0, ...still }, player: { x: 20, z: 0 } });
     const farthest = computeRigPose({ ball: { x: 0, z: 0, ...still }, player: { x: 500, z: 0 } });
     expect(far.radius).toBeGreaterThan(near.radius);
-    expect(farthest.radius).toBe(62);
+    expect(farthest.radius).toBe(72);
   });
 });
 

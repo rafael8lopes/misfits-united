@@ -32,8 +32,8 @@ describe('CustomPhysicsWorld', () => {
     const { ball, run } = setup([0, BALL.radius, 0], [0, 0, 6]);
     run(4);
     expect(ball().vz).toBe(0);
-    // v² / (2a) = 6 m
-    expect(ball().z).toBeCloseTo(6, 0);
+    // v² / (2a)
+    expect(ball().z).toBeCloseTo(36 / (2 * BALL.rollingDeceleration), 0);
   });
 
   it('keeps a hard shot inside the side boards', () => {

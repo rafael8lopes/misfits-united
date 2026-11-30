@@ -1,32 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
 import { hashSnapshot } from './hash';
-import { Simulation, type SimEvent } from './simulation';
+import type { Simulation } from './simulation';
+import { forward, pickUpBall, player, run, solo } from './test-helpers';
 import { BALL, KICK, PLAYER } from './tuning';
 
-const forward: PlayerCommand = { ...NEUTRAL_COMMAND, moveZ: 1 };
-
-function player(sim: Simulation) {
-  const first = sim.players[0];
-  if (!first) throw new Error('no player');
-  return first;
-}
-
-function run(sim: Simulation, command: PlayerCommand, ticks: number): SimEvent[] {
-  const events: SimEvent[] = [];
-  for (let i = 0; i < ticks; i++) events.push(...sim.step([command]));
-  return events;
-}
-
-/** Walks onto the loose centre ball so the player is carrying it. */
-function pickUpBall(sim: Simulation): void {
-  run(sim, forward, 60);
-  if (player(sim).carriedBallId === null) throw new Error('expected the player to carry the ball');
-}
-
-describe('Simulation', () => {
+describe('Simulation (one player)', () => {
   it('picks up a loose ball automatically and keeps it in front of the player', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = solo();
     pickUpBall(sim);
     run(sim, forward, 30);
 
@@ -38,7 +19,7 @@ describe('Simulation', () => {
   });
 
   it('scores from a full-charge shot taken from the centre circle', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = solo();
     pickUpBall(sim);
 
     run(sim, { ...NEUTRAL_COMMAND, shoot: true }, KICK.fullChargeTicks);
@@ -50,10 +31,10 @@ describe('Simulation', () => {
 
   it('shoots harder after a longer charge', () => {
     const speedAfter = (chargeTicks: number): number => {
-      const sim = new Simulation({ seed: 1 });
+      const sim = solo();
       pickUpBall(sim);
       run(sim, { ...NEUTRAL_COMMAND, shoot: true }, chargeTicks);
-      const [kick] = run(sim, NEUTRAL_COMMAND, 1);
+      const kick = run(sim, NEUTRAL_COMMAND, 1).find((event) => event.type === 'kick');
       if (kick?.type !== 'kick') throw new Error('expected a kick');
       return kick.speed;
     };
@@ -63,7 +44,7 @@ describe('Simulation', () => {
   });
 
   it('passes along the facing direction and does not pick the ball straight back up', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = solo();
     pickUpBall(sim);
 
     const events = run(sim, { ...NEUTRAL_COMMAND, pass: true }, 1);
@@ -71,22 +52,29 @@ describe('Simulation', () => {
     expect(player(sim).carriedBallId).toBeNull();
 
     run(sim, NEUTRAL_COMMAND, 5);
-    const ball = sim.balls[0];
-    expect(ball?.vz).toBeGreaterThan(5);
+    expect(sim.balls[0]?.vz).toBeGreaterThan(5);
     expect(player(sim).carriedBallId).toBeNull();
   });
 
   it('only passes on the rising edge of the button', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = solo();
     pickUpBall(sim);
-    const hold = { ...NEUTRAL_COMMAND, pass: true };
 
-    const kicks = run(sim, hold, 3).filter((event) => event.type === 'kick');
+    const kicks = run(sim, { ...NEUTRAL_COMMAND, pass: true }, 3).filter((event) => event.type === 'kick');
     expect(kicks).toHaveLength(1);
   });
 
+  it('lobs the ball high', () => {
+    const sim = solo();
+    pickUpBall(sim);
+
+    run(sim, { ...NEUTRAL_COMMAND, lob: true }, 1);
+    run(sim, NEUTRAL_COMMAND, 20);
+    expect(sim.balls[0]?.y).toBeGreaterThan(2);
+  });
+
   it('drains stamina while sprinting and locks sprint until it recovers', () => {
-    const sim = new Simulation({ seed: 1, players: [{ team: 0, x: 0, z: -30 }] });
+    const sim = solo(1, -30);
     const sprint = { ...NEUTRAL_COMMAND, moveX: 1, sprint: true };
 
     run(sim, sprint, 60);
@@ -98,29 +86,28 @@ describe('Simulation', () => {
     }
     expect(player(sim).sprintLocked).toBe(true);
 
-    const lockedSpeed = (run(sim, sprint, 40), Math.hypot(player(sim).vx, player(sim).vz));
-    expect(lockedSpeed).toBeLessThanOrEqual(PLAYER.runSpeed + 1e-6);
+    run(sim, sprint, 40);
+    expect(Math.hypot(player(sim).vx, player(sim).vz)).toBeLessThanOrEqual(PLAYER.runSpeed + 1e-6);
   });
 
   it('keeps the player and a carried ball inside the pitch', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = solo();
     run(sim, { ...NEUTRAL_COMMAND, moveX: 1, moveZ: 1, sprint: true }, 600);
 
     expect(Math.abs(player(sim).x)).toBeLessThanOrEqual(sim.arena.halfWidth - PLAYER.radius + 1e-9);
     expect(Math.abs(player(sim).z)).toBeLessThanOrEqual(sim.arena.halfLength - PLAYER.radius + 1e-9);
-    const ball = sim.balls[0];
-    expect(Math.abs(ball?.x ?? 99)).toBeLessThanOrEqual(sim.arena.halfWidth - BALL.radius + 1e-9);
+    expect(Math.abs(sim.balls[0]?.x ?? 99)).toBeLessThanOrEqual(sim.arena.halfWidth - BALL.radius + 1e-9);
   });
 });
 
 describe('replay determinism', () => {
-  /** A scripted input stream: pick up the ball, dribble, charge and shoot, then run around. */
+  /** A scripted input stream: pick up the ball, dribble, charge and shoot, then run around after the goal. */
   function script(tick: number): PlayerCommand {
     if (tick < 60) return forward;
     if (tick < 90) return { ...NEUTRAL_COMMAND, moveZ: 1, sprint: true };
     if (tick < 140) return { ...NEUTRAL_COMMAND, shoot: true };
     if (tick < 200) return NEUTRAL_COMMAND;
-    if (tick < 400) return { ...NEUTRAL_COMMAND, moveX: Math.sin(tick / 20), moveZ: Math.cos(tick / 20) };
+    if (tick < 700) return { ...NEUTRAL_COMMAND, moveX: Math.sin(tick / 20), moveZ: Math.cos(tick / 20) };
     return NEUTRAL_COMMAND;
   }
 
@@ -129,29 +116,29 @@ describe('replay determinism', () => {
   }
 
   it('produces the same final state hash on every run', () => {
-    const a = new Simulation({ seed: 42 });
-    const b = new Simulation({ seed: 42 });
-    play(a, 0, 600);
-    play(b, 0, 600);
+    const a = solo(42);
+    const b = solo(42);
+    play(a, 0, 800);
+    play(b, 0, 800);
     expect(hashSnapshot(a.snapshot())).toBe(hashSnapshot(b.snapshot()));
   });
 
   it('matches the stored regression hash', () => {
-    const sim = new Simulation({ seed: 42 });
-    play(sim, 0, 600);
+    const sim = solo(42);
+    play(sim, 0, 800);
     expect(sim.goals).toEqual([1, 0]);
-    expect(hashSnapshot(sim.snapshot())).toBe('e8b612a0');
+    expect(hashSnapshot(sim.snapshot())).toBe('b2324863');
   });
 
   it('resumes from a mid-match snapshot to the same final state', () => {
-    const full = new Simulation({ seed: 7 });
-    play(full, 0, 600);
+    const full = solo(7);
+    play(full, 0, 800);
 
-    const first = new Simulation({ seed: 7 });
+    const first = solo(7);
     play(first, 0, 300);
-    const resumed = new Simulation({ seed: 0 });
+    const resumed = solo(0);
     resumed.restore(first.snapshot());
-    play(resumed, 300, 600);
+    play(resumed, 300, 800);
 
     expect(hashSnapshot(resumed.snapshot())).toBe(hashSnapshot(full.snapshot()));
   });

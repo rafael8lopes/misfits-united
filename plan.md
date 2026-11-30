@@ -116,9 +116,9 @@ A team is four different outfield characters plus a generic bot goalkeeper (A9).
 | Move | WASD or arrow keys (relative to the camera) |
 | Sprint | Shift |
 | Pass (with the ball) / call for pass (teammate has it) | J |
-| Shoot (hold to charge) / tackle (defending) | K |
-| Lob or through ball / slide tackle (defending) | L |
-| Dribble trick | Space |
+| Shoot (hold to charge) with the ball / standing tackle without it | K |
+| Lob (with the ball) / slide tackle (without it) | L |
+| Dribble trick: dash while moving, spin when standing (with the ball) / shoulder charge (without it) | Space |
 | Use power-up | E |
 | Use signature power | F |
 | Pause (offline only) | Esc |
@@ -255,6 +255,34 @@ Each milestone ends with something playable. Art runs as a parallel track from M
 
 Sizes are relative effort, not dates. M2 and M4 carry the most technical risk.
 
+### 5.2 M2 status
+
+M2 is built and playable from the menu: pick 3, 4 or 5 minutes and a position, kick off, play against nine bots, and reach a result screen with a rematch. Esc pauses.
+
+**What is in the simulation (`packages/sim`)**
+- Two teams of five (a bot keeper plus four outfield players), a formation (one defender, two midfielders, one striker), kick-off with the ball on the centre spot, and a countdown.
+- Match clock, goal celebration with the clock stopped, restart with the conceding team on the ball, golden goal for up to 60 seconds, then a draw (A20).
+- Tackles, shoulder charges, a dash and spin trick with a tackle-immunity window, lobs, health and knockdowns, stamina costs, player spacing, and call for pass (A4, A18).
+- Bots as role-based state machines and a keeper controller (A14), driven by `BotDriver`. The driver emits the same commands as a human, so it runs headless.
+
+**What is in the client (`apps/client`)**: a React menu, HUD, pause and result screens on a Zustand store; the `Game` controller that owns the match; ten player meshes with the human's character ringed.
+
+**Verified:** 58 simulation tests, including a 12-match bot soak that checks every tick for invalid state and dead balls, and 8 browser tests covering the menu, kick-off, movement, pause, full time and rematch.
+
+**Choices made while building (change any of these)**
+- Key mapping: with the ball, J passes, K shoots, L lobs and Space dashes or spins; without it, K is a standing tackle, L a slide and Space a shoulder charge.
+- Damage per contact: standing 8, slide 14, shoulder 10, applied to both players. The weaker side (strength plus a seeded roll) is knocked down for 3 seconds; the other stumbles for 0.5 seconds.
+- Keepers do not tackle and stay inside their goal area. They catch within 1.7 m up to 2.4 m high.
+- The position choice is made in the menu. The "swap with a bot" flow is that menu choice; there is no mid-match swap.
+- Bot matches currently average about 3.6 goals and about 60 tackles in 3 minutes. Roughly 11% of player time is spent knocked down, which is on the high side and is a balance item for M3.
+
+**Not done yet**
+- Off-screen arrow for the human's character (A19); only the highlight ring exists.
+- Curved shots, through balls and the goalkeeper dive.
+- Easy and hard bots (A14): there is one level.
+- Real art, animation and sound. R5 (a rigged, animated character) is still unproven.
+- A manual playtest of how the bots and the pace feel.
+
 ### 5.1 M1 status
 
 M1 is built: pitch, boards, goals, a sticky-possession ball, one character with move, sprint (with stamina), pass and a charged shot, a ball-following camera rig, keyboard input and a plain DOM HUD. The simulation is headless, seeded and snapshot-able, and a replay test pins a state hash.
@@ -314,5 +342,5 @@ These are goals to measure against, not measured results.
 ## 9. Next steps
 
 1. M0 is built and the GitHub Pages site is live.
-2. M1 is built (see 5.1). Remaining before M2: a manual playtest of the ball feel, then tuning in `packages/sim/src/tuning.ts`.
-3. Start M2: 5v5 with bots. Prove R5 first with one rigged, animated, toon-shaded character.
+2. M1 and M2 are built (see 5.1 and 5.2). Remaining before M3: a manual playtest of ball feel, bots and pace, then tuning in `packages/sim/src/tuning.ts` and `packages/sim/src/bots/settings.ts`.
+3. Start M3: attributes, five characters, the effect system, orb and star pickups. Prove R5 first with one rigged, animated, toon-shaded character.

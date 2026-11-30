@@ -4,85 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Super Power Football</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        overflow: hidden;
-        background: #0a0f1a;
-        font-family: system-ui, sans-serif;
-        color: #fff;
-      }
-      #game-canvas {
-        width: 100vw;
-        height: 100vh;
-        display: block;
-        outline: none;
-      }
-      #hud {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-      }
-      #hud-score {
-        position: absolute;
-        top: 16px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 32px;
-        font-weight: 700;
-        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
-      }
-      .hud-bars {
-        position: absolute;
-        left: 16px;
-        bottom: 16px;
-        width: 220px;
-        display: grid;
-        gap: 6px;
-        font-size: 12px;
-      }
-      .hud-bar {
-        height: 10px;
-        background: rgba(0, 0, 0, 0.5);
-        border-radius: 5px;
-        overflow: hidden;
-      }
-      .hud-bar > div {
-        height: 100%;
-      }
-      #hud-stamina {
-        background: #3ddc84;
-      }
-      #hud-stamina[data-locked='true'] {
-        background: #e5484d;
-      }
-      #hud-charge {
-        background: #ffb224;
-      }
-      #hud-help {
-        position: absolute;
-        right: 16px;
-        bottom: 16px;
-        font-size: 12px;
-        opacity: 0.8;
-        text-align: right;
-      }
-    </style>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
-    <div id="hud">
-      <div id="hud-score">Goals <span id="hud-goals">0</span></div>
-      <div class="hud-bars">
-        <div>Stamina</div>
-        <div class="hud-bar"><div id="hud-stamina"></div></div>
-        <div>Shot power</div>
-        <div class="hud-bar"><div id="hud-charge"></div></div>
-      </div>
-      <div id="hud-help">WASD / arrows: move &middot; Shift: sprint &middot; J: pass &middot; K: hold to charge, release to shoot</div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
