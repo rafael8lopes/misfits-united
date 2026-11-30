@@ -1,17 +1,18 @@
+import type { Phase, TeamId } from '@spf/sim';
 import { create } from 'zustand';
 
-export type Screen = 'menu' | 'playing' | 'paused' | 'result';
+type Screen = 'menu' | 'playing' | 'paused' | 'result';
 
 /** The human's formation slot (1 to 4), or random. The keeper is always a bot. */
 export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
 
-export interface MatchSettings {
+interface MatchSettings {
   readonly minutes: 3 | 4 | 5;
   readonly position: PositionChoice;
 }
 
 export interface HudState {
-  readonly phase: 'countdown' | 'playing' | 'goal' | 'ended';
+  readonly phase: Phase;
   /** Whole seconds left on the countdown, or 0. */
   readonly countdown: number;
   readonly clockSeconds: number;
@@ -26,9 +27,9 @@ export interface HudState {
   readonly slot: number;
 }
 
-export interface MatchResult {
+interface MatchResult {
   readonly score: readonly [number, number];
-  readonly winner: 0 | 1 | null;
+  readonly winner: TeamId | null;
   readonly goldenGoal: boolean;
 }
 

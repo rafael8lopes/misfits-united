@@ -1,10 +1,11 @@
 import type { MatchSnapshot } from './simulation';
+import { ACTIONS } from './tuning';
+import { PHASES } from './types';
 
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
-const PHASES = ['countdown', 'playing', 'goal', 'ended'] as const;
-const ACTIONS_BY_INDEX = ['none', 'standing', 'slide', 'shoulder', 'dash', 'spin'] as const;
+const ACTION_CODES = ['none', ...Object.keys(ACTIONS)];
 
 /** Stable 32-bit FNV-1a hash of a snapshot, for replay regression tests. Hex string. */
 export function hashSnapshot(snapshot: MatchSnapshot): string {
@@ -54,7 +55,7 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
       player.calling ? 1 : 0,
       player.kickLockout,
       player.carriedBallId ?? -1,
-      ACTIONS_BY_INDEX.indexOf(player.action),
+      ACTION_CODES.indexOf(player.action),
       player.actionTicks,
       player.actionDirX,
       player.actionDirZ,

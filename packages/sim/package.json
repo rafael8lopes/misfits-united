@@ -10,11 +10,9 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p spike",
     "test": "vitest run --passWithNoTests"
   },
-  "dependencies": {
-    "@babylonjs/core": "^9.38.0",
-    "@babylonjs/havok": "^1.3.14"
-  },
   "devDependencies": {
+    "@babylonjs/core": "^9.38.0",
+    "@babylonjs/havok": "^1.3.14",
     "@types/node": "^26.6.11",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

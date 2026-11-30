@@ -36,8 +36,13 @@ export function followAction(
   if (!ball || !player) return;
 
   const pose = computeRigPose({ ball, player });
-  const follow = snap ? 1 : 1 - Math.exp(-FOLLOW_RATE * dtSeconds);
-  camera.target.x += (pose.x - camera.target.x) * follow;
-  camera.target.z += (pose.z - camera.target.z) * follow;
-  camera.radius = snap ? pose.radius : smooth(camera.radius, pose.radius, ZOOM_RATE, dtSeconds);
+  if (snap) {
+    camera.target.x = pose.x;
+    camera.target.z = pose.z;
+    camera.radius = pose.radius;
+    return;
+  }
+  camera.target.x = smooth(camera.target.x, pose.x, FOLLOW_RATE, dtSeconds);
+  camera.target.z = smooth(camera.target.z, pose.z, FOLLOW_RATE, dtSeconds);
+  camera.radius = smooth(camera.radius, pose.radius, ZOOM_RATE, dtSeconds);
 }

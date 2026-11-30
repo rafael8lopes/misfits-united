@@ -5,7 +5,6 @@ export type TeamId = 0 | 1;
 export type Role = 'keeper' | 'outfield';
 
 export const KEEPER_SLOT = 0;
-export const OUTFIELD_SLOTS = [1, 2, 3, 4] as const;
 export const STRIKER_SLOT = 4;
 
 export const SLOT_NAMES = ['Goalkeeper', 'Defender', 'Left midfielder', 'Right midfielder', 'Striker'] as const;
@@ -38,15 +37,25 @@ export function attackSign(team: TeamId): 1 | -1 {
 }
 
 export function homePosition(arena: ArenaConfig, team: TeamId, slot: number): { x: number; z: number } {
-  const spot = FORMATION[slot] ?? FORMATION[1]!;
-  const sign = attackSign(team);
-  return { x: sign * spot.x * arena.halfWidth, z: sign * spot.z * arena.halfLength };
+  const spot = formationSlot(slot);
+  return toWorld(arena, team, spot.x, spot.z);
 }
 
 export function kickoffPosition(arena: ArenaConfig, team: TeamId, slot: number): { x: number; z: number } {
-  const spot = FORMATION[slot] ?? FORMATION[1]!;
+  const spot = formationSlot(slot);
+  return toWorld(arena, team, spot.x, spot.kickoffZ);
+}
+
+function formationSlot(slot: number): FormationSlot {
+  const spot = FORMATION[slot];
+  if (!spot) throw new RangeError(`No formation slot ${slot}`);
+  return spot;
+}
+
+/** Converts team-relative fractions of the half pitch into world metres. */
+function toWorld(arena: ArenaConfig, team: TeamId, x: number, z: number): { x: number; z: number } {
   const sign = attackSign(team);
-  return { x: sign * spot.x * arena.halfWidth, z: sign * spot.kickoffZ * arena.halfLength };
+  return { x: sign * x * arena.halfWidth, z: sign * z * arena.halfLength };
 }
 
 /** Where the kicking team's striker stands so the carried ball sits exactly on the centre spot. */

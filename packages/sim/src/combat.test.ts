@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
-import { Simulation, type MatchSnapshot } from './simulation';
-import { scenario, player, runAll } from './test-helpers';
+import type { Simulation } from './simulation';
+import { patchPlayer, placeBall, player, runAll, scenario } from './test-helpers';
 import { ACTIONS, COMBAT, KEEPER, PLAYER } from './tuning';
-import type { PlayerState, SimEvent } from './types';
-
-/** Overwrites fields of one player in a running simulation. */
-function tweak(sim: Simulation, index: number, patch: Partial<PlayerState>): void {
-  const snap: MatchSnapshot = sim.snapshot();
-  sim.restore({ ...snap, players: snap.players.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
-}
+import type { SimEvent } from './types';
 
 const still: PlayerCommand = NEUTRAL_COMMAND;
 
@@ -71,16 +65,15 @@ describe('tackles', () => {
     const events = tackleWhenClose(sim, 'shoot', 2.3);
 
     const hit = events.find((e) => e.type === 'tackle');
-    expect(hit).toBeDefined();
+    if (hit?.type !== 'tackle') throw new Error('expected a body contact');
     expect(player(sim, 0).health).toBe(COMBAT.maxHealth - ACTIONS.standing.damage);
     expect(player(sim, 1).health).toBe(COMBAT.maxHealth - ACTIONS.standing.damage);
 
-    const downs = sim.players.filter((p) => p.down > 0);
-    expect(downs).toHaveLength(1);
-    expect(downs[0]?.id).toBe(hit?.type === 'tackle' ? hit.loserId : -1);
-    const stumbling = sim.players.filter((p) => p.stumble > 0);
-    expect(stumbling.length).toBeLessThanOrEqual(1);
-    expect(player(sim, 1).carriedBallId === null || player(sim, 1).down === 0).toBe(true);
+    const loser = player(sim, hit.loserId);
+    const winner = player(sim, hit.loserId === 0 ? 1 : 0);
+    expect(loser.down).toBeGreaterThan(0);
+    expect(loser.carriedBallId).toBeNull();
+    expect(winner.down).toBe(0);
   });
 
   it('passes through a player who is immune from a dribble trick', () => {
@@ -89,7 +82,7 @@ describe('tackles', () => {
       { team: 1, slot: 1, x: 0, z: 1.5 },
     ]);
     runAll(sim, [still, { ...still, moveZ: -1 }], 8);
-    tweak(sim, 1, { immunity: 500 });
+    patchPlayer(sim, 1, { immunity: 500 });
     const events = tackleWhenClose(sim, 'shoot', 2.3);
 
     expect(events.some((e) => e.type === 'tackle' || e.type === 'steal')).toBe(false);
@@ -100,7 +93,7 @@ describe('tackles', () => {
     const sim = headOn();
     const events: SimEvent[] = [];
     for (let i = 0; i < 80; i++) {
-      tweak(sim, 0, { stamina: ACTIONS.standing.stamina - 1 });
+      patchPlayer(sim, 0, { stamina: ACTIONS.standing.stamina - 1 });
       const near = Math.hypot(player(sim, 1).z - player(sim, 0).z, 0) <= 2.7;
       events.push(...sim.step([{ ...still, moveZ: 1, shoot: near }, still]));
     }
@@ -125,7 +118,7 @@ describe('health and knockdown', () => {
       { team: 1, slot: 1, x: 0, z: 1.5 },
     ]);
     runAll(sim, [still, { ...still, moveZ: -1 }], 8);
-    tweak(sim, 1, { health: 3 });
+    patchPlayer(sim, 1, { health: 3 });
     tackleWhenClose(sim, 'shoot', 2.3);
 
     const target = player(sim, 1);
@@ -140,7 +133,7 @@ describe('health and knockdown', () => {
 
   it('ignores commands while knocked down', () => {
     const sim = scenario([{ team: 0, slot: 1, x: 0, z: -6 }]);
-    tweak(sim, 0, { down: 60 });
+    patchPlayer(sim, 0, { down: 60 });
     runAll(sim, [{ ...still, moveZ: 1, sprint: true }], 30);
     expect(player(sim).z).toBeCloseTo(-6, 5);
   });
@@ -233,13 +226,7 @@ describe('goalkeeper', () => {
 
   it('catches a high ball that an outfield player could not reach', () => {
     const sim = scenario([{ team: 0, slot: 0, x: 0, z: -29 }]);
-    const ball = sim.balls[0];
-    if (!ball) throw new Error('no ball');
-    const snap = sim.snapshot();
-    sim.restore({
-      ...snap,
-      physics: { ...snap.physics, balls: [{ ...ball, x: 0.5, y: 2.0, z: -28.5, vx: 0, vy: 0, vz: 0 }] },
-    });
+    placeBall(sim, 0.5, 2.0, -28.5);
     runAll(sim, [still], 2);
     expect(player(sim).carriedBallId).not.toBeNull();
   });

@@ -1,3 +1,5 @@
+import type { Scene } from '@babylonjs/core';
+import { DEFAULT_ARENA } from '@spf/sim';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createCamera } from './camera';
@@ -5,14 +7,13 @@ import { createEngine } from './engine';
 import { Game } from './game';
 import { KeyboardInput } from './input';
 import { buildPitchScene } from './pitch';
-import { DEFAULT_ARENA } from '@spf/sim';
 import { App } from './ui/App';
 import './ui/styles.css';
 
 declare global {
   interface Window {
-    /** Exposed in development so end-to-end tests can read the simulation. */
-    __spf?: { game: Game };
+    /** Exposed in development so end-to-end tests can read the simulation and scene. */
+    __spf?: { game: Game; scene: Scene };
   }
 }
 
@@ -30,7 +31,7 @@ async function boot(): Promise<void> {
   const camera = createCamera(scene);
   const input = new KeyboardInput(window);
   const game = new Game(engine, scene, camera, input);
-  if (import.meta.env.DEV) window.__spf = { game };
+  if (import.meta.env.DEV) window.__spf = { game, scene };
 
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' && !event.repeat) game.togglePause();

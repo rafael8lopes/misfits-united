@@ -17,6 +17,7 @@ import {
 } from './formation';
 import { CustomPhysicsWorld } from './physics/custom-world';
 import type { PhysicsSnapshot, PhysicsWorld } from './physics/world';
+import { clamp } from './math';
 import { Rng } from './rng';
 import type { PlayerState, Phase, SimEvent } from './types';
 import {
@@ -101,8 +102,7 @@ export class Simulation {
     this.spawns = options.players ?? fullTeams();
     this.matchTicks = (options.matchSeconds ?? MATCH.defaultSeconds) * TICK_RATE;
     this.clockTicks = this.matchTicks;
-    this.playerList = this.spawns.map((spawn, id) => this.createPlayer(id, spawn));
-    this.layOutKickoff(0);
+    this.playerList = this.layOutKickoff(0, []);
 
     const start = options.startPhase ?? (this.scripted ? 'playing' : 'countdown');
     this.currentPhase = start;
@@ -254,7 +254,7 @@ export class Simulation {
       this.endMatch(events);
       return;
     }
-    this.layOutKickoff(this.lastScorer === 0 ? 1 : 0);
+    this.playerList = this.layOutKickoff(this.lastScorer === 0 ? 1 : 0, this.playerList);
     this.phaseTicks = MATCH.resumeCountdownTicks;
     this.setPhase('countdown', events);
   }
@@ -314,25 +314,30 @@ export class Simulation {
     return kickoffPosition(this.arena, spawn.team, spawn.slot);
   }
 
-  /** Puts everyone on their kick-off spot and the ball on the centre spot. Health and stamina carry over. */
-  private layOutKickoff(kickingTeam: TeamId): void {
-    this.playerList = this.spawns.map((spawn, id) => {
+  /**
+   * Returns everyone on their kick-off spot, and puts the ball on the centre spot. Health and stamina carry over
+   * from `previous`.
+   */
+  private layOutKickoff(kickingTeam: TeamId, previous: readonly PlayerState[]): PlayerState[] {
+    const players = this.spawns.map((spawn, id) => {
       const fresh = this.createPlayer(id, spawn);
-      const previous = this.playerList?.[id];
-      return previous ? { ...fresh, health: previous.health, stamina: previous.stamina } : fresh;
+      const before = previous[id];
+      return before ? { ...fresh, health: before.health, stamina: before.stamina } : fresh;
     });
 
     for (const ball of [...this.physics.balls]) this.physics.removeBall(ball.id);
     const ballId = this.physics.addBall(0, BALL.radius, 0);
 
-    if (this.scripted) return;
-    const striker = this.playerList.find((p) => p.team === kickingTeam && p.slot === STRIKER_SLOT);
+    const striker = this.scripted
+      ? undefined
+      : players.find((p) => p.team === kickingTeam && p.slot === STRIKER_SLOT);
     if (striker) {
       const spot = kickoffStrikerPosition(kickingTeam);
       striker.x = spot.x;
       striker.z = spot.z;
       striker.carriedBallId = ballId;
     }
+    return players;
   }
 
   private updatePlayer(ctx: CombatContext, player: PlayerState, command: PlayerCommand): void {
@@ -601,8 +606,4 @@ export class Simulation {
       }
     }
   }
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

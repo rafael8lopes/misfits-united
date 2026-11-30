@@ -1,4 +1,5 @@
 import { buildArenaBoxes, type ArenaConfig, type Box } from '../arena';
+import { clamp } from '../math';
 import { BALL } from '../tuning';
 import type { BallState, PhysicsSnapshot, PhysicsWorld } from './world';
 
@@ -133,8 +134,4 @@ export class CustomPhysicsWorld implements PhysicsWorld {
       ball.vz += nz * bounce;
     }
   }
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

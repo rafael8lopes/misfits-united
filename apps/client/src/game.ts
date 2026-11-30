@@ -1,11 +1,11 @@
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
-import { BotDriver, COMBAT, FixedStepLoop, KEEPER_SLOT, KICK, PLAYER, Simulation, type SimEvent } from '@spf/sim';
+import { BotDriver, COMBAT, FixedStepLoop, KICK, PLAYER, Simulation, TICK_RATE } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
 import type { KeyboardInput } from './input';
 import { captureView, MatchView, type ViewState } from './match-view';
 import { useGame, type HudState, type PositionChoice } from './store';
 
-const SIM_STEP_MS = 1000 / 60;
+const SIM_STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;
 const HUD_INTERVAL_MS = 100;
 /** Pause after full time before the result screen, so the final moments are visible. */
@@ -16,6 +16,14 @@ export interface MatchConfig {
   readonly seconds: number;
   readonly position: PositionChoice;
   readonly seed: number;
+}
+
+/** Index of the player the human controls. A random position is derived from the seed, so it is repeatable. */
+function controlledIndex(sim: Simulation, config: MatchConfig): number {
+  const slot = config.position === 'random' ? 1 + (config.seed % 4) : config.position;
+  const index = sim.players.findIndex((p) => p.team === HUMAN_TEAM && p.slot === slot);
+  if (index < 0) throw new Error(`No player in slot ${slot} for the human team`);
+  return index;
 }
 
 /** Runs one match at a time: the simulation, its bots, input, and the view that draws them. */
@@ -70,7 +78,7 @@ export class Game {
     this.lastConfig = config;
     this.sim = new Simulation({ seed: config.seed, matchSeconds: config.seconds });
     this.bots = new BotDriver(config.seed);
-    this.controlled = this.pickSlot(config);
+    this.controlled = controlledIndex(this.sim, config);
     this.view = new MatchView(
       this.scene,
       this.sim.players.map((p) => ({ team: p.team, keeper: p.role === 'keeper' })),
@@ -113,17 +121,6 @@ export class Game {
     useGame.getState().setScreen('menu');
   }
 
-  private pickSlot(config: MatchConfig): number {
-    if (config.position !== 'random') return this.slotToIndex(config.position);
-    // Seeded from the match seed, so a rematch with the same seed gives the same position.
-    return this.slotToIndex(1 + (config.seed % 4));
-  }
-
-  private slotToIndex(slot: number): number {
-    const index = this.sim?.players.findIndex((p) => p.team === HUMAN_TEAM && p.slot === slot) ?? -1;
-    return index >= 0 ? index : (this.sim?.players.findIndex((p) => p.team === HUMAN_TEAM && p.slot !== KEEPER_SLOT) ?? 0);
-  }
-
   private step(): void {
     const { sim, bots } = this;
     if (!sim || !bots || useGame.getState().screen !== 'playing') return;
@@ -133,12 +130,7 @@ export class Game {
 
     this.previous = this.current;
     this.current = captureView(sim);
-    this.handleEvents(events);
-  }
-
-  private handleEvents(events: readonly SimEvent[]): void {
-    if (events.length === 0) return;
-    this.pushHud(performance.now(), true);
+    if (events.length > 0) this.pushHud(performance.now(), true);
   }
 
   private render(alpha: number): void {
@@ -176,7 +168,7 @@ export class Game {
 
     const hud: HudState = {
       phase: sim.phase,
-      countdown: sim.phase === 'countdown' ? Math.ceil(sim.phaseRemainingTicks / 60) : 0,
+      countdown: sim.phase === 'countdown' ? Math.ceil(sim.phaseRemainingTicks / TICK_RATE) : 0,
       clockSeconds: sim.clockSeconds,
       goldenGoal: sim.goldenGoal,
       score: [sim.goals[0], sim.goals[1]],

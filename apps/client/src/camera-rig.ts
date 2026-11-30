@@ -1,3 +1,5 @@
+import { clamp } from '@spf/sim';
+
 /** Fixed camera yaw (Babylon ArcRotateCamera alpha) and tilt. Movement input is converted using the same yaw. */
 export const CAMERA_ALPHA = -Math.PI / 4;
 export const CAMERA_BETA = Math.PI / 3.6;
@@ -52,8 +54,4 @@ export function screenToWorld(right: number, up: number, alpha: number = CAMERA_
     x: forwardX * up + forwardZ * right,
     z: forwardZ * up - forwardX * right,
   };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

@@ -5,7 +5,6 @@ import {
   DirectionalLight,
   DynamicTexture,
   HemisphericLight,
-  Mesh,
   MeshBuilder,
   Scene,
   StandardMaterial,
@@ -122,7 +121,7 @@ function buildGoals(arena: ArenaConfig, scene: Scene): void {
     post(`post-${side}-l`, -gw, z);
     post(`post-${side}-r`, gw, z);
 
-    const bar: Mesh = MeshBuilder.CreateCylinder(`bar-${side}`, { diameter: 0.18, height: gw * 2 }, scene);
+    const bar = MeshBuilder.CreateCylinder(`bar-${side}`, { diameter: 0.18, height: gw * 2 }, scene);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, gh, z);
     bar.material = frame;

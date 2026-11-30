@@ -1,4 +1,4 @@
-import { NEUTRAL_COMMAND, type PlayerCommand } from '@spf/sim';
+import type { PlayerCommand } from '@spf/sim';
 import { screenToWorld } from './camera-rig';
 
 const MOVE_KEYS = {
@@ -38,7 +38,6 @@ export class KeyboardInput {
     const length = Math.hypot(move.x, move.z);
 
     return {
-      ...NEUTRAL_COMMAND,
       moveX: length > 1 ? move.x / length : move.x,
       moveZ: length > 1 ? move.z / length : move.z,
       sprint: down(SPRINT_KEYS),

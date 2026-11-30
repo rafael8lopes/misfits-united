@@ -5,7 +5,6 @@ interface Probe {
   clock: number;
   playerZ: number;
   carrying: boolean;
-  controlledSlot: number;
 }
 
 type DevWindow = {
@@ -18,8 +17,16 @@ type DevWindow = {
       };
       fastForward(ticks: number): void;
     };
+    scene: { materials: unknown[]; meshes: unknown[] };
   };
 };
+
+function sceneCounts(page: Page): Promise<{ materials: number; meshes: number }> {
+  return page.evaluate(() => {
+    const { scene } = (window as unknown as DevWindow).__spf;
+    return { materials: scene.materials.length, meshes: scene.meshes.length };
+  });
+}
 
 /** Reads the simulation exposed by the dev build. Polling it keeps tests independent of frame rate. */
 function probe(page: Page, team0Slot = 4): Promise<Probe> {
@@ -28,7 +35,7 @@ function probe(page: Page, team0Slot = 4): Promise<Probe> {
     const sim = game.simulation;
     const me = sim.players.find((p) => p.team === 0 && p.slot === slot);
     if (!me) throw new Error('player not found');
-    return { phase: sim.phase, clock: sim.clockSeconds, playerZ: me.z, carrying: me.carriedBallId !== null, controlledSlot: slot };
+    return { phase: sim.phase, clock: sim.clockSeconds, playerZ: me.z, carrying: me.carriedBallId !== null };
   }, team0Slot);
 }
 
@@ -111,6 +118,19 @@ test.describe('a match', () => {
     await expect(page.getByTestId('result')).toBeHidden();
     await expect(page.getByTestId('banner')).toBeVisible();
     await expect(page.getByTestId('score')).toHaveText('0 : 0');
+  });
+
+  test('frees the previous match from the scene on rematch', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=5');
+    await page.getByRole('button', { name: 'Kick off' }).click();
+    const first = await sceneCounts(page);
+
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => (window as unknown as DevWindow).__spf.game.fastForward(60 * 80));
+      await page.getByRole('button', { name: 'Rematch' }).click();
+      await expect(page.getByTestId('result')).toBeHidden();
+    }
+    expect(await sceneCounts(page)).toEqual(first);
   });
 
   test('returns to the menu from the pause screen', async ({ page }) => {

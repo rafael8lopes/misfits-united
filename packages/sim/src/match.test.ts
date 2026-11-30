@@ -3,7 +3,7 @@ import { NEUTRAL_COMMAND } from './commands';
 import { attackSign, STRIKER_SLOT } from './formation';
 import { Simulation } from './simulation';
 import { KICK, MATCH, TICK_RATE } from './tuning';
-import { forward, pickUpBall, run, runAll, solo } from './test-helpers';
+import { forward, pickUpBall, run, runAll } from './test-helpers';
 
 function idle(count: number) {
   return Array.from({ length: count }, () => NEUTRAL_COMMAND);
@@ -55,17 +55,15 @@ describe('match clock', () => {
   });
 
   it('ends the match when time runs out and the scores differ', () => {
-    const sim = solo(1);
-    const lead = new Simulation({ seed: 1, matchSeconds: 5, players: [{ team: 0, slot: 1, x: 0, z: -6 }] });
-    pickUpBall(lead);
-    run(lead, { ...NEUTRAL_COMMAND, shoot: true }, KICK.fullChargeTicks);
-    const events = run(lead, NEUTRAL_COMMAND, 20 * TICK_RATE);
+    const sim = new Simulation({ seed: 1, matchSeconds: 5, players: [{ team: 0, slot: 1, x: 0, z: -6 }] });
+    pickUpBall(sim);
+    run(sim, { ...NEUTRAL_COMMAND, shoot: true }, KICK.fullChargeTicks);
+    const events = run(sim, NEUTRAL_COMMAND, 20 * TICK_RATE);
 
-    expect(lead.goals).toEqual([1, 0]);
-    expect(lead.phase).toBe('ended');
-    expect(lead.winner).toBe(0);
+    expect(sim.goals).toEqual([1, 0]);
+    expect(sim.phase).toBe('ended');
+    expect(sim.winner).toBe(0);
     expect(events).toContainEqual({ type: 'matchEnd', winner: 0 });
-    expect(sim.phase).toBe('playing');
   });
 
   it('freezes the clock during the goal celebration and restarts with the conceding team on the ball', () => {

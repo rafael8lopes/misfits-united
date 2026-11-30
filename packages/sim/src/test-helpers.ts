@@ -4,14 +4,14 @@ import type { PlayerState, SimEvent } from './types';
 
 export const forward: PlayerCommand = { ...NEUTRAL_COMMAND, moveZ: 1 };
 
-/** One outfield player for team 0 with a loose ball on the centre spot, already in play. */
-export function solo(seed = 1, z = -6, x = 0): Simulation {
-  return new Simulation({ seed, players: [{ team: 0, slot: 1, x, z }] });
-}
-
 /** A scripted scenario: players at exact spots, ball on the centre spot, already in play. */
 export function scenario(spawns: readonly PlayerSpawn[], seed = 1): Simulation {
   return new Simulation({ seed, players: spawns });
+}
+
+/** One outfield player for team 0 with a loose ball on the centre spot, already in play. */
+export function solo(seed = 1, z = -6, x = 0): Simulation {
+  return scenario([{ team: 0, slot: 1, x, z }], seed);
 }
 
 export function player(sim: Simulation, index = 0): PlayerState {
@@ -29,6 +29,12 @@ export function runAll(sim: Simulation, commands: readonly PlayerCommand[], tick
 
 export function run(sim: Simulation, command: PlayerCommand, ticks: number): SimEvent[] {
   return runAll(sim, [command], ticks);
+}
+
+/** Overwrites fields of one player in a running simulation. */
+export function patchPlayer(sim: Simulation, index: number, patch: Partial<PlayerState>): void {
+  const snap = sim.snapshot();
+  sim.restore({ ...snap, players: snap.players.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
 }
 
 /** Overwrites the position and velocity of the first ball. */

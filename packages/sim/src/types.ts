@@ -1,7 +1,8 @@
 import type { ActionKind } from './tuning';
 import type { Role, TeamId } from './formation';
 
-export type Phase = 'countdown' | 'playing' | 'goal' | 'ended';
+export const PHASES = ['countdown', 'playing', 'goal', 'ended'] as const;
+export type Phase = (typeof PHASES)[number];
 
 export interface PlayerState {
   readonly id: number;

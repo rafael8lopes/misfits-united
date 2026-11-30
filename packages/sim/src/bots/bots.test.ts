@@ -6,7 +6,7 @@ import { placeBall, scenario } from '../test-helpers';
 import type { SimEvent } from '../types';
 import { BotDriver } from './bot-driver';
 
-export interface MatchStats {
+interface MatchStats {
   readonly ticks: number;
   readonly goals: readonly [number, number];
   readonly events: Readonly<Record<string, number>>;
@@ -15,7 +15,7 @@ export interface MatchStats {
 }
 
 /** Plays a whole match with bots on both sides, checking invariants every tick. */
-export function playBotMatch(seed: number, matchSeconds = 180): MatchStats {
+function playBotMatch(seed: number, matchSeconds = 180): MatchStats {
   const sim = new Simulation({ seed, matchSeconds });
   const bots = new BotDriver(seed);
   const counts: Record<string, number> = {};

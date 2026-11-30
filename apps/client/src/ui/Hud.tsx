@@ -1,4 +1,4 @@
-import { SLOT_NAMES } from '@spf/sim';
+import { SLOT_NAMES, type Phase } from '@spf/sim';
 import { useGame } from '../store';
 
 function formatClock(totalSeconds: number): string {
@@ -7,7 +7,7 @@ function formatClock(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-function banner(phase: string, countdown: number, down: boolean): string | null {
+function banner(phase: Phase, countdown: number, down: boolean): string | null {
   if (phase === 'countdown') return countdown > 0 ? String(countdown) : null;
   if (phase === 'goal') return 'GOAL!';
   if (phase === 'ended') return 'FULL TIME';

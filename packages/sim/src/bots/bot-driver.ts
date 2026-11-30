@@ -6,8 +6,9 @@ import type { BallState } from '../physics/world';
 import type { Simulation } from '../simulation';
 import { ACTIONS, KEEPER, KICK } from '../tuning';
 import type { PlayerState } from '../types';
+import { clamp } from '../math';
 import { MEDIUM_BOT, type BotSettings } from './settings';
-import { clamp, direction, distance, distanceToSegment, isStanding, moveTo, rotate, type Point } from './steering';
+import { direction, distance, distanceToSegment, moveTo, rotate, type Point } from './steering';
 
 interface BotMemory {
   charging: boolean;
@@ -68,7 +69,7 @@ export class BotDriver {
     return sim.players.map((player, index) => {
       const human = humans.get(index);
       if (human) return human;
-      if (!isStanding(player)) return NEUTRAL_COMMAND;
+      if (player.down > 0) return NEUTRAL_COMMAND;
       return player.role === 'keeper' ? this.keeper(view, player) : this.outfield(view, player);
     });
   }

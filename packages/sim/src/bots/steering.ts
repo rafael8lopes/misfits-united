@@ -1,5 +1,5 @@
 import { NEUTRAL_COMMAND, type PlayerCommand } from '../commands';
-import type { PlayerState } from '../types';
+import { clamp } from '../math';
 
 export interface Point {
   readonly x: number;
@@ -8,10 +8,6 @@ export interface Point {
 
 export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
-}
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }
 
 /** Rotates a direction by an angle in radians. */
@@ -41,8 +37,4 @@ export function moveTo(from: Point, to: Point, sprint = false, arrive = 0.5): Pl
   if (distance(from, to) < arrive) return NEUTRAL_COMMAND;
   const dir = direction(from, to);
   return { ...NEUTRAL_COMMAND, moveX: dir.x, moveZ: dir.z, sprint };
-}
-
-export function isStanding(player: PlayerState): boolean {
-  return player.down === 0;
 }
