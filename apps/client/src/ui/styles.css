@@ -50,6 +50,11 @@ body {
 
 .menu {
   background: radial-gradient(circle at center, rgba(10, 20, 40, 0.75), rgba(5, 8, 16, 0.95));
+  pointer-events: auto;
+  overflow-y: auto;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-block: 20px;
 }
 
 .overlay {
@@ -242,10 +247,149 @@ button:focus-visible {
 
 .help {
   position: absolute;
+  top: 12px;
   right: 16px;
-  bottom: 16px;
   font-size: 12px;
   opacity: 0.75;
   text-align: right;
-  max-width: 50vw;
+  max-width: 24vw;
+}
+
+.primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(150px, 1fr));
+  gap: 10px;
+  max-width: 980px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border-width: 2px;
+  border-style: solid;
+  opacity: 0.75;
+}
+
+.card.selected {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.card-name {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.card-archetype {
+  font-size: 12px;
+  opacity: 0.7;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.card-slot {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.card-stats {
+  display: grid;
+  gap: 3px;
+}
+
+.stat {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.stat-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.stat-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.card-power {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.powers {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 130px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.slot kbd {
+  font: inherit;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+
+.slot em {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.slot.filled {
+  opacity: 1;
+  border-color: #4dd8ff;
+}
+
+.slot.star.ready {
+  opacity: 1;
+  border-color: #ffd43b;
+  box-shadow: 0 0 14px rgba(255, 212, 59, 0.7);
+}
+
+.slot.effect {
+  min-width: 0;
+  opacity: 1;
+  border-color: #3ddc84;
 }

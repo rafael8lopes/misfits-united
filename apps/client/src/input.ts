@@ -13,38 +13,50 @@ const PASS_KEY = 'KeyJ';
 const SHOOT_KEY = 'KeyK';
 const LOB_KEY = 'KeyL';
 const TRICK_KEY = 'Space';
+const POWER_KEY = 'KeyE';
+const SIGNATURE_KEY = 'KeyF';
 
-const HANDLED = new Set<string>([...Object.values(MOVE_KEYS).flat(), ...SPRINT_KEYS, PASS_KEY, SHOOT_KEY, LOB_KEY, TRICK_KEY]);
+const HANDLED = new Set<string>([...Object.values(MOVE_KEYS).flat(), ...SPRINT_KEYS, PASS_KEY, SHOOT_KEY, LOB_KEY, TRICK_KEY, POWER_KEY, SIGNATURE_KEY]);
 
 /** Turns held keys into the simulation's per-tick command. Keys are fixed for now; rebinding arrives in M7. */
 export class KeyboardInput {
   private readonly held = new Set<string>();
+  /** Keys pressed since the last read, so a tap shorter than one simulation tick still counts. */
+  private readonly tapped = new Set<string>();
 
   constructor(target: Window) {
     target.addEventListener('keydown', (event) => {
       if (!HANDLED.has(event.code)) return;
       event.preventDefault();
       this.held.add(event.code);
+      this.tapped.add(event.code);
     });
     target.addEventListener('keyup', (event) => this.held.delete(event.code));
-    target.addEventListener('blur', () => this.held.clear());
+    target.addEventListener('blur', () => {
+      this.held.clear();
+      this.tapped.clear();
+    });
   }
 
   read(): PlayerCommand {
-    const down = (codes: readonly string[]): boolean => codes.some((code) => this.held.has(code));
+    const down = (codes: readonly string[]): boolean => codes.some((code) => this.held.has(code) || this.tapped.has(code));
     const right = Number(down(MOVE_KEYS.right)) - Number(down(MOVE_KEYS.left));
     const up = Number(down(MOVE_KEYS.up)) - Number(down(MOVE_KEYS.down));
     const move = screenToWorld(right, up);
     const length = Math.hypot(move.x, move.z);
 
-    return {
+    const command: PlayerCommand = {
       moveX: length > 1 ? move.x / length : move.x,
       moveZ: length > 1 ? move.z / length : move.z,
       sprint: down(SPRINT_KEYS),
-      pass: this.held.has(PASS_KEY),
-      shoot: this.held.has(SHOOT_KEY),
-      lob: this.held.has(LOB_KEY),
-      trick: this.held.has(TRICK_KEY),
+      pass: down([PASS_KEY]),
+      shoot: down([SHOOT_KEY]),
+      lob: down([LOB_KEY]),
+      trick: down([TRICK_KEY]),
+      power: down([POWER_KEY]),
+      signature: down([SIGNATURE_KEY]),
     };
+    this.tapped.clear();
+    return command;
   }
 }

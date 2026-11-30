@@ -1,5 +1,6 @@
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
-import { BotDriver, COMBAT, FixedStepLoop, KICK, PLAYER, Simulation, TICK_RATE } from '@spf/sim';
+import { findCharacter, findPowerUp, findSignature, POWER_UPS } from '@spf/content';
+import { BotDriver, FixedStepLoop, lineupsFor, Simulation, TICK_RATE } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
 import type { KeyboardInput } from './input';
 import { captureView, MatchView, type ViewState } from './match-view';
@@ -15,6 +16,7 @@ const HUMAN_TEAM = 0;
 export interface MatchConfig {
   readonly seconds: number;
   readonly position: PositionChoice;
+  readonly team: readonly string[];
   readonly seed: number;
 }
 
@@ -76,13 +78,18 @@ export class Game {
     this.view?.dispose();
 
     this.lastConfig = config;
-    this.sim = new Simulation({ seed: config.seed, matchSeconds: config.seconds });
+    this.sim = new Simulation({
+      seed: config.seed,
+      matchSeconds: config.seconds,
+      lineups: lineupsFor(config.seed, config.team),
+    });
     this.bots = new BotDriver(config.seed);
     this.controlled = controlledIndex(this.sim, config);
     this.view = new MatchView(
       this.scene,
-      this.sim.players.map((p) => ({ team: p.team, keeper: p.role === 'keeper' })),
+      this.sim.players.map((p) => ({ team: p.team, keeper: p.role === 'keeper', characterId: p.characterId })),
       this.controlled,
+      HUMAN_TEAM,
     );
     this.previous = this.current = captureView(this.sim);
     this.snapCamera = true;
@@ -136,8 +143,9 @@ export class Game {
   private render(alpha: number): void {
     const { sim } = this;
     if (sim && this.view && this.previous && this.current) {
-      this.view.update(this.previous, this.current, alpha);
-      followAction(this.camera, this.current, this.controlled, this.engine.getDeltaTime() / 1000, this.snapCamera);
+      const dtSeconds = this.engine.getDeltaTime() / 1000;
+      this.view.update(this.previous, this.current, alpha, dtSeconds);
+      followAction(this.camera, this.current, this.controlled, dtSeconds, this.snapCamera);
       this.snapCamera = false;
 
       const now = performance.now();
@@ -172,12 +180,16 @@ export class Game {
       clockSeconds: sim.clockSeconds,
       goldenGoal: sim.goldenGoal,
       score: [sim.goals[0], sim.goals[1]],
-      stamina: me.stamina / PLAYER.staminaMax,
+      stamina: me.stamina / me.stats.staminaMax,
       sprintLocked: me.sprintLocked,
-      health: Math.max(0, me.health) / COMBAT.maxHealth,
-      charge: me.shootCharge / KICK.fullChargeTicks,
+      health: Math.max(0, me.health) / me.stats.maxHealth,
+      charge: me.shootCharge / me.stats.fullChargeTicks,
       down: me.down > 0,
       slot: me.slot,
+      characterName: findCharacter(me.characterId)?.name ?? '',
+      orb: me.orb === null ? null : (findPowerUp(me.orb)?.name ?? null),
+      signature: me.signatureId === null ? null : { name: findSignature(me.signatureId)?.name ?? '', ready: me.star },
+      effects: POWER_UPS.filter((powerUp) => me.effects[powerUp.effect] > 0).map((powerUp) => powerUp.name),
     };
     useGame.getState().setHud(hud);
   }

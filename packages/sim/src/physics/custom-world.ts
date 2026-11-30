@@ -6,6 +6,7 @@ import type { BallState, PhysicsSnapshot, PhysicsWorld } from './world';
 /** Sphere-versus-box solver for balls inside a static arena. Fully deterministic and trivially serialisable. */
 export class CustomPhysicsWorld implements PhysicsWorld {
   private readonly boxes: readonly Box[];
+  private obstacles: readonly Box[] = [];
   private ballList: BallState[] = [];
   private nextBallId = 1;
 
@@ -36,6 +37,10 @@ export class CustomPhysicsWorld implements PhysicsWorld {
     if (!ball) return;
     [ball.x, ball.y, ball.z] = position;
     [ball.vx, ball.vy, ball.vz] = velocity;
+  }
+
+  setObstacles(boxes: readonly Box[]): void {
+    this.obstacles = boxes;
   }
 
   step(dtSeconds: number): void {
@@ -86,6 +91,7 @@ export class CustomPhysicsWorld implements PhysicsWorld {
     }
 
     for (const wall of this.boxes) this.collideBox(ball, wall);
+    for (const wall of this.obstacles) this.collideBox(ball, wall);
   }
 
   private collideBox(ball: BallState, wall: Box): void {

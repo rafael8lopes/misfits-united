@@ -1,0 +1,26 @@
+import { EFFECT_IDS } from '@spf/content';
+import type { EffectTimers, PlayerState, PowerWorld } from './types';
+
+export function emptyEffects(): EffectTimers {
+  return Object.fromEntries(EFFECT_IDS.map((id) => [id, 0])) as EffectTimers;
+}
+
+export function createPowerWorld(orbTicks: number, starTicks: number): PowerWorld {
+  return { pickups: [], walls: [], decoys: [], meteors: [], spares: [], orbTicks, starTicks, nextId: 1 };
+}
+
+/** Copies a player, including the parts that are objects, so a snapshot never shares state with the live match. */
+export function clonePlayer(player: PlayerState): PlayerState {
+  return { ...player, effects: { ...player.effects } };
+}
+
+export function clonePowerWorld(world: PowerWorld): PowerWorld {
+  return {
+    ...world,
+    pickups: world.pickups.map((p) => ({ ...p })),
+    walls: world.walls.map((w) => ({ ...w })),
+    decoys: world.decoys.map((d) => ({ ...d })),
+    meteors: world.meteors.map((m) => ({ ...m })),
+    spares: world.spares.map((s) => ({ ...s })),
+  };
+}

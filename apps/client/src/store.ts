@@ -9,6 +9,8 @@ export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
 interface MatchSettings {
   readonly minutes: 3 | 4 | 5;
   readonly position: PositionChoice;
+  /** Character ids for the four outfield slots, in slot order (defender, left and right midfield, striker). */
+  readonly team: readonly string[];
 }
 
 export interface HudState {
@@ -25,6 +27,13 @@ export interface HudState {
   readonly down: boolean;
   /** Formation slot the human plays, for the label. */
   readonly slot: number;
+  readonly characterName: string;
+  /** Name of the held orb power-up (E), if any. */
+  readonly orb: string | null;
+  /** The character's signature power (F) and whether a star has charged it. */
+  readonly signature: { readonly name: string; readonly ready: boolean } | null;
+  /** Names of the power-ups currently running on the human's character. */
+  readonly effects: readonly string[];
 }
 
 interface MatchResult {
@@ -44,6 +53,9 @@ interface GameStore {
   setResult: (result: MatchResult | null) => void;
 }
 
+/** Defender, left midfielder, right midfielder, striker. */
+const DEFAULT_TEAM = ['tundra', 'mist', 'volt', 'ember'];
+
 const INITIAL_HUD: HudState = {
   phase: 'countdown',
   countdown: 0,
@@ -56,12 +68,16 @@ const INITIAL_HUD: HudState = {
   charge: 0,
   down: false,
   slot: 4,
+  characterName: '',
+  orb: null,
+  signature: null,
+  effects: [],
 };
 
 /** UI state. The game pushes into it a few times per second; React never re-renders per frame. */
 export const useGame = create<GameStore>((set) => ({
   screen: 'menu',
-  settings: { minutes: 3, position: 4 },
+  settings: { minutes: 3, position: 4, team: DEFAULT_TEAM },
   hud: INITIAL_HUD,
   result: null,
   setScreen: (screen) => set({ screen }),

@@ -13,7 +13,8 @@ type DevWindow = {
       simulation: {
         phase: string;
         clockSeconds: number;
-        players: { team: number; slot: number; z: number; carriedBallId: number | null }[];
+        players: { team: number; slot: number; z: number; x: number; characterId: string; carriedBallId: number | null }[];
+        world: { pickups: { id: number; kind: string; x: number; z: number; ticksLeft: number }[] };
       };
       fastForward(ticks: number): void;
     };
@@ -60,7 +61,57 @@ test.describe('menu', () => {
   });
 });
 
+test.describe('team select', () => {
+  test('picks four of the five characters and shows what each one does', async ({ page }) => {
+    await openMenu(page);
+
+    for (const name of ['Volt', 'Brick', 'Ember', 'Mist', 'Tundra']) {
+      await expect(page.getByTestId(`character-${name.toLowerCase()}`)).toContainText(name);
+    }
+    await expect(page.getByTestId('character-brick')).toContainText('Quake Stomp');
+    await expect(page.getByRole('heading', { name: 'Your team (4/4)' })).toBeVisible();
+    await expect(page.getByTestId('character-brick')).toBeDisabled();
+
+    await page.getByTestId('character-volt').click();
+    await expect(page.getByRole('button', { name: 'Kick off' })).toBeDisabled();
+    await page.getByTestId('character-brick').click();
+    await expect(page.getByRole('button', { name: 'Kick off' })).toBeEnabled();
+  });
+
+  test('puts the chosen characters on the pitch in slot order', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=60');
+    for (const id of ['tundra', 'mist', 'volt', 'ember']) await page.getByTestId(`character-${id}`).click();
+    for (const id of ['brick', 'volt', 'mist', 'ember']) await page.getByTestId(`character-${id}`).click();
+    await page.getByRole('button', { name: 'Kick off' }).click();
+
+    const mine = await page.evaluate(() => {
+      const { game } = (window as unknown as DevWindow).__spf;
+      return game.simulation.players.filter((p) => p.team === 0 && p.slot > 0).map((p) => p.characterId);
+    });
+    expect(mine).toEqual(['brick', 'volt', 'mist', 'ember']);
+  });
+});
+
 test.describe('a match', () => {
+  test('collecting an orb fills the E slot and E uses it', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=60');
+    await page.getByRole('button', { name: 'Kick off' }).click();
+    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await expect(page.getByTestId('orb-slot')).toContainText('No power-up');
+
+    await page.evaluate(() => {
+      const { game } = (window as unknown as DevWindow).__spf;
+      const me = game.simulation.players.find((p) => p.team === 0 && p.slot === 4);
+      if (!me) throw new Error('player not found');
+      game.simulation.world.pickups.push({ id: 9999, kind: 'orb', x: me.x, z: me.z, ticksLeft: 600 });
+    });
+    await expect(page.getByTestId('orb-slot')).not.toContainText('No power-up');
+
+    await page.keyboard.press('KeyE');
+    await expect(page.getByTestId('orb-slot')).toContainText('No power-up');
+    await expect(page.locator('.slot.effect')).toHaveCount(1);
+  });
+
   test('counts down, then plays with the clock running and the human holding the ball at kick-off', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
@@ -120,17 +171,19 @@ test.describe('a match', () => {
     await expect(page.getByTestId('score')).toHaveText('0 : 0');
   });
 
-  test('frees the previous match from the scene on rematch', async ({ page }) => {
+  test('frees every match mesh and material once the player is back at the menu', async ({ page }) => {
     await openMenu(page, '?matchSeconds=5');
+    const baseline = await sceneCounts(page);
     await page.getByRole('button', { name: 'Kick off' }).click();
-    const first = await sceneCounts(page);
 
     for (let i = 0; i < 3; i++) {
       await page.evaluate(() => (window as unknown as DevWindow).__spf.game.fastForward(60 * 80));
-      await page.getByRole('button', { name: 'Rematch' }).click();
-      await expect(page.getByTestId('result')).toBeHidden();
+      await expect(page.getByTestId('result')).toBeVisible({ timeout: 15_000 });
+      if (i < 2) await page.getByRole('button', { name: 'Rematch' }).click();
     }
-    expect(await sceneCounts(page)).toEqual(first);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
+    expect(await sceneCounts(page)).toEqual(baseline);
   });
 
   test('returns to the menu from the pause screen', async ({ page }) => {

@@ -231,3 +231,15 @@ describe('goalkeeper', () => {
     expect(player(sim).carriedBallId).not.toBeNull();
   });
 });
+
+describe('missed tackles', () => {
+  it('leave the tackler exposed for much longer than a tackle that connects', () => {
+    const sim = scenario([{ team: 0, slot: 1, x: 0, z: -6 }]);
+    placeBall(sim, 20, 0.35, 20);
+    runAll(sim, [{ ...still, shoot: true }], 1);
+    runAll(sim, [still], ACTIONS.standing.ticks);
+
+    expect(player(sim, 0).action).toBe('none');
+    expect(player(sim, 0).recovery).toBeGreaterThan(ACTIONS.standing.recovery * 2);
+  });
+});

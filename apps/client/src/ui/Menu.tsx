@@ -1,6 +1,7 @@
 import { SLOT_NAMES } from '@spf/sim';
 import type { Game } from '../game';
 import { useGame, type PositionChoice } from '../store';
+import { TeamSelect } from './TeamSelect';
 
 const MINUTES = [3, 4, 5] as const;
 const POSITIONS: readonly PositionChoice[] = ['random', 1, 2, 3, 4];
@@ -16,7 +17,7 @@ export function Menu({ game }: { game: Game }) {
   const start = (): void => {
     const debugSeconds = Number(new URLSearchParams(window.location.search).get('matchSeconds'));
     const seconds = import.meta.env.DEV && debugSeconds > 0 ? debugSeconds : settings.minutes * 60;
-    game.start({ seconds, position: settings.position, seed: Math.floor(Math.random() * 2 ** 31) });
+    game.start({ seconds, position: settings.position, team: settings.team, seed: Math.floor(Math.random() * 2 ** 31) });
   };
 
   return (
@@ -59,13 +60,15 @@ export function Menu({ game }: { game: Game }) {
         <p className="hint">The goalkeeper is always a bot. Bots play the other positions.</p>
       </section>
 
-      <button className="primary" onClick={start}>
+      <TeamSelect />
+
+      <button className="primary" onClick={start} disabled={settings.team.length !== 4}>
         Kick off
       </button>
 
       <p className="hint controls">
         WASD / arrows move &middot; Shift sprint &middot; J pass or call for pass &middot; K shoot (hold) or tackle &middot; L lob or slide &middot; Space trick
-        or shoulder &middot; Esc pause
+        or shoulder &middot; E power-up &middot; F signature power &middot; Esc pause
       </p>
     </div>
   );

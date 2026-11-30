@@ -1,4 +1,4 @@
-/** Gameplay constants. Per-character attributes replace the player values in M3. */
+/** Gameplay constants. Per-character attributes scale the player values below (see `stats.ts`). */
 export const TICK_RATE = 60;
 export const TICK_SECONDS = 1 / TICK_RATE;
 
@@ -58,6 +58,7 @@ export const MATCH = {
 } as const;
 
 export const COMBAT = {
+  /** Health of an average (attribute 5) character. */
   maxHealth: 100,
   knockdownTicks: 180,
   stumbleTicks: 30,
@@ -65,12 +66,14 @@ export const COMBAT = {
   recoveryImmunityTicks: 60,
   /** A player knocked down by reaching zero health returns with this fraction of maximum health. */
   healthAfterKnockdown: 0.5,
-  /** Placeholder until attributes arrive in M3. */
+  /** Strength of an average (attribute 5) character. */
   strength: 1,
   /** Seeded random contribution to a body contact, on top of strength. */
   rollRange: 0.6,
   /** Closest two players may stand before they push each other apart. */
   separationDistance: 1.0,
+  /** A tackle or shoulder charge that touches nothing leaves the player exposed for this many times its normal recovery. */
+  whiffRecoveryFactor: 2.5,
   stumbleSpeedFactor: 0.35,
   recoverySpeedFactor: 0.3,
 } as const;
@@ -96,6 +99,8 @@ export const ACTIONS = {
   standing: { ticks: 8, speed: 8, reach: 1.1, recovery: 20, stamina: 6, damage: 8, strengthBonus: 0, immunity: 0 },
   slide: { ticks: 20, speed: 12, reach: 1.3, recovery: 45, stamina: 12, damage: 14, strengthBonus: 0.3, immunity: 0 },
   shoulder: { ticks: 8, speed: 11, reach: 1.0, recovery: 24, stamina: 10, damage: 10, strengthBonus: 0.15, immunity: 0 },
+  // Ticks and speed come from the Lightning Dash signature data when it is used.
+  lightning: { ticks: 0, speed: 0, reach: 0, recovery: 10, stamina: 0, damage: 0, strengthBonus: 0, immunity: 36 },
   dash: { ticks: 10, speed: 12, reach: 0, recovery: 6, stamina: 15, damage: 0, strengthBonus: 0, immunity: 18 },
   spin: { ticks: 14, speed: 0, reach: 0, recovery: 6, stamina: 15, damage: 0, strengthBonus: 0, immunity: 22 },
 } as const satisfies Record<string, ActionSpec>;
@@ -112,4 +117,40 @@ export const KEEPER = {
   pickupReach: 1.7,
   pickupMaxBallHeight: 2.4,
   speed: 8,
+} as const;
+
+/** How far each attribute point away from `neutral` changes the stat it drives, as a fraction of the base value. */
+export const ATTRIBUTES = {
+  neutral: 5,
+  speed: 0.04,
+  stamina: 0.08,
+  /** Added to `COMBAT.strength` per point, not a fraction. */
+  strength: 0.1,
+  powerShot: 0.05,
+  health: 0.1,
+} as const;
+
+export const POWERS = {
+  /** Reach for picking up an orb or a star, measured between centres. */
+  pickupRadius: 1.4,
+  /** Pickups spawn at least this far from the boards and outside the keepers' areas by this extra margin. */
+  pickupBoardMargin: 3,
+  pickupAreaMargin: 2.5,
+  speedBurstFactor: 1.35,
+  /** Angle between the two balls of a double shot. */
+  doubleBallSpread: 0.22,
+  /** The extra ball of a double shot disappears after this long. */
+  spareBallTicks: 8 * TICK_RATE,
+  /** How long a meteor shot keeps knocking people down on contact. */
+  meteorTicks: 4 * TICK_RATE,
+  meteorLoft: 0.08,
+  /** Stumble for a tackler whose hit was absorbed by a shield. */
+  shieldStumbleTicks: 30,
+  /** Freeze after slamming the ground. */
+  stompRecoveryTicks: 30,
+  /** Opponents hide from bots farther than this, but are still noticed up close. */
+  invisibleRevealRange: 3,
+  /** Angle between a decoy's run line and the direction its caster faces. */
+  decoySpreadRadians: 0.5,
+  decoyRadius: 0.6,
 } as const;

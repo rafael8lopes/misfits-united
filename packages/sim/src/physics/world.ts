@@ -1,3 +1,5 @@
+import type { Box } from '../arena';
+
 export interface BallState {
   readonly id: number;
   x: number;
@@ -24,6 +26,8 @@ export interface PhysicsWorld {
   getBall(id: number): BallState | undefined;
   /** Overwrites a ball's position and velocity, used for carrying and kick-offs. */
   setBall(id: number, position: readonly [number, number, number], velocity: readonly [number, number, number]): void;
+  /** Replaces the temporary boxes (such as ice walls) that balls bounce off. They are not part of a snapshot. */
+  setObstacles(boxes: readonly Box[]): void;
   step(dtSeconds: number): void;
   snapshot(): PhysicsSnapshot;
   restore(snapshot: PhysicsSnapshot): void;

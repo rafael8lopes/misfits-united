@@ -4,9 +4,10 @@ import { attackSign, homePosition, type TeamId } from '../formation';
 import { Rng } from '../rng';
 import type { BallState } from '../physics/world';
 import type { Simulation } from '../simulation';
-import { ACTIONS, KEEPER, KICK } from '../tuning';
-import type { PlayerState } from '../types';
+import { ACTIONS, KEEPER } from '../tuning';
+import type { Decoy, Pickup, PlayerState } from '../types';
 import { clamp } from '../math';
+import { decidePowers, isVisible } from './powers';
 import { MEDIUM_BOT, type BotSettings } from './settings';
 import { direction, distance, distanceToSegment, moveTo, rotate, type Point } from './steering';
 
@@ -31,6 +32,8 @@ interface View {
   readonly players: readonly PlayerState[];
   readonly chaser: ReadonlyMap<TeamId, number>;
   readonly calling: ReadonlyMap<TeamId, PlayerState>;
+  readonly decoys: readonly Decoy[];
+  readonly pickups: readonly Pickup[];
 }
 
 const SHOT_LANE_WIDTH = 1.3;
@@ -39,6 +42,8 @@ const PASS_MAX = 20;
 const KEEPER_HOLD_TICKS = 40;
 const KEEPER_LOB_DISTANCE = 14;
 const SPRINT_STAMINA = 35;
+/** Bots detour to a pickup this close when they are not busy with the ball. */
+const PICKUP_RANGE = 16;
 
 /**
  * Drives every player that is not controlled by a human. Bots emit the same commands as humans, so the same
@@ -96,7 +101,7 @@ export class BotDriver {
       if (p.calling && p.down === 0) calling.set(p.team, p);
     }
 
-    return { sim, arena: sim.arena, ball, carrier, players, chaser, calling };
+    return { sim, arena: sim.arena, ball, carrier, players, chaser, calling, decoys: sim.world.decoys, pickups: sim.world.pickups };
   }
 
   private memoryOf(id: number): BotMemory {
@@ -130,12 +135,48 @@ export class BotDriver {
     const memory = this.memoryOf(player.id);
     if (memory.tackleCooldown > 0) memory.tackleCooldown--;
 
+    return this.withPowers(view, player, this.play(view, player, memory));
+  }
+
+  private play(view: View, player: PlayerState, memory: BotMemory): PlayerCommand {
     if (player.carriedBallId !== null) return this.withBall(view, player, memory);
     memory.charging = false;
 
     if (view.carrier && view.carrier.team === player.team) return this.support(view, player);
     if (view.carrier) return this.defend(view, player, memory, view.carrier);
     return this.loose(view, player);
+  }
+
+  /** Adds an orb or signature press to what the bot was going to do anyway. */
+  private withPowers(view: View, player: PlayerState, command: PlayerCommand): PlayerCommand {
+    const decision = decidePowers(view.sim, player, this.settings.shootRange);
+    if (!decision.orb && !decision.signature) return command;
+
+    // A press only counts on a rising edge, so let go first if the key was already down.
+    const fired: PlayerCommand = {
+      ...command,
+      power: decision.orb && !player.powerHeld,
+      signature: decision.signature && !player.signatureHeld,
+    };
+    if (!decision.signature || !decision.aim) return fired;
+
+    const aim = direction(player, decision.aim);
+    return aim.x === 0 && aim.z === 0 ? fired : { ...fired, moveX: aim.x, moveZ: aim.z };
+  }
+
+  /** Walks to a nearby pickup the bot wants, otherwise to its place in the formation. */
+  private holdOrCollect(view: View, player: PlayerState, shape: Point, sprint: boolean): PlayerCommand {
+    let target: Point = shape;
+    let best = PICKUP_RANGE;
+    for (const pickup of view.pickups) {
+      const wanted = pickup.kind === 'orb' ? player.orb === null : player.signatureId !== null && !player.star;
+      const gap = distance(player, pickup);
+      if (wanted && gap < best) {
+        best = gap;
+        target = pickup;
+      }
+    }
+    return moveTo(player, target, sprint && player.stamina > SPRINT_STAMINA);
   }
 
   /** Where a player of this slot stands when not chasing, leaning toward the ball by `lean`. */
@@ -152,7 +193,7 @@ export class BotDriver {
 
   private support(view: View, player: PlayerState): PlayerCommand {
     const target = this.shapeTarget(view, player, 0.2, 8);
-    return moveTo(player, target, distance(player, target) > 8);
+    return this.holdOrCollect(view, player, target, distance(player, target) > 8);
   }
 
   private loose(view: View, player: PlayerState): PlayerCommand {
@@ -164,21 +205,26 @@ export class BotDriver {
       return moveTo(player, lead, player.stamina > SPRINT_STAMINA, 0.2);
     }
     const target = this.shapeTarget(view, player, 0.3);
-    return moveTo(player, target, distance(player, target) > 10 && player.stamina > SPRINT_STAMINA);
+    return this.holdOrCollect(view, player, target, distance(player, target) > 10);
   }
 
   private defend(view: View, player: PlayerState, memory: BotMemory, carrier: PlayerState): PlayerCommand {
-    if (view.chaser.get(player.team) !== player.id) {
+    const decoy = this.nearestDecoy(view, player);
+    const fooled = decoy !== undefined && distance(player, decoy) < distance(player, carrier);
+    const hidden = !isVisible(player, carrier);
+
+    if (view.chaser.get(player.team) !== player.id || (hidden && !fooled)) {
       const target = this.shapeTarget(view, player, 0.25, -3);
-      return moveTo(player, target, distance(player, target) > 10 && player.stamina > SPRINT_STAMINA);
+      return this.holdOrCollect(view, player, target, distance(player, target) > 10);
     }
+    if (fooled) return moveTo(player, decoy, player.stamina > SPRINT_STAMINA, 0.2);
 
     const target = { x: carrier.x + carrier.vx * 0.15, z: carrier.z + carrier.vz * 0.15 };
     const gap = distance(player, carrier);
     const move = moveTo(player, target, player.stamina > SPRINT_STAMINA, 0.2);
 
     const ready = player.recovery === 0 && player.actionTicks === 0 && memory.tackleCooldown === 0;
-    if (ready && gap <= 2.9) {
+    if (ready && gap <= this.settings.tackleRange && this.shouldDecide(view, player) && this.rng.next() < this.settings.tackleChance) {
       memory.tackleCooldown = this.settings.tackleCooldownTicks;
       const slide = gap > 2.2 && player.stamina >= ACTIONS.slide.stamina && this.rng.next() < 0.35;
       return slide ? { ...move, lob: true } : { ...move, shoot: true };
@@ -205,7 +251,7 @@ export class BotDriver {
     if (this.shouldDecide(view, player)) {
       if (goalDistance <= this.settings.shootRange && (this.laneClear(view, player, goal) || goalDistance < 10)) {
         memory.charging = true;
-        memory.chargeTarget = clamp(Math.round(18 + goalDistance * 1.4), 20, KICK.fullChargeTicks);
+        memory.chargeTarget = clamp(Math.round(18 + goalDistance * 1.4), 20, player.stats.fullChargeTicks);
         memory.aimX = (this.rng.next() * 2 - 1) * (arena.goalHalfWidth - 0.9);
         return { ...NEUTRAL_COMMAND, shoot: true, moveX: 0, moveZ: sign };
       }
@@ -251,10 +297,19 @@ export class BotDriver {
     };
   }
 
+  private nearestDecoy(view: View, player: PlayerState): Decoy | undefined {
+    let best: Decoy | undefined;
+    for (const decoy of view.decoys) {
+      if (decoy.team === player.team) continue;
+      if (!best || distance(player, decoy) < distance(player, best)) best = decoy;
+    }
+    return best;
+  }
+
   private nearestOpponent(view: View, player: PlayerState): PlayerState | undefined {
     let best: PlayerState | undefined;
     for (const other of view.players) {
-      if (other.team === player.team || other.down > 0) continue;
+      if (other.team === player.team || other.down > 0 || !isVisible(player, other)) continue;
       if (!best || distance(player, other) < distance(player, best)) best = other;
     }
     return best;

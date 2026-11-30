@@ -189,7 +189,7 @@ These five rules are what make offline, online and bots share one codebase. They
 - Characters are kinematic controllers moved by game code, so controls stay responsive and tunable.
 - Balls are dynamic bodies. The simulation holds a list of balls, not a single ball, so "double ball" needs no special case.
 - Boards, goals and stadium obstacles are static shapes generated from the stadium data.
-- Powers are implemented as timed effects with `onApply`, `onTick` and `onExpire` hooks, registered by id.
+- Power-ups are timed effects: each effect has a tick counter on the player, and the rules that care about it (movement, stamina, tackles, shots) read it. Signature powers are one `fire` function per kind. Both are looked up by id from `packages/content`, so adding one means adding data plus, for a new kind, one case in the engine.
 - Physics is accessed through a narrow `PhysicsWorld` interface inside `packages/sim`. The default implementation is a small custom solver (sphere against boxes and capsules, with spin and curve forces), chosen because replay hashes, prediction and the bot soak need exact determinism and cheap snapshots. M1 includes a time-boxed spike that decides whether a Havok implementation is also needed (see risk R1).
 
 ### 4.5 Networking
@@ -254,6 +254,40 @@ Each milestone ends with something playable. Art runs as a parallel track from M
 | M8 | Beta and launch | Load and soak testing, balance pass, performance pass, error reporting, production deploy. | Performance and stability targets in section 7 are met. | M |
 
 Sizes are relative effort, not dates. M2 and M4 carry the most technical risk.
+
+### 5.3 M3 status
+
+M3 is built and playable: pick four of five characters on the menu, play a match against a random opposing team, and collect orbs and stars on the pitch to use power-ups (E) and your signature power (F).
+
+**Content (`packages/content`)**: characters, power-ups, signature powers and pickup timing are plain data in `data.ts`, validated at load with zod (`schema.ts`). The check covers the attribute budget (25 points across five attributes, 1 to 10 each), unique ids, signatures that exist and are enabled, and at least one enabled power-up. Turning a power-up off is a one-word edit.
+
+**Simulation (`packages/sim`)**
+- Attributes drive stats (`stats.ts`, tuned in `ATTRIBUTES`): speed scales run, sprint and acceleration; stamina scales the pool and its regeneration; strength is added to the tackle contest; power shot scales top shot speed and charge time; health scales maximum health.
+- Pickups (A17): an orb every 20 s and a star every 40 s at a seeded random spot outside the keepers' areas, claimed by the first character to touch them, gone after 15 s. Timers run only while the ball is in play. Orbs replace a held orb; a star charges the signature (A15).
+- Five power-ups: invisibility (revealed by damage), double ball (the first goal counts and spare balls vanish, A5), infinite stamina, speed burst, shield (absorbs one tackle, hit or stomp).
+- Five signature powers: Lightning Dash (Volt, passes through players), Quake Stomp (Brick), Meteor Shot (Ember, needs the ball, knocks down whoever it hits including the keeper), Mirror Images (Mist, decoys that bots chase), Ice Wall (Tundra, blocks players and the ball).
+- Held power-ups and star charge survive a goal reset; timed effects and everything on the pitch do not.
+- Bots collect pickups they want and use each power in the situation it suits. Invisible players are only noticed within 3 m, and bots chase a nearer enemy decoy before the real carrier.
+- The replay hash now covers the new state and is re-pinned (`597f69fb`).
+
+**Client (`apps/client`)**: a team select panel (pick four, in slot order), HUD slots for the orb (E), the signature (F) and running effects, a procedurally posed character (`character-model.ts`) with flat colours and black outlines, orb and star meshes, ice walls, decoys, a shield bubble, a star marker over charged characters, and translucent or hidden invisible players (opponents cannot see them). Key presses shorter than one tick are now latched, so quick taps are never lost.
+
+**Verified:** 85 simulation tests (including pairwise checks of each power and a 12-match soak with random lineups that confirms bots collect pickups and use both kinds of power), 8 content tests and 12 browser tests. A 60-match balance run gave every character a win rate (ties excluded from wins) between 44% and 47%, about 4.4 goals per match and about 10% of player time knocked down.
+
+**Choices made while building (change any of these)**
+- A tackle or shoulder charge that touches nothing now recovers 2.5 times slower (`COMBAT.whiffRecoveryFactor`), and bots only commit within 2.7 m, about 70% of the time per decision, with a 70-tick cooldown (`bots/settings.ts`). Bot matches went from about 98 to about 37 tackle attempts and from about 4.5 to about 3.4 goals.
+- The attribute budget is 25 points; the scale is 5 = average, and each point moves its stat by the amounts in `ATTRIBUTES`.
+- Quake Stomp ignores tackle immunity (it is not a tackle). A shield absorbs it.
+- Meteor Shot needs the ball: pressing F without it does nothing and keeps the star.
+- Characters whose signature is disabled in content fail validation, rather than silently having no signature.
+- The look of each character (colour, crest, bulk and height) is derived in the client from the same content, so a new character needs no art code to appear.
+
+**Not done yet**
+- The chance of a power shot knocking back the keeper (3.2); only Meteor Shot does it.
+- Shake and zoom on powers, particles and sound, and the off-screen arrow (A19).
+- Curved shots, through balls, the goalkeeper dive, easy and hard bots.
+- R5 is still open. The characters are boxes and spheres posed in code, because no Blender or Mixamo pipeline is available to this build. A skinned `.glb` with shared animations replaces `CharacterModel` behind its `update` call.
+- A manual playtest and a balance pass (knockdown share, bot use of powers, Mist's decoys against bots).
 
 ### 5.2 M2 status
 
@@ -342,5 +376,6 @@ These are goals to measure against, not measured results.
 ## 9. Next steps
 
 1. M0 is built and the GitHub Pages site is live.
-2. M1 and M2 are built (see 5.1 and 5.2). Remaining before M3: a manual playtest of ball feel, bots and pace, then tuning in `packages/sim/src/tuning.ts` and `packages/sim/src/bots/settings.ts`.
-3. Start M3: attributes, five characters, the effect system, orb and star pickups. Prove R5 first with one rigged, animated, toon-shaded character.
+2. M1, M2 and M3 are built (see 5.1 to 5.3), which completes the friends build (A12).
+3. Before sharing the build: a manual playtest with friends, then a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts` (knockdown share, power strength, bot use of powers).
+4. Prove R5 with one skinned, animated character before any other art is made, then re-plan M4 onwards (v2).

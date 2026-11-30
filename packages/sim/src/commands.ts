@@ -18,6 +18,10 @@ export interface PlayerCommand {
   readonly lob: boolean;
   /** Dash or spin with the ball. Without it, a shoulder charge. */
   readonly trick: boolean;
+  /** Use the held orb power-up on the rising edge. */
+  readonly power: boolean;
+  /** Use the charged signature power on the rising edge. */
+  readonly signature: boolean;
 }
 
 export const NEUTRAL_COMMAND: PlayerCommand = {
@@ -28,4 +32,6 @@ export const NEUTRAL_COMMAND: PlayerCommand = {
   shoot: false,
   lob: false,
   trick: false,
+  power: false,
+  signature: false,
 };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NEUTRAL_COMMAND } from '../commands';
 import { hashSnapshot } from '../hash';
+import { randomLineup } from '../lineup';
+import { Rng } from '../rng';
 import { Simulation } from '../simulation';
 import { placeBall, scenario } from '../test-helpers';
 import type { SimEvent } from '../types';
@@ -16,7 +18,8 @@ interface MatchStats {
 
 /** Plays a whole match with bots on both sides, checking invariants every tick. */
 function playBotMatch(seed: number, matchSeconds = 180): MatchStats {
-  const sim = new Simulation({ seed, matchSeconds });
+  const rng = new Rng(seed);
+  const sim = new Simulation({ seed, matchSeconds, lineups: [randomLineup(rng), randomLineup(rng)] });
   const bots = new BotDriver(seed);
   const counts: Record<string, number> = {};
   const half = sim.arena.halfWidth + 2;
@@ -34,7 +37,7 @@ function playBotMatch(seed: number, matchSeconds = 180): MatchStats {
     for (const p of sim.players) {
       if (!Number.isFinite(p.x + p.z + p.vx + p.vz + p.health + p.stamina)) throw new Error(`NaN player at tick ${ticks}`);
       if (Math.abs(p.x) > half || Math.abs(p.z) > length) throw new Error(`player ${p.id} out of bounds at tick ${ticks}`);
-      if (p.health > 100 || p.stamina < 0 || p.stamina > 100) throw new Error(`player ${p.id} bad stats at tick ${ticks}`);
+      if (p.health > p.stats.maxHealth || p.stamina < 0 || p.stamina > p.stats.staminaMax) throw new Error(`player ${p.id} bad stats at tick ${ticks}`);
     }
     for (const b of sim.balls) {
       if (!Number.isFinite(b.x + b.y + b.z)) throw new Error(`NaN ball at tick ${ticks}`);
@@ -123,5 +126,12 @@ describe('bot soak', () => {
     expect(average).toBeGreaterThan(1);
     expect(average).toBeLessThan(25);
     expect(results.some((r) => (r.events['tackle'] ?? 0) + (r.events['steal'] ?? 0) > 0)).toBe(true);
+  }, 120_000);
+
+  it('bots collect pickups and use both kinds of power', () => {
+    const totals = (type: string): number => seeds.reduce((sum, seed) => sum + (playBotMatch(seed, 120).events[type] ?? 0), 0);
+    expect(totals('pickupTaken')).toBeGreaterThan(0);
+    expect(totals('powerUp')).toBeGreaterThan(0);
+    expect(totals('signature')).toBeGreaterThan(0);
   }, 120_000);
 });

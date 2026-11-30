@@ -14,6 +14,10 @@ export interface BotSettings {
   readonly pressureRange: number;
   /** Ticks between tackle attempts. */
   readonly tackleCooldownTicks: number;
+  /** Farthest gap, in metres, at which a bot commits to a tackle. */
+  readonly tackleRange: number;
+  /** Chance of committing when the carrier is in range, rolled once per decision. */
+  readonly tackleChance: number;
 }
 
 export const MEDIUM_BOT: BotSettings = {
@@ -23,5 +27,7 @@ export const MEDIUM_BOT: BotSettings = {
   keeperReadErrorMetres: 1.2,
   shootRange: 22,
   pressureRange: 3,
-  tackleCooldownTicks: 40,
+  tackleCooldownTicks: 70,
+  tackleRange: 2.7,
+  tackleChance: 0.7,
 };

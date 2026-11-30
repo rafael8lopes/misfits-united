@@ -1,7 +1,10 @@
+import { findCharacter, KEEPER as GENERIC_CHARACTER, PICKUP_SETTINGS, type CharacterDef, type PickupSettings } from '@spf/content';
 import { DEFAULT_ARENA, goalScoredBy, type ArenaConfig } from './arena';
 import {
   canAfford,
+  carryBall,
   giveBall,
+  kickBall,
   resolveContact,
   startAction,
   type CombatContext,
@@ -18,8 +21,20 @@ import {
 import { CustomPhysicsWorld } from './physics/custom-world';
 import type { PhysicsSnapshot, PhysicsWorld } from './physics/world';
 import { clamp } from './math';
+import {
+  afterShot,
+  clearPlay,
+  pushOutOfWalls,
+  stepPowers,
+  tickEffects,
+  usePowerUp,
+  useSignature,
+  wallBoxes,
+} from './powers';
 import { Rng } from './rng';
-import type { PlayerState, Phase, SimEvent } from './types';
+import { deriveStats } from './stats';
+import { clonePlayer, clonePowerWorld, createPowerWorld, emptyEffects } from './state';
+import type { PlayerState, Phase, PowerWorld, SimEvent } from './types';
 import {
   ACTIONS,
   BALL,
@@ -29,6 +44,7 @@ import {
   LOB,
   MATCH,
   PLAYER,
+  POWERS,
   TICK_RATE,
   TICK_SECONDS,
   type ActionKind,
@@ -37,6 +53,8 @@ import {
 export interface PlayerSpawn {
   readonly team: TeamId;
   readonly slot: number;
+  /** Id of a character from `@spf/content`. Without one the player has average attributes and no signature power. */
+  readonly character?: string;
   /** Overrides the formation position. Used by small test scenarios. */
   readonly x?: number;
   readonly z?: number;
@@ -47,10 +65,14 @@ export interface SimulationOptions {
   readonly arena?: ArenaConfig;
   /** Defaults to two full teams of five. A custom list gives a loose centre ball and no kick-off sequence. */
   readonly players?: readonly PlayerSpawn[];
+  /** Characters for the outfield slots of a full match. Ignored when `players` is given. */
+  readonly lineups?: Lineups;
   readonly physics?: PhysicsWorld;
   readonly matchSeconds?: number;
   /** Defaults to a countdown for full teams. Custom scenarios usually start in play. */
   readonly startPhase?: 'countdown' | 'playing';
+  /** Spawn intervals and expiry for orbs and stars. Defaults to the shipped content (A17). */
+  readonly pickups?: Partial<PickupSettings>;
 }
 
 export interface MatchSnapshot {
@@ -64,6 +86,7 @@ export interface MatchSnapshot {
   readonly lastScorer: TeamId | null;
   readonly physics: PhysicsSnapshot;
   readonly players: readonly PlayerState[];
+  readonly world: PowerWorld;
 }
 
 interface Edges {
@@ -72,10 +95,28 @@ interface Edges {
   readonly lob: boolean;
   readonly trick: boolean;
   readonly shootReleased: boolean;
+  readonly power: boolean;
+  readonly signature: boolean;
 }
 
-function fullTeams(): PlayerSpawn[] {
-  return ([0, 1] as const).flatMap((team) => [0, 1, 2, 3, 4].map((slot) => ({ team, slot })));
+/** Character ids for formation slots 1 to 4 of each team. */
+export type Lineups = readonly [readonly string[], readonly string[]];
+
+/** Two full teams of five. Without lineups everyone is a generic character. */
+function fullTeams(lineups?: Lineups): PlayerSpawn[] {
+  return ([0, 1] as const).flatMap((team) =>
+    [0, 1, 2, 3, 4].map((slot) => {
+      const character = slot === 0 ? undefined : lineups?.[team][slot - 1];
+      return character === undefined ? { team, slot } : { team, slot, character };
+    }),
+  );
+}
+
+function characterFor(spawn: PlayerSpawn): CharacterDef | typeof GENERIC_CHARACTER {
+  if (spawn.character === undefined) return GENERIC_CHARACTER;
+  const found = findCharacter(spawn.character);
+  if (!found) throw new Error(`Unknown character "${spawn.character}"`);
+  return found;
 }
 
 export class Simulation {
@@ -85,6 +126,8 @@ export class Simulation {
   private readonly spawns: readonly PlayerSpawn[];
   private readonly scripted: boolean;
   private readonly matchTicks: number;
+  private readonly pickupSettings: PickupSettings;
+  private powerWorld: PowerWorld;
   private playerList: PlayerState[];
   private tickCount = 0;
   private score: [number, number] = [0, 0];
@@ -99,9 +142,14 @@ export class Simulation {
     this.physics = options.physics ?? new CustomPhysicsWorld(this.arena);
     this.rng = new Rng(options.seed);
     this.scripted = options.players !== undefined;
-    this.spawns = options.players ?? fullTeams();
+    this.spawns = options.players ?? fullTeams(options.lineups);
     this.matchTicks = (options.matchSeconds ?? MATCH.defaultSeconds) * TICK_RATE;
     this.clockTicks = this.matchTicks;
+    this.pickupSettings = { ...PICKUP_SETTINGS, ...options.pickups };
+    this.powerWorld = createPowerWorld(
+      this.pickupSettings.orbIntervalSeconds * TICK_RATE,
+      this.pickupSettings.starIntervalSeconds * TICK_RATE,
+    );
     this.playerList = this.layOutKickoff(0, []);
 
     const start = options.startPhase ?? (this.scripted ? 'playing' : 'countdown');
@@ -123,6 +171,11 @@ export class Simulation {
 
   get goals(): readonly [number, number] {
     return this.score;
+  }
+
+  /** Pickups, ice walls, decoys and spare balls currently on the pitch. */
+  get world(): PowerWorld {
+    return this.powerWorld;
   }
 
   get phase(): Phase {
@@ -184,7 +237,8 @@ export class Simulation {
       goldenGoal: this.golden,
       lastScorer: this.lastScorer,
       physics: this.physics.snapshot(),
-      players: this.playerList.map((player) => ({ ...player })),
+      players: this.playerList.map(clonePlayer),
+      world: clonePowerWorld(this.powerWorld),
     };
   }
 
@@ -198,16 +252,26 @@ export class Simulation {
     this.golden = snapshot.goldenGoal;
     this.lastScorer = snapshot.lastScorer;
     this.physics.restore(snapshot.physics);
-    this.playerList = snapshot.players.map((player) => ({ ...player }));
+    this.playerList = snapshot.players.map(clonePlayer);
+    this.powerWorld = clonePowerWorld(snapshot.world);
+    this.physics.setObstacles(wallBoxes(this.powerWorld));
   }
 
   private context(events: SimEvent[]): CombatContext {
-    return { players: this.playerList, physics: this.physics, rng: this.rng, events };
+    return {
+      arena: this.arena,
+      players: this.playerList,
+      physics: this.physics,
+      rng: this.rng,
+      events,
+      world: this.powerWorld,
+    };
   }
 
   private stepFrozen(): void {
     this.physics.step(TICK_SECONDS);
-    for (const player of this.playerList) this.carryBall(player);
+    const ctx = this.context([]);
+    for (const player of this.playerList) carryBall(ctx, player);
   }
 
   private stepPlaying(commands: readonly PlayerCommand[], events: SimEvent[]): void {
@@ -216,11 +280,12 @@ export class Simulation {
     this.playerList.forEach((player, index) => {
       this.updatePlayer(ctx, player, commands[index] ?? NEUTRAL_COMMAND);
     });
-    this.separatePlayers();
+    this.separatePlayers(ctx);
 
     this.physics.step(TICK_SECONDS);
+    stepPowers(ctx, this.pickupSettings);
     this.resolvePickups(ctx);
-    for (const player of this.playerList) this.carryBall(player);
+    for (const player of this.playerList) carryBall(ctx, player);
 
     if (this.resolveGoals(events)) return;
     this.advanceClock(events);
@@ -264,6 +329,10 @@ export class Simulation {
       const team = goalScoredBy(this.arena, ball.x, ball.y, ball.z, BALL.radius);
       if (team === undefined) continue;
 
+      // The first goal counts and any spare ball disappears (A5).
+      for (const other of [...this.physics.balls]) if (other.id !== ball.id) this.physics.removeBall(other.id);
+      this.powerWorld.spares = [];
+
       this.score[team]++;
       this.lastScorer = team;
       events.push({ type: 'goal', team, tick: this.tickCount });
@@ -276,8 +345,13 @@ export class Simulation {
 
   private createPlayer(id: number, spawn: PlayerSpawn): PlayerState {
     const position = this.spawnPosition(spawn);
+    const character = characterFor(spawn);
+    const stats = deriveStats(character.attributes);
     return {
       id,
+      characterId: character.id,
+      stats,
+      signatureId: 'signature' in character ? character.signature : null,
       team: spawn.team,
       slot: spawn.slot,
       role: roleOf(spawn.slot),
@@ -287,9 +361,9 @@ export class Simulation {
       vz: 0,
       facingX: 0,
       facingZ: attackSign(spawn.team),
-      stamina: PLAYER.staminaMax,
+      stamina: stats.staminaMax,
       sprintLocked: false,
-      health: COMBAT.maxHealth,
+      health: stats.maxHealth,
       shootCharge: 0,
       passHeld: false,
       shootHeld: false,
@@ -302,10 +376,16 @@ export class Simulation {
       actionTicks: 0,
       actionDirX: 0,
       actionDirZ: 0,
+      actionSpeed: 0,
       recovery: 0,
       immunity: 0,
       stumble: 0,
       down: 0,
+      effects: emptyEffects(),
+      orb: null,
+      star: false,
+      powerHeld: false,
+      signatureHeld: false,
     };
   }
 
@@ -315,15 +395,17 @@ export class Simulation {
   }
 
   /**
-   * Returns everyone on their kick-off spot, and puts the ball on the centre spot. Health and stamina carry over
-   * from `previous`.
+   * Returns everyone on their kick-off spot, and puts the ball on the centre spot. Health, stamina and held power-ups
+   * carry over from `previous`; timed effects and everything the powers put on the pitch are cleared.
    */
   private layOutKickoff(kickingTeam: TeamId, previous: readonly PlayerState[]): PlayerState[] {
     const players = this.spawns.map((spawn, id) => {
       const fresh = this.createPlayer(id, spawn);
       const before = previous[id];
-      return before ? { ...fresh, health: before.health, stamina: before.stamina } : fresh;
+      if (!before) return fresh;
+      return { ...fresh, health: before.health, stamina: before.stamina, orb: before.orb, star: before.star };
     });
+    clearPlay({ world: this.powerWorld, physics: this.physics });
 
     for (const ball of [...this.physics.balls]) this.physics.removeBall(ball.id);
     const ballId = this.physics.addBall(0, BALL.radius, 0);
@@ -343,6 +425,7 @@ export class Simulation {
   private updatePlayer(ctx: CombatContext, player: PlayerState, command: PlayerCommand): void {
     if (player.kickLockout > 0) player.kickLockout--;
     if (player.immunity > 0) player.immunity--;
+    tickEffects(player);
 
     const edges: Edges = {
       pass: command.pass && !player.passHeld,
@@ -350,11 +433,15 @@ export class Simulation {
       lob: command.lob && !player.lobHeld,
       trick: command.trick && !player.trickHeld,
       shootReleased: !command.shoot && player.shootHeld,
+      power: command.power && !player.powerHeld,
+      signature: command.signature && !player.signatureHeld,
     };
     player.passHeld = command.pass;
     player.shootHeld = command.shoot;
     player.lobHeld = command.lob;
     player.trickHeld = command.trick;
+    player.powerHeld = command.power;
+    player.signatureHeld = command.signature;
 
     if (player.down > 0) {
       this.updateDown(player);
@@ -375,7 +462,9 @@ export class Simulation {
     }
     player.calling = player.carriedBallId === null && command.pass;
 
-    if (free) this.tryStartAction(ctx, player, edges, moving);
+    if (edges.power) usePowerUp(ctx, player);
+    if (edges.signature) useSignature(ctx, player);
+    if (free && player.actionTicks === 0 && player.recovery === 0) this.tryStartAction(ctx, player, edges, moving);
 
     if (player.actionTicks > 0) {
       this.driveAction(ctx, player);
@@ -396,7 +485,7 @@ export class Simulation {
     player.vz = 0;
     player.calling = false;
     if (--player.down > 0) return;
-    if (player.health <= 0) player.health = COMBAT.maxHealth * COMBAT.healthAfterKnockdown;
+    if (player.health <= 0) player.health = player.stats.maxHealth * COMBAT.healthAfterKnockdown;
     player.immunity = COMBAT.recoveryImmunityTicks;
   }
 
@@ -425,8 +514,8 @@ export class Simulation {
     }
     const spec = ACTIONS[kind];
 
-    player.vx = player.actionDirX * spec.speed;
-    player.vz = player.actionDirZ * spec.speed;
+    player.vx = player.actionDirX * player.actionSpeed;
+    player.vz = player.actionDirZ * player.actionSpeed;
     player.x += player.vx * TICK_SECONDS;
     player.z += player.vz * TICK_SECONDS;
 
@@ -435,9 +524,10 @@ export class Simulation {
 
     player.actionTicks--;
     if (hit || player.actionTicks <= 0) {
+      const attack = kind === 'standing' || kind === 'slide' || kind === 'shoulder';
       player.actionTicks = 0;
       player.action = 'none';
-      player.recovery = spec.recovery;
+      player.recovery = attack && !hit ? Math.round(spec.recovery * COMBAT.whiffRecoveryFactor) : spec.recovery;
     }
   }
 
@@ -447,17 +537,18 @@ export class Simulation {
     const canSprint = player.stumble === 0 && player.recovery === 0;
     const sprinting = moving && command.sprint && canSprint && player.stamina > 0 && !player.sprintLocked;
 
-    let speed = player.role === 'keeper' ? KEEPER.speed : sprinting ? PLAYER.sprintSpeed : PLAYER.runSpeed;
+    let speed = player.role === 'keeper' ? KEEPER.speed : sprinting ? player.stats.sprintSpeed : player.stats.runSpeed;
+    if (player.effects.speedBurst > 0) speed *= POWERS.speedBurstFactor;
     if (charging) speed *= PLAYER.chargeSpeedFactor;
     if (player.stumble > 0) speed *= COMBAT.stumbleSpeedFactor;
     if (player.recovery > 0) speed *= COMBAT.recoverySpeedFactor;
     this.accelerate(player, dirX * speed, dirZ * speed);
 
-    if (sprinting) {
+    if (sprinting && player.effects.infiniteStamina === 0) {
       player.stamina = Math.max(0, player.stamina - PLAYER.sprintDrainPerSecond * TICK_SECONDS);
       if (player.stamina === 0) player.sprintLocked = true;
     } else {
-      player.stamina = Math.min(PLAYER.staminaMax, player.stamina + PLAYER.regenPerSecond * TICK_SECONDS);
+      player.stamina = Math.min(player.stats.staminaMax, player.stamina + player.stats.staminaRegen * TICK_SECONDS);
       if (player.sprintLocked && player.stamina >= PLAYER.sprintResumeStamina) player.sprintLocked = false;
     }
   }
@@ -470,16 +561,17 @@ export class Simulation {
     }
 
     if (edges.pass) {
-      this.kick(ctx, player, ballId, KICK.passSpeed, KICK.passLoft, 'pass');
+      kickBall(ctx, player, ballId, KICK.passSpeed, KICK.passLoft, 'pass');
     } else if (edges.lob) {
-      this.kick(ctx, player, ballId, LOB.speed, LOB.loft, 'lob');
+      kickBall(ctx, player, ballId, LOB.speed, LOB.loft, 'lob');
     } else if (command.shoot) {
-      player.shootCharge = Math.min(KICK.fullChargeTicks, player.shootCharge + 1);
+      player.shootCharge = Math.min(player.stats.fullChargeTicks, player.shootCharge + 1);
     } else if (edges.shootReleased && player.shootCharge > 0) {
-      const power = player.shootCharge / KICK.fullChargeTicks;
-      const speed = KICK.shotMinSpeed + (KICK.shotMaxSpeed - KICK.shotMinSpeed) * power;
+      const power = player.shootCharge / player.stats.fullChargeTicks;
+      const speed = KICK.shotMinSpeed + (player.stats.shotMaxSpeed - KICK.shotMinSpeed) * power;
       const loft = KICK.shotMinLoft + (KICK.shotMaxLoft - KICK.shotMinLoft) * power;
-      this.kick(ctx, player, ballId, speed, loft, 'shot');
+      kickBall(ctx, player, ballId, speed, loft, 'shot');
+      afterShot(ctx, player, ballId);
     }
   }
 
@@ -487,7 +579,7 @@ export class Simulation {
     const dx = targetVx - player.vx;
     const dz = targetVz - player.vz;
     const gap = Math.hypot(dx, dz);
-    const maxChange = PLAYER.acceleration * TICK_SECONDS;
+    const maxChange = player.stats.acceleration * TICK_SECONDS;
     if (gap <= maxChange) {
       player.vx = targetVx;
       player.vz = targetVz;
@@ -526,7 +618,7 @@ export class Simulation {
   }
 
   /** Pushes overlapping players apart so nobody stands inside anybody else. */
-  private separatePlayers(): void {
+  private separatePlayers(ctx: CombatContext): void {
     const list = this.playerList;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
@@ -534,6 +626,7 @@ export class Simulation {
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         if (!b || b.down > 0) continue;
+        if (a.action === 'lightning' || b.action === 'lightning') continue;
 
         const dx = b.x - a.x;
         const dz = b.z - a.z;
@@ -549,34 +642,10 @@ export class Simulation {
         b.z += nz * push;
       }
     }
-    for (const player of list) this.clampToPitch(player);
-  }
-
-  private carryBall(player: PlayerState): void {
-    if (player.carriedBallId === null) return;
-    const limitX = this.arena.halfWidth - BALL.radius;
-    const limitZ = this.arena.halfLength - BALL.radius;
-    const x = clamp(player.x + player.facingX * PLAYER.carryDistance, -limitX, limitX);
-    const z = clamp(player.z + player.facingZ * PLAYER.carryDistance, -limitZ, limitZ);
-    this.physics.setBall(player.carriedBallId, [x, BALL.radius, z], [player.vx, 0, player.vz]);
-  }
-
-  private kick(
-    ctx: CombatContext,
-    player: PlayerState,
-    ballId: number,
-    speed: number,
-    loft: number,
-    kind: 'pass' | 'shot' | 'lob',
-  ): void {
-    this.carryBall(player);
-    const ball = this.physics.getBall(ballId);
-    if (!ball) return;
-    this.physics.setBall(ballId, [ball.x, ball.y, ball.z], [player.facingX * speed, speed * loft, player.facingZ * speed]);
-    player.carriedBallId = null;
-    player.shootCharge = 0;
-    player.kickLockout = PLAYER.kickLockoutTicks;
-    ctx.events.push({ type: 'kick', playerId: player.id, kind, speed });
+    for (const player of list) {
+      pushOutOfWalls(ctx.world, player);
+      this.clampToPitch(player);
+    }
   }
 
   private resolvePickups(ctx: CombatContext): void {

@@ -1,12 +1,22 @@
+import type { EffectId } from '@spf/content';
 import type { ActionKind } from './tuning';
 import type { Role, TeamId } from './formation';
+import type { PlayerStats } from './stats';
 
 export const PHASES = ['countdown', 'playing', 'goal', 'ended'] as const;
 export type Phase = (typeof PHASES)[number];
 
+/** Ticks left on each timed effect; zero means the effect is off. */
+export type EffectTimers = Record<EffectId, number>;
+
 export interface PlayerState {
   readonly id: number;
   readonly team: TeamId;
+  /** Id of the character in `@spf/content`, or `keeper` for the generic one. */
+  readonly characterId: string;
+  readonly stats: PlayerStats;
+  /** Id of this character's signature power, or null for a generic player. */
+  readonly signatureId: string | null;
   /** Formation slot: 0 is the goalkeeper, 1 to 4 are the outfield players. */
   readonly slot: number;
   readonly role: Role;
@@ -36,6 +46,8 @@ export interface PlayerState {
   actionTicks: number;
   actionDirX: number;
   actionDirZ: number;
+  /** Metres per second the current action moves the player at. */
+  actionSpeed: number;
   /** Ticks before another action can start. */
   recovery: number;
   /** Ticks during which tackles and shoulder charges pass through this player. */
@@ -44,6 +56,71 @@ export interface PlayerState {
   stumble: number;
   /** Ticks left knocked down. */
   down: number;
+  effects: EffectTimers;
+  /** Id of the held orb power-up, if any (A15). */
+  orb: string | null;
+  /** True once a star has charged this character's signature power. */
+  star: boolean;
+  powerHeld: boolean;
+  signatureHeld: boolean;
+}
+
+export type PickupKind = 'orb' | 'star';
+
+export interface Pickup {
+  readonly id: number;
+  readonly kind: PickupKind;
+  readonly x: number;
+  readonly z: number;
+  ticksLeft: number;
+}
+
+/** A box of ice. Blocks players and balls until it melts. */
+export interface Wall {
+  readonly id: number;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly height: number;
+  ticksLeft: number;
+}
+
+/** A Mirror Images clone running with a fake ball. */
+export interface Decoy {
+  readonly id: number;
+  readonly team: TeamId;
+  x: number;
+  z: number;
+  readonly vx: number;
+  readonly vz: number;
+  ticksLeft: number;
+}
+
+/** A ball flying as a meteor shot. */
+export interface Meteor {
+  readonly ballId: number;
+  readonly team: TeamId;
+  readonly knockdownTicks: number;
+  ticksLeft: number;
+}
+
+/** The extra ball of a double shot. It disappears when it expires. */
+export interface Spare {
+  readonly ballId: number;
+  ticksLeft: number;
+}
+
+/** Everything the powers add to the match besides the players. */
+export interface PowerWorld {
+  pickups: Pickup[];
+  walls: Wall[];
+  decoys: Decoy[];
+  meteors: Meteor[];
+  spares: Spare[];
+  orbTicks: number;
+  starTicks: number;
+  nextId: number;
 }
 
 export type SimEvent =
@@ -53,6 +130,10 @@ export type SimEvent =
   | { readonly type: 'tackle'; readonly tacklerId: number; readonly targetId: number; readonly loserId: number }
   | { readonly type: 'knockdown'; readonly playerId: number }
   | { readonly type: 'trick'; readonly playerId: number; readonly kind: ActionKind }
+  | { readonly type: 'pickupSpawn'; readonly kind: PickupKind }
+  | { readonly type: 'pickupTaken'; readonly playerId: number; readonly kind: PickupKind; readonly powerUp: string | null }
+  | { readonly type: 'powerUp'; readonly playerId: number; readonly powerUp: string }
+  | { readonly type: 'signature'; readonly playerId: number; readonly signature: string }
   | { readonly type: 'phase'; readonly phase: Phase }
   | { readonly type: 'goldenGoal' }
   | { readonly type: 'matchEnd'; readonly winner: TeamId | null };

@@ -1,17 +1,26 @@
+import type { ArenaConfig } from './arena';
+import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
-import { ACTIONS, COMBAT, PLAYER, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
-import type { PlayerState, SimEvent } from './types';
+import { ACTIONS, BALL, COMBAT, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
+import type { PlayerState, PowerWorld, SimEvent } from './types';
 
 export interface CombatContext {
+  readonly arena: ArenaConfig;
   readonly players: readonly PlayerState[];
   readonly physics: PhysicsWorld;
   readonly rng: Rng;
   readonly events: SimEvent[];
+  readonly world: PowerWorld;
+}
+
+export interface ActionOverrides {
+  readonly ticks?: number;
+  readonly speed?: number;
 }
 
 export function canAfford(player: PlayerState, kind: ActionKind): boolean {
-  return player.stamina >= ACTIONS[kind].stamina;
+  return player.effects.infiniteStamina > 0 || player.stamina >= ACTIONS[kind].stamina;
 }
 
 /** Starts a tackle or trick. The caller has already checked the player is free to act. */
@@ -21,11 +30,13 @@ export function startAction(
   kind: ActionKind,
   dirX: number,
   dirZ: number,
+  overrides: ActionOverrides = {},
 ): void {
   const spec = ACTIONS[kind];
-  player.stamina -= spec.stamina;
+  if (player.effects.infiniteStamina === 0) player.stamina -= spec.stamina;
   player.action = kind;
-  player.actionTicks = spec.ticks;
+  player.actionTicks = overrides.ticks ?? spec.ticks;
+  player.actionSpeed = overrides.speed ?? spec.speed;
   player.actionDirX = dirX;
   player.actionDirZ = dirZ;
   player.shootCharge = 0;
@@ -45,7 +56,7 @@ export function giveBall(ctx: CombatContext, player: PlayerState, ballId: number
 }
 
 /** Lets go of the carried ball so it rolls loose and playable. */
-export function dropBall(ctx: CombatContext, player: PlayerState): void {
+function dropBall(ctx: CombatContext, player: PlayerState): void {
   const ballId = player.carriedBallId;
   if (ballId === null) return;
   const ball = ctx.physics.getBall(ballId);
@@ -55,10 +66,24 @@ export function dropBall(ctx: CombatContext, player: PlayerState): void {
   player.carriedBallId = null;
 }
 
-export function knockDown(ctx: CombatContext, player: PlayerState): void {
+/** Takes health off a player. Damage reveals an invisible player (A15). */
+export function damage(player: PlayerState, amount: number): void {
+  player.health -= amount;
+  if (amount > 0) player.effects.invisible = 0;
+}
+
+/** Spends a shield on an incoming hit. Returns true when the hit was absorbed. */
+export function absorbWithShield(player: PlayerState): boolean {
+  if (player.effects.shield === 0) return false;
+  player.effects.shield = 0;
+  return true;
+}
+
+export function knockDown(ctx: CombatContext, player: PlayerState, ticks: number = COMBAT.knockdownTicks): void {
   if (player.down > 0) return;
   dropBall(ctx, player);
-  player.down = COMBAT.knockdownTicks;
+  player.effects.invisible = 0;
+  player.down = ticks;
   player.action = 'none';
   player.actionTicks = 0;
   player.recovery = 0;
@@ -105,11 +130,18 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
 
 function bodyHit(ctx: CombatContext, tackler: PlayerState, target: PlayerState, kind: ActionKind): void {
   const spec = ACTIONS[kind];
-  tackler.health -= spec.damage;
-  target.health -= spec.damage;
 
-  const attack = COMBAT.strength + spec.strengthBonus + ctx.rng.next() * COMBAT.rollRange;
-  const defence = COMBAT.strength + ctx.rng.next() * COMBAT.rollRange;
+  if (absorbWithShield(target)) {
+    tackler.stumble = POWERS.shieldStumbleTicks;
+    ctx.events.push({ type: 'tackle', tacklerId: tackler.id, targetId: target.id, loserId: tackler.id });
+    return;
+  }
+
+  damage(tackler, spec.damage);
+  damage(target, spec.damage);
+
+  const attack = tackler.stats.strength + spec.strengthBonus + ctx.rng.next() * COMBAT.rollRange;
+  const defence = target.stats.strength + ctx.rng.next() * COMBAT.rollRange;
   const loser = attack >= defence ? target : tackler;
   const winner = loser === target ? tackler : target;
 
@@ -120,4 +152,33 @@ function bodyHit(ctx: CombatContext, tackler: PlayerState, target: PlayerState, 
     winner.stumble = COMBAT.stumbleTicks;
   }
   ctx.events.push({ type: 'tackle', tacklerId: tackler.id, targetId: target.id, loserId: loser.id });
+}
+
+/** Puts the carried ball in front of the player, kept inside the boards. */
+export function carryBall(ctx: CombatContext, player: PlayerState): void {
+  if (player.carriedBallId === null) return;
+  const limitX = ctx.arena.halfWidth - BALL.radius;
+  const limitZ = ctx.arena.halfLength - BALL.radius;
+  const x = clamp(player.x + player.facingX * PLAYER.carryDistance, -limitX, limitX);
+  const z = clamp(player.z + player.facingZ * PLAYER.carryDistance, -limitZ, limitZ);
+  ctx.physics.setBall(player.carriedBallId, [x, BALL.radius, z], [player.vx, 0, player.vz]);
+}
+
+/** Kicks the carried ball along the player's facing direction. */
+export function kickBall(
+  ctx: CombatContext,
+  player: PlayerState,
+  ballId: number,
+  speed: number,
+  loft: number,
+  kind: 'pass' | 'shot' | 'lob',
+): void {
+  carryBall(ctx, player);
+  const ball = ctx.physics.getBall(ballId);
+  if (!ball) return;
+  ctx.physics.setBall(ballId, [ball.x, ball.y, ball.z], [player.facingX * speed, speed * loft, player.facingZ * speed]);
+  player.carriedBallId = null;
+  player.shootCharge = 0;
+  player.kickLockout = PLAYER.kickLockoutTicks;
+  ctx.events.push({ type: 'kick', playerId: player.id, kind, speed });
 }

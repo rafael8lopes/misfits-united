@@ -48,7 +48,9 @@ export function Hud() {
       )}
 
       <div className="bars">
-        <div className="role">{SLOT_NAMES[hud.slot] ?? ''}</div>
+        <div className="role">
+          {hud.characterName} &middot; {SLOT_NAMES[hud.slot] ?? ''}
+        </div>
         <label>Health</label>
         <Bar id="hud-health" value={hud.health} className="health" />
         <label>Stamina</label>
@@ -57,8 +59,28 @@ export function Hud() {
         <Bar id="hud-charge" value={hud.charge} className="charge" />
       </div>
 
+      <div className="powers">
+        <div className={hud.orb ? 'slot filled' : 'slot'} data-testid="orb-slot">
+          <kbd>E</kbd>
+          <span>{hud.orb ?? 'No power-up'}</span>
+        </div>
+        {hud.signature && (
+          <div className={hud.signature.ready ? 'slot star ready' : 'slot star'} data-testid="signature-slot">
+            <kbd>F</kbd>
+            <span>{hud.signature.name}</span>
+            <em>{hud.signature.ready ? 'READY' : 'Find a star'}</em>
+          </div>
+        )}
+        {hud.effects.map((effect) => (
+          <div key={effect} className="slot effect">
+            {effect}
+          </div>
+        ))}
+      </div>
+
       <div className="help">
-        J pass / call &middot; K shoot / tackle &middot; L lob / slide &middot; Space trick / shoulder &middot; Shift sprint &middot; Esc pause
+        J pass / call &middot; K shoot / tackle &middot; L lob / slide &middot; Space trick / shoulder &middot; E power-up &middot; F signature &middot;
+        Shift sprint &middot; Esc pause
       </div>
     </div>
   );

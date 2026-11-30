@@ -1,55 +1,27 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
-import { BALL, PLAYER, type Simulation, type TeamId } from '@spf/sim';
+import { Color3, Mesh, MeshBuilder, Scene, type StandardMaterial } from '@babylonjs/core';
+import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
+import { BALL, PLAYER, type TeamId } from '@spf/sim';
+import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
+import { Materials } from './materials';
+import { PropsView } from './props';
+import type { PlayerView, ViewState } from './view-state';
 
-export interface PlayerView {
-  readonly x: number;
-  readonly z: number;
-  readonly facingX: number;
-  readonly facingZ: number;
-  readonly down: boolean;
-  readonly immune: boolean;
-}
-
-export interface BallView {
-  readonly id: number;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly vx: number;
-  readonly vz: number;
-}
-
-/** A cheap copy of the parts of the simulation state the renderer draws. The renderer only ever reads. */
-export interface ViewState {
-  readonly players: readonly PlayerView[];
-  readonly balls: readonly BallView[];
-}
+export { captureView, type ViewState } from './view-state';
 
 export interface PlayerLook {
   readonly team: TeamId;
   readonly keeper: boolean;
-}
-
-export function captureView(sim: Simulation): ViewState {
-  return {
-    players: sim.players.map(({ x, z, facingX, facingZ, down, immunity }) => ({
-      x,
-      z,
-      facingX,
-      facingZ,
-      down: down > 0,
-      immune: immunity > 0,
-    })),
-    balls: sim.balls.map(({ id, x, y, z, vx, vz }) => ({ id, x, y, z, vx, vz })),
-  };
+  /** Id of the character in `@spf/content`. */
+  readonly characterId: string;
 }
 
 const TELEPORT_DISTANCE = 4;
-const PLAYER_HEIGHT = 1.8;
-const BODY_RADIUS = PLAYER.radius * 0.75;
+const OUTLINE_WIDTH = 0.02;
 
 const OUTFIELD_COLOURS = [new Color3(1, 0.55, 0.1), new Color3(0.2, 0.55, 1)] as const;
 const KEEPER_COLOURS = [new Color3(0.25, 0.85, 0.35), new Color3(0.75, 0.35, 0.95)] as const;
+/** How visible a player's own team sees them while invisible. Opponents see nothing. */
+const OWN_INVISIBLE_PRESENCE = 0.3;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -67,78 +39,96 @@ function blobShadow(scene: Scene, radius: number, material: StandardMaterial): M
 }
 
 interface PlayerMeshes {
-  readonly body: Mesh;
+  readonly model: CharacterModel;
+  readonly team: TeamId;
   readonly shadow: Mesh;
   readonly ring: Mesh | undefined;
 }
 
-/** Draws players and balls, interpolating between the last two simulation states. */
+interface BallMeshes {
+  readonly mesh: Mesh;
+  readonly shadow: Mesh;
+}
+
+function characterOf(look: PlayerLook): CharacterDef | typeof KEEPER_CHARACTER {
+  return findCharacter(look.characterId) ?? KEEPER_CHARACTER;
+}
+
+/** Draws players, balls and power props, interpolating between the last two simulation states. */
 export class MatchView {
   private readonly players: PlayerMeshes[] = [];
-  private readonly balls = new Map<number, { mesh: Mesh; shadow: Mesh }>();
-  /** Shared by every mesh of the same kind and disposed once with the view. */
-  private readonly materials: StandardMaterial[] = [];
+  private readonly balls = new Map<number, BallMeshes>();
+  private readonly materials: Materials;
+  private readonly props: PropsView;
   private readonly ballMaterial: StandardMaterial;
+  private readonly meteorMaterial: StandardMaterial;
   private readonly shadowMaterial: StandardMaterial;
+  private readonly ghostPalette: [Palette, Palette];
 
+  /** `viewerTeam` is the team of the human, who cannot see opponents that are invisible. */
   constructor(
     private readonly scene: Scene,
     looks: readonly PlayerLook[],
     controlled: number,
+    private readonly viewerTeam: TeamId,
   ) {
-    this.ballMaterial = this.material('ball', (m) => {
-      m.diffuseColor = Color3.White();
-      m.specularColor = new Color3(0.3, 0.3, 0.3);
-    });
-    this.shadowMaterial = this.material('shadow', (m) => {
+    const materials = (this.materials = new Materials(scene));
+    this.ballMaterial = materials.flat('ball', Color3.White());
+    this.meteorMaterial = materials.glow('meteor', new Color3(1, 0.45, 0.1));
+    this.shadowMaterial = materials.create('shadow', (m) => {
       m.diffuseColor = Color3.Black();
       m.specularColor = Color3.Black();
       m.alpha = 0.35;
       m.backFaceCulling = false;
       m.disableLighting = true;
     });
-    const kit = (name: string, colour: Color3): StandardMaterial =>
-      this.material(name, (m) => {
-        m.diffuseColor = colour;
-        m.specularColor = Color3.Black();
-      });
-    const kits = {
-      outfield: [kit('kit-home', OUTFIELD_COLOURS[0]), kit('kit-away', OUTFIELD_COLOURS[1])],
-      keeper: [kit('kit-home-keeper', KEEPER_COLOURS[0]), kit('kit-away-keeper', KEEPER_COLOURS[1])],
-    } as const;
-    const ringMaterial = this.material('ring', (m) => {
-      m.emissiveColor = Color3.Yellow();
-      m.disableLighting = true;
-    });
+    const ringMaterial = materials.glow('ring', Color3.Yellow());
+
+    const cache = new Map<string, StandardMaterial>();
+    const shared = (key: string, make: () => StandardMaterial): StandardMaterial => {
+      let found = cache.get(key);
+      if (!found) cache.set(key, (found = make()));
+      return found;
+    };
+    const palette = (team: TeamId, keeper: boolean, character: CharacterDef | typeof KEEPER_CHARACTER): Palette => {
+      const colour = (keeper ? KEEPER_COLOURS : OUTFIELD_COLOURS)[team];
+      const head = Color3.FromHexString(character.color);
+      return {
+        kit: shared(`kit-${team}-${keeper}`, () => materials.flat(`kit-${team}-${keeper}`, colour)),
+        shorts: shared(`shorts-${team}-${keeper}`, () => materials.flat(`shorts-${team}-${keeper}`, colour.scale(0.55))),
+        head: shared(`head-${character.id}`, () => materials.flat(`head-${character.id}`, head)),
+        hair: shared(`hair-${character.id}`, () => materials.flat(`hair-${character.id}`, head.scale(0.6))),
+      };
+    };
 
     looks.forEach((look, index) => {
-      const material = kits[look.keeper ? 'keeper' : 'outfield'][look.team];
-      const body = MeshBuilder.CreateCapsule(`player-${index}`, { height: PLAYER_HEIGHT, radius: BODY_RADIUS }, scene);
-      body.material = material;
-
-      const nose = MeshBuilder.CreateBox(`nose-${index}`, { width: 0.3, height: 0.3, depth: 0.5 }, scene);
-      nose.parent = body;
-      nose.position.set(0, 0.5, BODY_RADIUS);
-      nose.material = material;
+      const character = characterOf(look);
+      const { strength, health, speed } = character.attributes;
+      const model = new CharacterModel(
+        scene,
+        materials,
+        {
+          palette: palette(look.team, look.keeper, character),
+          crest: CREST_BY_CHARACTER[character.id] ?? 'none',
+          bulk: 1 + (strength + health - 10) * 0.035,
+          height: 1 + (speed - 5) * 0.02,
+        },
+        `player-${index}`,
+      );
 
       let ring: Mesh | undefined;
       if (index === controlled) {
         ring = MeshBuilder.CreateTorus(`ring-${index}`, { diameter: PLAYER.radius * 2.6, thickness: 0.12, tessellation: 32 }, scene);
         ring.material = ringMaterial;
       }
-
-      this.players.push({ body, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring });
+      this.players.push({ model, team: look.team, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring });
     });
+
+    this.ghostPalette = [0, 1].map((team) => palette(team as TeamId, false, KEEPER_CHARACTER)) as [Palette, Palette];
+    this.props = new PropsView(scene, materials, (team, name) => this.ghost(team, name));
   }
 
-  private material(name: string, configure: (material: StandardMaterial) => void): StandardMaterial {
-    const material = new StandardMaterial(name, this.scene);
-    configure(material);
-    this.materials.push(material);
-    return material;
-  }
-
-  update(previous: ViewState, current: ViewState, alpha: number): void {
+  update(previous: ViewState, current: ViewState, alpha: number, dtSeconds: number): void {
     current.players.forEach((player, index) => {
       const meshes = this.players[index];
       const before = previous.players[index] ?? player;
@@ -148,11 +138,9 @@ export class MatchView {
       const x = lerp(before.x, player.x, t);
       const z = lerp(before.z, player.z, t);
 
-      meshes.body.position.set(x, player.down ? BODY_RADIUS : PLAYER_HEIGHT / 2, z);
-      meshes.body.rotation.y = Math.atan2(player.facingX, player.facingZ);
-      meshes.body.rotation.x = player.down ? Math.PI / 2 : 0;
-      meshes.body.visibility = player.immune ? 0.55 : 1;
+      meshes.model.update(x, z, Math.atan2(player.facingX, player.facingZ), { ...player, presence: this.presence(meshes.team, player) }, dtSeconds);
       meshes.shadow.position.set(x, 0.03, z);
+      meshes.shadow.setEnabled(this.presence(meshes.team, player) > 0);
       meshes.ring?.position.set(x, 0.05, z);
     });
 
@@ -168,6 +156,7 @@ export class MatchView {
       const z = lerp(before.z, ball.z, t);
 
       entry.mesh.position.set(x, y, z);
+      entry.mesh.material = ball.meteor ? this.meteorMaterial : this.ballMaterial;
       entry.shadow.position.set(x, 0.04, z);
       entry.shadow.scaling.setAll(1 / (1 + Math.max(0, y - BALL.radius) * 0.25));
     }
@@ -178,12 +167,14 @@ export class MatchView {
       entry.shadow.dispose();
       this.balls.delete(id);
     }
+
+    this.props.update(current, dtSeconds);
   }
 
   /** Removes everything this view added to the scene. */
   dispose(): void {
-    for (const { body, shadow, ring } of this.players) {
-      body.dispose();
+    for (const { model, shadow, ring } of this.players) {
+      model.dispose();
       shadow.dispose();
       ring?.dispose();
     }
@@ -191,15 +182,28 @@ export class MatchView {
       entry.mesh.dispose();
       entry.shadow.dispose();
     }
-    for (const material of this.materials) material.dispose();
+    this.props.dispose();
+    this.materials.dispose();
     this.balls.clear();
     this.players.length = 0;
-    this.materials.length = 0;
   }
 
-  private createBall(id: number): { mesh: Mesh; shadow: Mesh } {
+  private presence(team: TeamId, player: PlayerView): number {
+    if (!player.invisible) return 1;
+    return team === this.viewerTeam ? OWN_INVISIBLE_PRESENCE : 0;
+  }
+
+  private ghost(team: TeamId, name: string): CharacterModel {
+    const palette = this.ghostPalette[team];
+    return new CharacterModel(this.scene, this.materials, { palette, crest: 'none', bulk: 1, height: 1 }, name);
+  }
+
+  private createBall(id: number): BallMeshes {
     const mesh = MeshBuilder.CreateSphere(`ball-${id}`, { diameter: BALL.radius * 2, segments: 16 }, this.scene);
     mesh.material = this.ballMaterial;
+    mesh.renderOutline = true;
+    mesh.outlineColor = Color3.Black();
+    mesh.outlineWidth = OUTLINE_WIDTH;
     const entry = { mesh, shadow: blobShadow(this.scene, BALL.radius, this.shadowMaterial) };
     this.balls.set(id, entry);
     return entry;
