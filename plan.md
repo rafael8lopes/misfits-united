@@ -231,7 +231,10 @@ Bots are on the critical path, and in the offline-first friends build they are t
 
 ### 4.9 Hosting
 
-- Client as static files on a CDN host.
+- Client as static files on Cloudflare Pages (project `super-power-football`, served at `https://super-power-football.pages.dev`). The repository is private, which rules out GitHub Pages on a free plan.
+  - CI deploys with `wrangler pages deploy` after lint, typecheck, unit and e2e tests pass: `main` goes to production, and pull requests from this repository get a preview URL.
+  - Secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` in the GitHub repository.
+  - The site is served from the root, so `VITE_BASE_PATH` is left unset. `apps/client/public/_headers` caches the fingerprinted `/assets/*` files for a year.
 - Game server as a container in one region first, with more regions when player numbers justify it.
 - Supabase hosted project with separate development and production instances.
 
@@ -380,7 +383,7 @@ These are goals to measure against, not measured results.
 
 ## 9. Next steps
 
-1. M0 is built and the GitHub Pages site is live.
+1. M0 is built. The site moved from GitHub Pages to Cloudflare Pages when the repository went private (see 4.9).
 2. M1, M2 and M3 are built (see 5.1 to 5.3), which completes the friends build (A12).
 3. Before sharing the build: a manual playtest with friends, then a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts` (knockdown share, power strength, bot use of powers).
 4. Prove R5 with one skinned, animated character before any other art is made, then re-plan M4 onwards (v2).
