@@ -6,8 +6,9 @@ export interface CreatedEngine {
   renderer: 'webgpu' | 'webgl2';
 }
 
-export async function createEngine(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<CreatedEngine> {
-  if (!forceWebGL && (await WebGPUEngine.IsSupportedAsync)) {
+/** WebGL 2 is the supported path; WebGPU is opt-in and falls back to WebGL 2 if it fails. */
+export async function createEngine(canvas: HTMLCanvasElement, preferWebGPU: boolean): Promise<CreatedEngine> {
+  if (preferWebGPU && (await WebGPUEngine.IsSupportedAsync)) {
     try {
       const engine = new WebGPUEngine(canvas, { antialias: true, adaptToDeviceRatio: true });
       await engine.initAsync();

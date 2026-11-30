@@ -9,10 +9,10 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-test('renders the empty pitch on WebGL 2', async ({ page }, testInfo) => {
+test('renders the empty pitch on WebGL 2 by default', async ({ page }, testInfo) => {
   const errors = collectErrors(page);
 
-  await page.goto('/?renderer=webgl');
+  await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   await expect(page.locator('body')).toHaveAttribute('data-renderer', 'webgl2');
 
@@ -20,11 +20,11 @@ test('renders the empty pitch on WebGL 2', async ({ page }, testInfo) => {
   expect(errors).toEqual([]);
 });
 
-test('boots with the default renderer', async ({ page }) => {
+test('ignores an unknown renderer parameter', async ({ page }) => {
   const errors = collectErrors(page);
 
-  await page.goto('/');
+  await page.goto('/?renderer=webgl');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-  await expect(page.locator('body')).toHaveAttribute('data-renderer', /^(webgpu|webgl2)$/);
+  await expect(page.locator('body')).toHaveAttribute('data-renderer', 'webgl2');
   expect(errors).toEqual([]);
 });

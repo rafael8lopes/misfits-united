@@ -1,0 +1,145 @@
+import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
+import { BALL, PLAYER, type Simulation } from '@spf/sim';
+
+export interface PlayerView {
+  readonly x: number;
+  readonly z: number;
+  readonly facingX: number;
+  readonly facingZ: number;
+}
+
+export interface BallView {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly vx: number;
+  readonly vz: number;
+}
+
+/** A cheap copy of the parts of the simulation state the renderer draws. The renderer only ever reads. */
+export interface ViewState {
+  readonly players: readonly PlayerView[];
+  readonly balls: readonly BallView[];
+}
+
+export function captureView(sim: Simulation): ViewState {
+  return {
+    players: sim.players.map(({ x, z, facingX, facingZ }) => ({ x, z, facingX, facingZ })),
+    balls: sim.balls.map(({ id, x, y, z, vx, vz }) => ({ id, x, y, z, vx, vz })),
+  };
+}
+
+const TELEPORT_DISTANCE = 4;
+const PLAYER_HEIGHT = 1.8;
+const TEAM_COLOURS = [new Color3(1, 0.55, 0.1), new Color3(0.2, 0.55, 1)] as const;
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+function blobShadow(scene: Scene, radius: number): Mesh {
+  const shadow = MeshBuilder.CreateDisc('shadow', { radius, tessellation: 24 }, scene);
+  shadow.rotation.x = Math.PI / 2;
+  const material = new StandardMaterial('shadow-material', scene);
+  material.diffuseColor = Color3.Black();
+  material.specularColor = Color3.Black();
+  material.alpha = 0.35;
+  material.backFaceCulling = false;
+  material.disableLighting = true;
+  material.emissiveColor = Color3.Black();
+  shadow.material = material;
+  shadow.isPickable = false;
+  return shadow;
+}
+
+interface PlayerMeshes {
+  readonly body: Mesh;
+  readonly shadow: Mesh;
+  readonly ring: Mesh;
+}
+
+/** Draws players and balls, interpolating between the last two simulation states. */
+export class MatchView {
+  private readonly players: PlayerMeshes[] = [];
+  private readonly balls = new Map<number, { mesh: Mesh; shadow: Mesh }>();
+  private readonly ballMaterial: StandardMaterial;
+
+  constructor(
+    private readonly scene: Scene,
+    teams: readonly number[],
+  ) {
+    this.ballMaterial = new StandardMaterial('ball', scene);
+    this.ballMaterial.diffuseColor = Color3.White();
+    this.ballMaterial.specularColor = new Color3(0.3, 0.3, 0.3);
+
+    teams.forEach((team, index) => {
+      const body = MeshBuilder.CreateCapsule(`player-${index}`, { height: PLAYER_HEIGHT, radius: PLAYER.radius * 0.75 }, scene);
+      const material = new StandardMaterial(`player-material-${index}`, scene);
+      material.diffuseColor = TEAM_COLOURS[team] ?? TEAM_COLOURS[0];
+      material.specularColor = Color3.Black();
+      body.material = material;
+
+      const nose = MeshBuilder.CreateBox(`nose-${index}`, { width: 0.3, height: 0.3, depth: 0.5 }, scene);
+      nose.parent = body;
+      nose.position.set(0, 0.5, PLAYER.radius * 0.75);
+      nose.material = material;
+
+      const ring = MeshBuilder.CreateTorus(`ring-${index}`, { diameter: PLAYER.radius * 2.6, thickness: 0.12, tessellation: 32 }, scene);
+      const ringMaterial = new StandardMaterial(`ring-material-${index}`, scene);
+      ringMaterial.emissiveColor = Color3.Yellow();
+      ringMaterial.disableLighting = true;
+      ring.material = ringMaterial;
+
+      this.players.push({ body, shadow: blobShadow(scene, PLAYER.radius), ring });
+    });
+  }
+
+  update(previous: ViewState, current: ViewState, alpha: number): void {
+    current.players.forEach((player, index) => {
+      const meshes = this.players[index];
+      const before = previous.players[index] ?? player;
+      if (!meshes) return;
+
+      const jumped = Math.hypot(player.x - before.x, player.z - before.z) > TELEPORT_DISTANCE;
+      const t = jumped ? 1 : alpha;
+      const x = lerp(before.x, player.x, t);
+      const z = lerp(before.z, player.z, t);
+
+      meshes.body.position.set(x, PLAYER_HEIGHT / 2, z);
+      meshes.body.rotation.y = Math.atan2(player.facingX, player.facingZ);
+      meshes.shadow.position.set(x, 0.03, z);
+      meshes.ring.position.set(x, 0.05, z);
+    });
+
+    const seen = new Set<number>();
+    for (const ball of current.balls) {
+      seen.add(ball.id);
+      const entry = this.balls.get(ball.id) ?? this.createBall(ball.id);
+      const before = previous.balls.find((b) => b.id === ball.id) ?? ball;
+
+      const jumped = Math.hypot(ball.x - before.x, ball.z - before.z) > TELEPORT_DISTANCE;
+      const t = jumped ? 1 : alpha;
+      const x = lerp(before.x, ball.x, t);
+      const y = lerp(before.y, ball.y, t);
+      const z = lerp(before.z, ball.z, t);
+
+      entry.mesh.position.set(x, y, z);
+      entry.shadow.position.set(x, 0.04, z);
+      entry.shadow.scaling.setAll(1 / (1 + Math.max(0, y - BALL.radius) * 0.25));
+    }
+
+    for (const [id, entry] of this.balls) {
+      if (seen.has(id)) continue;
+      entry.mesh.dispose();
+      entry.shadow.dispose();
+      this.balls.delete(id);
+    }
+  }
+
+  private createBall(id: number): { mesh: Mesh; shadow: Mesh } {
+    const mesh = MeshBuilder.CreateSphere(`ball-${id}`, { diameter: BALL.radius * 2, segments: 16 }, this.scene);
+    mesh.material = this.ballMaterial;
+    const entry = { mesh, shadow: blobShadow(this.scene, BALL.radius) };
+    this.balls.set(id, entry);
+    return entry;
+  }
+}
