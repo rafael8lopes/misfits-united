@@ -190,6 +190,7 @@ const DECOY_POSE = (speed: number) =>
     action: 'none',
     charging: false,
     kicking: false,
+    calling: false,
     down: false,
     immune: false,
     shield: false,

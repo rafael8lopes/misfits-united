@@ -275,6 +275,12 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **Verified:** 85 simulation tests (including pairwise checks of each power and a 12-match soak with random lineups that confirms bots collect pickups and use both kinds of power), 8 content tests and 12 browser tests. A 60-match balance run gave every character a win rate (ties excluded from wins) between 44% and 47%, about 4.4 goals per match and about 10% of player time knocked down.
 
 **Choices made while building (change any of these)**
+- A ball reaching a keeper faster than 22 m/s may knock them down for 1.5 s instead of being caught: certain at 32 m/s, a seeded chance in between. Speed already scales with the power shot attribute, so strikers like Ember do it most often (`KEEPER.knockback*`).
+- Camera shake and a field-of-view punch play on signature powers, goals and near-full-charge shots (`camera-fx.ts`); they only touch the screen offset and field of view. An arrow on the screen edge points to the controlled character while it is off screen (`offscreen-arrow.ts`).
+- A bot with the ball answers a teammate's call for a pass about 90% of the time (`callAnswerChance`), within a fraction of a second. The 10% is rolled once per call, so a bot that ignores one keeps ignoring it until it loses the ball. It lobs when the lane is blocked or the caller is far. Goalkeepers follow the same rule, so a caller gets the ball from the keeper straight away instead of after the usual hold of about 0.7 s.
+- A character asking for a pass (J without the ball) raises and waves an arm and shows a bouncing green marker above their head, so teammates and the player can see who is calling.
+- A keeper holding the ball cannot be tackled, robbed, damaged or knocked down (including by Quake Stomp) until they release it. Bots do not try to tackle a keeper.
+- A ball a keeper has just thrown or kicked cannot be picked up or tackled by the other team for 0.4 s (`KEEPER.releaseGraceTicks`). Without this, an attacker standing on the keeper took the ball in the same tick as the release, which looked like a steal (about 1 in 5 bot keeper releases).
 - A tackle or shoulder charge that touches nothing now recovers 2.5 times slower (`COMBAT.whiffRecoveryFactor`), and bots only commit within 2.7 m, about 70% of the time per decision, with a 70-tick cooldown (`bots/settings.ts`). Bot matches went from about 98 to about 37 tackle attempts and from about 4.5 to about 3.4 goals.
 - The attribute budget is 25 points; the scale is 5 = average, and each point moves its stat by the amounts in `ATTRIBUTES`.
 - Quake Stomp ignores tackle immunity (it is not a tackle). A shield absorbs it.
@@ -283,8 +289,7 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 - The look of each character (colour, crest, bulk and height) is derived in the client from the same content, so a new character needs no art code to appear.
 
 **Not done yet**
-- The chance of a power shot knocking back the keeper (3.2); only Meteor Shot does it.
-- Shake and zoom on powers, particles and sound, and the off-screen arrow (A19).
+- Particles and sound.
 - Curved shots, through balls, the goalkeeper dive, easy and hard bots.
 - R5 is still open. The characters are boxes and spheres posed in code, because no Blender or Mixamo pipeline is available to this build. A skinned `.glb` with shared animations replaces `CharacterModel` behind its `update` call.
 - A manual playtest and a balance pass (knockdown share, bot use of powers, Mist's decoys against bots).

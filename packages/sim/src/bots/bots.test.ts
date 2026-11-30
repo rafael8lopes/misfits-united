@@ -135,3 +135,77 @@ describe('bot soak', () => {
     expect(totals('signature')).toBeGreaterThan(0);
   }, 120_000);
 });
+
+describe('answering a call for the ball', () => {
+  /** Team 0 striker holds the ball in open space while a teammate, controlled by a human, calls for it. */
+  const callScenario = (seed: number) => {
+    const sim = scenario([
+      { team: 0, slot: 3, x: 0, z: 0 },
+      { team: 0, slot: 4, x: 12, z: 8 },
+    ]);
+    placeBall(sim, 0, 0.35, 0.9);
+    const bots = new BotDriver(seed);
+    return { sim, bots };
+  };
+
+  /** Plays on with the human calling the whole time. Returns true if the bot passed. */
+  const passedWithin = (seed: number, ticks: number): boolean => {
+    const { sim, bots } = callScenario(seed);
+    const calling = { ...NEUTRAL_COMMAND, pass: true };
+    for (let i = 0; i < ticks; i++) {
+      for (const event of sim.step(bots.commands(sim, new Map([[1, calling]])))) {
+        if (event.type === 'kick' && event.playerId === 0 && (event.kind === 'pass' || event.kind === 'lob')) return true;
+      }
+    }
+    return false;
+  };
+
+  it('passes to a caller almost every time, within a second', () => {
+    const answered = Array.from({ length: 40 }, (_, i) => passedWithin(i + 1, 60)).filter(Boolean).length;
+    expect(answered).toBeGreaterThanOrEqual(32);
+  });
+
+  it('sometimes ignores the call, to stay unpredictable', () => {
+    const answered = Array.from({ length: 100 }, (_, i) => passedWithin(i + 1, 60)).filter(Boolean).length;
+    expect(answered).toBeLessThan(100);
+  });
+
+  it('does not pass when nobody calls', () => {
+    const { sim, bots } = callScenario(1);
+    let passed = false;
+    for (let i = 0; i < 30; i++) {
+      for (const event of sim.step(bots.commands(sim, new Map([[1, NEUTRAL_COMMAND]])))) {
+        if (event.type === 'kick' && (event.kind === 'pass' || event.kind === 'lob')) passed = true;
+      }
+    }
+    expect(passed).toBe(false);
+  });
+});
+
+describe('a goalkeeper answering a call', () => {
+  const keeperPasses = (seed: number, calling: boolean): number => {
+    const sim = scenario([
+      { team: 0, slot: 0, x: 0, z: -29 },
+      { team: 0, slot: 4, x: 10, z: -10 },
+    ]);
+    placeBall(sim, 0, 0.35, -28.5);
+    const bots = new BotDriver(seed);
+    const human = { ...NEUTRAL_COMMAND, pass: calling };
+
+    for (let i = 0; i < 60; i++) {
+      for (const event of sim.step(bots.commands(sim, new Map([[1, human]])))) {
+        if (event.type === 'kick' && event.playerId === 0) return i;
+      }
+    }
+    return Infinity;
+  };
+
+  it('throws to the caller well before its usual hold time, almost every time', () => {
+    const quick = Array.from({ length: 40 }, (_, i) => keeperPasses(i + 1, true)).filter((tick) => tick < 30).length;
+    expect(quick).toBeGreaterThanOrEqual(32);
+  });
+
+  it('keeps holding the ball for its normal time when nobody calls', () => {
+    expect(keeperPasses(1, false)).toBeGreaterThanOrEqual(35);
+  });
+});

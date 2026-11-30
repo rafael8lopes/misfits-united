@@ -6,7 +6,7 @@ export function emptyEffects(): EffectTimers {
 }
 
 export function createPowerWorld(orbTicks: number, starTicks: number): PowerWorld {
-  return { pickups: [], walls: [], decoys: [], meteors: [], spares: [], orbTicks, starTicks, nextId: 1 };
+  return { pickups: [], walls: [], decoys: [], meteors: [], spares: [], releases: [], orbTicks, starTicks, nextId: 1 };
 }
 
 /** Copies a player, including the parts that are objects, so a snapshot never shares state with the live match. */
@@ -22,5 +22,6 @@ export function clonePowerWorld(world: PowerWorld): PowerWorld {
     decoys: world.decoys.map((d) => ({ ...d })),
     meteors: world.meteors.map((m) => ({ ...m })),
     spares: world.spares.map((s) => ({ ...s })),
+    releases: world.releases.map((r) => ({ ...r })),
   };
 }

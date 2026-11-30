@@ -230,6 +230,49 @@ describe('goalkeeper', () => {
     runAll(sim, [still], 2);
     expect(player(sim).carriedBallId).not.toBeNull();
   });
+
+  it.each(['shoot', 'lob', 'trick'] as const)('cannot be robbed or knocked down while holding the ball (%s)', (button) => {
+    const sim = scenario([
+      { team: 0, slot: 0, x: 0, z: -29 },
+      { team: 1, slot: 1, x: 0, z: -26.8 },
+    ]);
+    placeBall(sim, 0, 0.35, -28.5);
+    runAll(sim, [still, still], 2);
+    expect(player(sim, 0).carriedBallId).not.toBeNull();
+
+    const events = runAll(sim, [still, { ...still, moveZ: -1, [button]: true }], 30);
+
+    expect(player(sim, 0).carriedBallId).not.toBeNull();
+    expect(player(sim, 0).down).toBe(0);
+    expect(player(sim, 0).health).toBe(player(sim, 0).stats.maxHealth);
+    expect(events.some((e) => e.type === 'steal' || e.type === 'tackle')).toBe(false);
+  });
+
+  it('cannot have a ball it just threw snatched by an opponent standing in front of it', () => {
+    const sim = scenario([
+      { team: 0, slot: 0, x: 0, z: -29 },
+      { team: 1, slot: 1, x: 0, z: -27.6 },
+    ]);
+    placeBall(sim, 0, 0.35, -28.5);
+    runAll(sim, [still, still], 2);
+    expect(player(sim, 0).carriedBallId).not.toBeNull();
+
+    runAll(sim, [{ ...still, shoot: true }, still], 5);
+    const events = runAll(sim, [still, still], KEEPER.releaseGraceTicks);
+
+    expect(events.some((e) => e.type === 'kick')).toBe(true);
+    expect(events.some((e) => e.type === 'steal')).toBe(false);
+    expect(player(sim, 1).carriedBallId).toBeNull();
+  });
+
+  it('can be robbed again once the ball is loose', () => {
+    const sim = scenario([
+      { team: 0, slot: 0, x: 0, z: -29 },
+      { team: 1, slot: 1, x: 0, z: -26.8 },
+    ]);
+    const events = runAll(sim, [still, { ...still, moveZ: -1, shoot: true }], 30);
+    expect(events.some((e) => e.type === 'tackle' || e.type === 'steal')).toBe(true);
+  });
 });
 
 describe('missed tackles', () => {

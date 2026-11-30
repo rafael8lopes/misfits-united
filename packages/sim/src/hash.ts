@@ -80,6 +80,7 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
   for (const wall of world.walls) [wall.id, wall.minX, wall.maxX, wall.minZ, wall.maxZ, wall.ticksLeft].forEach(mix);
   for (const decoy of world.decoys) [decoy.id, decoy.team, decoy.x, decoy.z, decoy.ticksLeft].forEach(mix);
   for (const meteor of world.meteors) [meteor.ballId, meteor.team, meteor.ticksLeft].forEach(mix);
+  for (const release of world.releases) [release.ballId, release.team, release.ticksLeft].forEach(mix);
   for (const spare of world.spares) [spare.ballId, spare.ticksLeft].forEach(mix);
 
   return hash.toString(16).padStart(8, '0');

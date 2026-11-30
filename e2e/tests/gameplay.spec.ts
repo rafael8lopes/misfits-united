@@ -18,7 +18,7 @@ type DevWindow = {
       };
       fastForward(ticks: number): void;
     };
-    scene: { materials: unknown[]; meshes: unknown[] };
+    scene: { materials: unknown[]; meshes: unknown[]; getMeshByName(name: string): { isEnabled(): boolean } | null };
   };
 };
 
@@ -93,17 +93,71 @@ test.describe('team select', () => {
 });
 
 test.describe('a match', () => {
+  test('shows an edge arrow only while the controlled player is out of view', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=60');
+    await page.getByRole('button', { name: 'Kick off' }).click();
+    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await expect(page.locator('#offscreen-arrow')).toHaveAttribute('hidden', '');
+
+    // Teleport the human far from the ball; the camera follows the ball, so they leave the screen.
+    await page.evaluate(() => {
+      const { game } = (window as unknown as DevWindow).__spf;
+      const sim = game.simulation as unknown as { players: { team: number; slot: number; x: number; z: number }[]; restore(s: unknown): void; snapshot(): { players: unknown[] } };
+      const snap = sim.snapshot();
+      sim.restore({ ...snap, players: (snap.players as { team: number; slot: number; x: number; z: number }[]).map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: -18, z: -28 } : p)) });
+    });
+    await expect(page.locator('#offscreen-arrow')).not.toHaveAttribute('hidden', '');
+  });
+
+  test('shows a marker over the human while J asks for a pass', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=60');
+    await page.getByRole('button', { name: 'Kick off' }).click();
+    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+
+    const marker = (): Promise<boolean> =>
+      page.evaluate(() => (window as unknown as DevWindow).__spf.scene.getMeshByName('player-4-call')?.isEnabled() ?? false);
+
+    // Move the human away from the ball first: with the ball in hand, J passes instead of calling.
+    await page.evaluate(() => {
+      const { game } = (window as unknown as DevWindow).__spf;
+      const sim = game.simulation as unknown as {
+        restore(s: unknown): void;
+        snapshot(): { players: { team: number; slot: number; x: number; z: number; carriedBallId: number | null }[] };
+      };
+      const snap = sim.snapshot();
+      sim.restore({
+        ...snap,
+        players: snap.players.map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: -15, z: -20, carriedBallId: null } : p)),
+      });
+    });
+    expect(await marker()).toBe(false);
+    await page.keyboard.down('KeyJ');
+    await expect.poll(marker).toBe(true);
+    await page.keyboard.up('KeyJ');
+    await expect.poll(marker).toBe(false);
+  });
+
   test('collecting an orb fills the E slot and E uses it', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
     await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
     await expect(page.getByTestId('orb-slot')).toContainText('No power-up');
 
+    // Keep the bots away so the human is certain to be the one who claims the orb.
     await page.evaluate(() => {
       const { game } = (window as unknown as DevWindow).__spf;
-      const me = game.simulation.players.find((p) => p.team === 0 && p.slot === 4);
-      if (!me) throw new Error('player not found');
-      game.simulation.world.pickups.push({ id: 9999, kind: 'orb', x: me.x, z: me.z, ticksLeft: 600 });
+      const sim = game.simulation as unknown as {
+        players: { team: number; slot: number; x: number; z: number }[];
+        world: { pickups: unknown[] };
+        restore(s: unknown): void;
+        snapshot(): { players: { team: number; slot: number; x: number; z: number }[] };
+      };
+      const snap = sim.snapshot();
+      sim.restore({
+        ...snap,
+        players: snap.players.map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: 0, z: -10 } : { ...p, x: 18, z: 28 - p.slot * 3 })),
+      });
+      sim.world.pickups.push({ id: 9999, kind: 'orb', x: 0, z: -10, ticksLeft: 600 });
     });
     await expect(page.getByTestId('orb-slot')).not.toContainText('No power-up');
 

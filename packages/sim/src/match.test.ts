@@ -3,7 +3,7 @@ import { NEUTRAL_COMMAND } from './commands';
 import { attackSign, STRIKER_SLOT } from './formation';
 import { Simulation } from './simulation';
 import { KICK, MATCH, TICK_RATE } from './tuning';
-import { forward, pickUpBall, run, runAll } from './test-helpers';
+import { forward, pickUpBall, player, run, runAll, scenario } from './test-helpers';
 
 function idle(count: number) {
   return Array.from({ length: count }, () => NEUTRAL_COMMAND);
@@ -124,5 +124,33 @@ describe('golden goal', () => {
     expect(sim.phase).toBe('ended');
     expect(sim.winner).toBe(0);
     expect(events).toContainEqual({ type: 'matchEnd', winner: 0 });
+  });
+});
+
+describe('keeper knock-back', () => {
+  const shotAtKeeper = (speed: number, seed = 1): { down: number; caught: boolean } => {
+    const sim = scenario([{ team: 0, slot: 1, x: 0, z: 0 }, { team: 1, slot: 0 }], seed);
+    const keeper = player(sim, 1);
+    const snap = sim.snapshot();
+    const ball = snap.physics.balls[0];
+    if (!ball) throw new Error('no ball');
+    sim.restore({
+      ...snap,
+      physics: { ...snap.physics, balls: [{ ...ball, x: keeper.x, y: 1, z: keeper.z - 3 * Math.sign(keeper.z), vx: 0, vy: 0, vz: speed * Math.sign(keeper.z) }] },
+    });
+    run(sim, NEUTRAL_COMMAND, 20);
+    return { down: player(sim, 1).down, caught: player(sim, 1).carriedBallId !== null };
+  };
+
+  it('is knocked down by a very hard shot, which is not caught', () => {
+    const result = shotAtKeeper(40);
+    expect(result.down).toBeGreaterThan(0);
+    expect(result.caught).toBe(false);
+  });
+
+  it('catches an ordinary shot', () => {
+    const result = shotAtKeeper(12);
+    expect(result.down).toBe(0);
+    expect(result.caught).toBe(true);
   });
 });

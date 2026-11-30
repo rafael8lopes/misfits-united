@@ -21,6 +21,9 @@ interface BotMemory {
   keeperTargetZ: number;
   keeperSprint: boolean;
   keeperReady: boolean;
+  /** The bot has already decided whether to answer the call it can currently see. */
+  callSeen: boolean;
+  ignoringCall: boolean;
 }
 
 /** Everything the bots read about the match this tick. */
@@ -117,6 +120,8 @@ export class BotDriver {
         keeperTargetZ: 0,
         keeperSprint: false,
         keeperReady: false,
+        callSeen: false,
+        ignoringCall: false,
       };
       this.memory.set(id, found);
     }
@@ -141,6 +146,7 @@ export class BotDriver {
   private play(view: View, player: PlayerState, memory: BotMemory): PlayerCommand {
     if (player.carriedBallId !== null) return this.withBall(view, player, memory);
     memory.charging = false;
+    memory.callSeen = false;
 
     if (view.carrier && view.carrier.team === player.team) return this.support(view, player);
     if (view.carrier) return this.defend(view, player, memory, view.carrier);
@@ -224,7 +230,7 @@ export class BotDriver {
     const move = moveTo(player, target, player.stamina > SPRINT_STAMINA, 0.2);
 
     const ready = player.recovery === 0 && player.actionTicks === 0 && memory.tackleCooldown === 0;
-    if (ready && gap <= this.settings.tackleRange && this.shouldDecide(view, player) && this.rng.next() < this.settings.tackleChance) {
+    if (ready && carrier.role !== 'keeper' && gap <= this.settings.tackleRange && this.shouldDecide(view, player) && this.rng.next() < this.settings.tackleChance) {
       memory.tackleCooldown = this.settings.tackleCooldownTicks;
       const slide = gap > 2.2 && player.stamina >= ACTIONS.slide.stamina && this.rng.next() < 0.35;
       return slide ? { ...move, lob: true } : { ...move, shoot: true };
@@ -237,6 +243,12 @@ export class BotDriver {
     const sign = attackSign(player.team);
     const goal = { x: 0, z: sign * arena.halfLength };
     const goalDistance = distance(player, goal);
+
+    const answer = this.answerCall(view, player, memory);
+    if (answer) {
+      memory.charging = false;
+      return answer;
+    }
 
     if (memory.charging) {
       const aim = direction(player, { x: memory.aimX, z: goal.z });
@@ -271,6 +283,28 @@ export class BotDriver {
     }
 
     return this.dribble(view, player, goal);
+  }
+
+  /**
+   * Passes to a teammate who is calling for the ball. Whether to answer is rolled once when a call starts, so a bot
+   * that ignores a call keeps ignoring it, and a bot that answers does so right away. A blocked lane is lobbed over.
+   */
+  private answerCall(view: View, player: PlayerState, memory: BotMemory): PlayerCommand | undefined {
+    const caller = view.calling.get(player.team);
+    if (!caller || caller.id === player.id) {
+      memory.callSeen = false;
+      return undefined;
+    }
+    if (!memory.callSeen) {
+      memory.callSeen = true;
+      memory.ignoringCall = this.rng.next() >= this.settings.callAnswerChance;
+    }
+    if (memory.ignoringCall || !this.shouldDecide(view, player)) return undefined;
+
+    const aim = this.noisy(direction(player, caller));
+    const blocked = !this.laneClear(view, player, caller);
+    const far = distance(player, caller) > PASS_MAX;
+    return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, pass: !(blocked || far), lob: blocked || far };
   }
 
   private dribble(view: View, player: PlayerState, goal: Point): PlayerCommand {
@@ -353,6 +387,7 @@ export class BotDriver {
 
     if (player.carriedBallId !== null) return this.distribute(view, player, memory);
     memory.holdTicks = 0;
+    memory.callSeen = false;
 
     const goalLineZ = -sign * arena.halfLength;
     const ball = view.ball;
@@ -394,8 +429,11 @@ export class BotDriver {
     return moveTo(player, { x: memory.keeperTargetX, z: memory.keeperTargetZ }, memory.keeperSprint, 0.3);
   }
 
-  /** Holds the ball briefly, then passes or lobs it to the most advanced teammate. */
+  /** Answers a call for the ball like any other bot; otherwise holds it briefly, then passes or lobs to the most advanced teammate. */
   private distribute(view: View, player: PlayerState, memory: BotMemory): PlayerCommand {
+    const answer = this.answerCall(view, player, memory);
+    if (answer) return answer;
+
     memory.holdTicks++;
     if (memory.holdTicks < KEEPER_HOLD_TICKS) return NEUTRAL_COMMAND;
 

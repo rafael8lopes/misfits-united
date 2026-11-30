@@ -1,7 +1,9 @@
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
 import { findCharacter, findPowerUp, findSignature, POWER_UPS } from '@spf/content';
-import { BotDriver, FixedStepLoop, lineupsFor, Simulation, TICK_RATE } from '@spf/sim';
+import { BotDriver, FixedStepLoop, KICK, lineupsFor, Simulation, TICK_RATE, type SimEvent } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
+import { CameraFx } from './camera-fx';
+import { OffscreenArrow } from './offscreen-arrow';
 import type { KeyboardInput } from './input';
 import { captureView, MatchView, type ViewState } from './match-view';
 import { useGame, type HudState, type PositionChoice } from './store';
@@ -12,6 +14,8 @@ const HUD_INTERVAL_MS = 100;
 /** Pause after full time before the result screen, so the final moments are visible. */
 const RESULT_DELAY_MS = 1500;
 const HUMAN_TEAM = 0;
+/** Shots at least this fast, close to a fully charged one, shake the camera. */
+const POWER_SHOT_SPEED = KICK.shotMaxSpeed * 0.9;
 
 export interface MatchConfig {
   readonly seconds: number;
@@ -41,6 +45,8 @@ export class Game {
   private endedAtMs: number | undefined;
   private snapCamera = true;
   private readonly loop: FixedStepLoop;
+  private readonly fx = new CameraFx();
+  private readonly arrow: OffscreenArrow;
 
   constructor(
     private readonly engine: AbstractEngine,
@@ -48,6 +54,7 @@ export class Game {
     private readonly camera: ArcRotateCamera,
     private readonly input: KeyboardInput,
   ) {
+    this.arrow = new OffscreenArrow(engine, scene);
     this.loop = new FixedStepLoop({
       stepMs: SIM_STEP_MS,
       maxStepsPerFrame: MAX_STEPS_PER_FRAME,
@@ -93,6 +100,7 @@ export class Game {
     );
     this.previous = this.current = captureView(this.sim);
     this.snapCamera = true;
+    this.fx.reset(this.camera);
     this.endedAtMs = undefined;
 
     const store = useGame.getState();
@@ -125,6 +133,8 @@ export class Game {
     this.sim = undefined;
     this.bots = undefined;
     resetCamera(this.camera);
+    this.fx.reset(this.camera);
+    this.arrow.hide();
     useGame.getState().setScreen('menu');
   }
 
@@ -137,7 +147,10 @@ export class Game {
 
     this.previous = this.current;
     this.current = captureView(sim);
-    if (events.length > 0) this.pushHud(performance.now(), true);
+    if (events.length > 0) {
+      this.shakeFor(events);
+      this.pushHud(performance.now(), true);
+    }
   }
 
   private render(alpha: number): void {
@@ -147,12 +160,25 @@ export class Game {
       this.view.update(this.previous, this.current, alpha, dtSeconds);
       followAction(this.camera, this.current, this.controlled, dtSeconds, this.snapCamera);
       this.snapCamera = false;
+      this.fx.apply(this.camera, dtSeconds);
+      const me = this.current.players[this.controlled];
+      if (me && useGame.getState().screen === 'playing') this.arrow.update(me.x, me.z);
+      else this.arrow.hide();
 
       const now = performance.now();
       this.pushHud(now, false);
       this.checkFullTime(now);
     }
     this.scene.render();
+  }
+
+  /** Power shots and signature powers shake the camera; stronger ones shake more. */
+  private shakeFor(events: readonly SimEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'signature') this.fx.trigger(1, 1);
+      else if (event.type === 'kick' && event.kind === 'shot' && event.speed >= POWER_SHOT_SPEED) this.fx.trigger(0.5, 0.6);
+      else if (event.type === 'goal') this.fx.trigger(0.7, 0.8);
+    }
   }
 
   private checkFullTime(now: number): void {

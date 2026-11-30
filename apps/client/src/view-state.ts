@@ -11,6 +11,8 @@ export interface PlayerView {
   readonly action: ActionKind | 'none';
   readonly charging: boolean;
   readonly kicking: boolean;
+  /** Asking a teammate for a pass. */
+  readonly calling: boolean;
   readonly down: boolean;
   readonly immune: boolean;
   readonly shield: boolean;
@@ -82,6 +84,7 @@ export function captureView(sim: Simulation): ViewState {
       speed: Math.hypot(p.vx, p.vz),
       action: p.action,
       charging: p.carriedBallId !== null && p.shootCharge > 0,
+      calling: p.calling,
       kicking: p.kickLockout > 0 && p.kickLockout >= PLAYER.kickLockoutTicks - KICK_POSE_TICKS,
       down: p.down > 0,
       immune: p.immunity > 0,

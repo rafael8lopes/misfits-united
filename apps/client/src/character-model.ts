@@ -35,6 +35,8 @@ export interface Pose {
   readonly action: ActionKind | 'none';
   readonly charging: boolean;
   readonly kicking: boolean;
+  /** Asking for a pass: waves an arm and shows a marker overhead. */
+  readonly calling: boolean;
   readonly down: boolean;
   readonly immune: boolean;
   readonly shield: boolean;
@@ -61,6 +63,8 @@ export class CharacterModel {
   private readonly arms: readonly [TransformNode, TransformNode];
   private readonly shieldBubble: Mesh;
   private readonly starMarker: Mesh;
+  private readonly callMarker: Mesh;
+  private clock = 0;
   private readonly meshes: Mesh[] = [];
   private phase = 0;
   private spin = 0;
@@ -117,12 +121,23 @@ export class CharacterModel {
     this.starMarker.parent = this.root;
     this.starMarker.position.y = 3.1;
     this.starMarker.setEnabled(false);
+
+    this.callMarker = MeshBuilder.CreateCylinder(
+      `${name}-call`,
+      { diameterTop: 1.0, diameterBottom: 0, height: 0.85, tessellation: 4 },
+      scene,
+    );
+    this.callMarker.parent = this.root;
+    this.callMarker.material = this.materials.glow('call-marker', new Color3(0.3, 1, 0.45));
+    this.callMarker.isPickable = false;
+    this.callMarker.setEnabled(false);
   }
 
   /** Places and poses the character. `yaw` is the direction it faces, in radians. */
   update(x: number, z: number, yaw: number, pose: Pose, dtSeconds: number): void {
     this.root.position.set(x, 0, z);
 
+    this.clock += dtSeconds;
     this.phase += pose.speed * dtSeconds * STRIDE_RATE;
     const amplitude = Math.min(1, pose.speed / 8) * 0.9;
     const swing = Math.sin(this.phase) * amplitude;
@@ -165,6 +180,7 @@ export class CharacterModel {
         break;
     }
     if (pose.action !== 'spin') this.spin = 0;
+    if (pose.calling && pose.action === 'none') armR = -2.6 + Math.sin(this.clock * 12) * 0.35;
 
     this.root.rotation.y = yaw + this.spin;
     this.body.rotation.x = pose.down ? Math.PI / 2 : lean;
@@ -178,6 +194,9 @@ export class CharacterModel {
     this.shieldBubble.setEnabled(pose.shield);
     this.starMarker.setEnabled(pose.star);
     this.starMarker.rotation.y += dtSeconds * 3;
+
+    this.callMarker.setEnabled(pose.calling && !pose.down);
+    this.callMarker.position.y = (pose.star ? 3.9 : 3.2) + Math.sin(this.clock * 8) * 0.15;
     this.setPresence(pose.immune ? Math.min(pose.presence, 0.6) : pose.presence);
   }
 

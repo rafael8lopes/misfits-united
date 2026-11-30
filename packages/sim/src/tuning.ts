@@ -117,6 +117,13 @@ export const KEEPER = {
   pickupReach: 1.7,
   pickupMaxBallHeight: 2.4,
   speed: 8,
+  /** A ball arriving faster than this (m/s) can knock the keeper down instead of being caught. */
+  knockbackMinSpeed: 22,
+  /** Arrival speed at which the knock-down is certain; in between it is a seeded chance. */
+  knockbackSureSpeed: 32,
+  knockbackTicks: 90,
+  /** After a keeper lets go of the ball, the other team cannot pick it up or tackle it for this long. */
+  releaseGraceTicks: 24,
 } as const;
 
 /** How far each attribute point away from `neutral` changes the stat it drives, as a fraction of the base value. */

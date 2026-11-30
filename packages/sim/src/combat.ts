@@ -2,7 +2,7 @@ import type { ArenaConfig } from './arena';
 import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
-import { ACTIONS, BALL, COMBAT, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
+import { ACTIONS, BALL, COMBAT, KEEPER, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
 import type { PlayerState, PowerWorld, SimEvent } from './types';
 
 export interface CombatContext {
@@ -17,6 +17,16 @@ export interface CombatContext {
 export interface ActionOverrides {
   readonly ticks?: number;
   readonly speed?: number;
+}
+
+/** A keeper with the ball in hand cannot be tackled, robbed or knocked down by anyone. */
+export function isProtectedKeeper(player: PlayerState): boolean {
+  return player.role === 'keeper' && player.carriedBallId !== null;
+}
+
+/** True while a keeper's fresh release is out of reach of this player's team. */
+export function isGuardedFrom(ctx: Pick<CombatContext, 'world'>, ballId: number, team: number): boolean {
+  return ctx.world.releases.some((release) => release.ballId === ballId && release.team !== team);
 }
 
 export function canAfford(player: PlayerState, kind: ActionKind): boolean {
@@ -107,9 +117,9 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
 
   if (kind !== 'shoulder') {
     for (const ball of ctx.physics.balls) {
-      if (ball.y > PLAYER.pickupMaxBallHeight) continue;
+      if (ball.y > PLAYER.pickupMaxBallHeight || isGuardedFrom(ctx, ball.id, tackler.team)) continue;
       const owner = ctx.players.find((p) => p.carriedBallId === ball.id);
-      if (owner && (owner.team === tackler.team || owner.immunity > 0 || owner.down > 0)) continue;
+      if (owner && (owner.team === tackler.team || owner.immunity > 0 || owner.down > 0 || isProtectedKeeper(owner))) continue;
       if (Math.hypot(ball.x - tipX, ball.z - tipZ) > TACKLE_BALL_TOUCH_RADIUS) continue;
 
       giveBall(ctx, tackler, ball.id);
@@ -119,7 +129,7 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
   }
 
   for (const target of ctx.players) {
-    if (target.team === tackler.team || target.down > 0 || target.immunity > 0) continue;
+    if (target.team === tackler.team || target.down > 0 || target.immunity > 0 || isProtectedKeeper(target)) continue;
     if (Math.hypot(target.x - tipX, target.z - tipZ) > PLAYER.radius + 0.25) continue;
 
     bodyHit(ctx, tackler, target, kind);
@@ -178,6 +188,7 @@ export function kickBall(
   if (!ball) return;
   ctx.physics.setBall(ballId, [ball.x, ball.y, ball.z], [player.facingX * speed, speed * loft, player.facingZ * speed]);
   player.carriedBallId = null;
+  if (player.role === 'keeper') ctx.world.releases.push({ ballId, team: player.team, ticksLeft: KEEPER.releaseGraceTicks });
   player.shootCharge = 0;
   player.kickLockout = PLAYER.kickLockoutTicks;
   ctx.events.push({ type: 'kick', playerId: player.id, kind, speed });

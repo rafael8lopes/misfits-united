@@ -4,7 +4,9 @@ import {
   canAfford,
   carryBall,
   giveBall,
+  isGuardedFrom,
   kickBall,
+  knockDown,
   resolveContact,
   startAction,
   type CombatContext,
@@ -648,6 +650,17 @@ export class Simulation {
     }
   }
 
+  /** A very hard shot sends the keeper down and carries on toward goal. Power shot strength decides how often. */
+  private knocksBackKeeper(ctx: CombatContext, keeper: PlayerState, ball: { vx: number; vz: number }): boolean {
+    const speed = Math.hypot(ball.vx, ball.vz);
+    if (speed < KEEPER.knockbackMinSpeed) return false;
+
+    const chance = clamp((speed - KEEPER.knockbackMinSpeed) / (KEEPER.knockbackSureSpeed - KEEPER.knockbackMinSpeed), 0, 1);
+    if (ctx.rng.next() >= chance) return false;
+    knockDown(ctx, keeper, KEEPER.knockbackTicks);
+    return true;
+  }
+
   private resolvePickups(ctx: CombatContext): void {
     const carried = new Set(this.playerList.map((player) => player.carriedBallId));
     for (const ball of this.physics.balls) {
@@ -660,7 +673,7 @@ export class Simulation {
         const keeper = player.role === 'keeper';
         const reach = keeper ? KEEPER.pickupReach : PLAYER.pickupReach;
         const maxHeight = keeper ? KEEPER.pickupMaxBallHeight : PLAYER.pickupMaxBallHeight;
-        if (ball.y > maxHeight) continue;
+        if (ball.y > maxHeight || isGuardedFrom(ctx, ball.id, player.team)) continue;
 
         const dist = Math.hypot(ball.x - player.x, ball.z - player.z);
         if (dist <= reach && dist < nearestDist) {
@@ -669,6 +682,7 @@ export class Simulation {
         }
       }
 
+      if (nearest?.role === 'keeper' && this.knocksBackKeeper(ctx, nearest, ball)) continue;
       if (nearest) {
         giveBall(ctx, nearest, ball.id);
         carried.add(ball.id);

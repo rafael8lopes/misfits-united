@@ -393,3 +393,27 @@ button:focus-visible {
   opacity: 1;
   border-color: #3ddc84;
 }
+
+#offscreen-arrow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+#offscreen-arrow::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  border-left: 28px solid var(--accent);
+  border-top: 14px solid transparent;
+  border-bottom: 14px solid transparent;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+}
+
+#offscreen-arrow[hidden] {
+  display: none;
+}

@@ -268,6 +268,21 @@ describe('signature powers', () => {
     expect(player(sim, 3).down).toBe(0);
   });
 
+  it('Quake Stomp cannot knock down a keeper who is holding the ball', () => {
+    const sim = arena([
+      { team: 0, slot: 1, x: 0, z: 26, character: 'brick' },
+      { team: 1, slot: 0, x: 0, z: 29 },
+    ]);
+    placeBallAt(sim, 0, 28.5);
+    runAll(sim, [idle, idle], 2);
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
+
+    patchPlayer(sim, 0, { star: true });
+    runAll(sim, [press, idle], 2);
+    expect(player(sim, 1).down).toBe(0);
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
+  });
+
   it('Quake Stomp is absorbed by a shield', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: 0, character: 'brick' },

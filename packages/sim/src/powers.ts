@@ -1,6 +1,6 @@
 import { findPowerUp, findSignature, POWER_UPS, type PickupSettings, type SignatureDef } from '@spf/content';
 import type { Box } from './arena';
-import { absorbWithShield, damage, kickBall, knockDown, startAction, type CombatContext } from './combat';
+import { absorbWithShield, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
 import { clamp } from './math';
 import { KEEPER, PLAYER, POWERS, TICK_RATE, TICK_SECONDS } from './tuning';
 import type { PickupKind, PlayerState, PowerWorld, Wall } from './types';
@@ -50,7 +50,7 @@ function fire(ctx: CombatContext, player: PlayerState, signature: SignatureDef):
 
     case 'quakeStomp':
       for (const other of ctx.players) {
-        if (other.team === player.team || other.down > 0) continue;
+        if (other.team === player.team || other.down > 0 || isProtectedKeeper(other)) continue;
         if (Math.hypot(other.x - player.x, other.z - player.z) > signature.radius) continue;
         if (absorbWithShield(other)) continue;
         damage(other, signature.damage);
@@ -188,6 +188,7 @@ export function stepPowers(ctx: CombatContext, settings: PickupSettings): void {
   moveDecoys(ctx);
   expireSpares(ctx);
   stepMeteors(ctx);
+  world.releases = world.releases.filter((release) => --release.ticksLeft > 0);
 }
 
 function spawnPickup(ctx: CombatContext, kind: PickupKind, settings: PickupSettings): void {
@@ -285,5 +286,6 @@ export function clearPlay(ctx: Pick<CombatContext, 'world' | 'physics'>): void {
   world.decoys = [];
   world.meteors = [];
   world.spares = [];
+  world.releases = [];
   ctx.physics.setObstacles([]);
 }

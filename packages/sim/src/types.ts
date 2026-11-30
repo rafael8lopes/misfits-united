@@ -105,6 +105,13 @@ export interface Meteor {
   ticksLeft: number;
 }
 
+/** A ball a keeper has just thrown or kicked. The other team cannot touch it for a moment. */
+export interface Release {
+  readonly ballId: number;
+  readonly team: TeamId;
+  ticksLeft: number;
+}
+
 /** The extra ball of a double shot. It disappears when it expires. */
 export interface Spare {
   readonly ballId: number;
@@ -118,6 +125,7 @@ export interface PowerWorld {
   decoys: Decoy[];
   meteors: Meteor[];
   spares: Spare[];
+  releases: Release[];
   orbTicks: number;
   starTicks: number;
   nextId: number;

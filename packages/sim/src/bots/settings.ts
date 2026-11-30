@@ -12,6 +12,8 @@ export interface BotSettings {
   readonly shootRange: number;
   /** Distance to an opponent at which a bot with the ball feels pressured. */
   readonly pressureRange: number;
+  /** Chance that a bot with the ball answers a teammate's call for a pass. Rolled once per call, not per tick. */
+  readonly callAnswerChance: number;
   /** Ticks between tackle attempts. */
   readonly tackleCooldownTicks: number;
   /** Farthest gap, in metres, at which a bot commits to a tackle. */
@@ -27,6 +29,7 @@ export const MEDIUM_BOT: BotSettings = {
   keeperReadErrorMetres: 1.2,
   shootRange: 22,
   pressureRange: 3,
+  callAnswerChance: 0.9,
   tackleCooldownTicks: 70,
   tackleRange: 2.7,
   tackleChance: 0.7,
