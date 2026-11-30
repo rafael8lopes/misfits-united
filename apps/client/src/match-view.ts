@@ -4,9 +4,8 @@ import { BALL, PLAYER, type TeamId } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
 import { Materials } from './materials';
 import { PropsView } from './props';
+import { syncById } from './sync';
 import type { PlayerView, ViewState } from './view-state';
-
-export { captureView, type ViewState } from './view-state';
 
 export interface PlayerLook {
   readonly team: TeamId;
@@ -138,35 +137,34 @@ export class MatchView {
       const x = lerp(before.x, player.x, t);
       const z = lerp(before.z, player.z, t);
 
-      meshes.model.update(x, z, Math.atan2(player.facingX, player.facingZ), { ...player, presence: this.presence(meshes.team, player) }, dtSeconds);
+      const presence = this.presence(meshes.team, player);
+      meshes.model.update(x, z, Math.atan2(player.facingX, player.facingZ), { ...player, presence }, dtSeconds);
       meshes.shadow.position.set(x, 0.03, z);
-      meshes.shadow.setEnabled(this.presence(meshes.team, player) > 0);
+      meshes.shadow.setEnabled(presence > 0);
       meshes.ring?.position.set(x, 0.05, z);
     });
 
-    const seen = new Set<number>();
-    for (const ball of current.balls) {
-      seen.add(ball.id);
-      const entry = this.balls.get(ball.id) ?? this.createBall(ball.id);
-      const before = previous.balls.find((b) => b.id === ball.id) ?? ball;
+    syncById(
+      this.balls,
+      current.balls,
+      (ball) => this.createBall(ball.id),
+      (entry, ball) => {
+        const before = previous.balls.find((b) => b.id === ball.id) ?? ball;
+        const t = blend(before, ball, alpha);
+        const x = lerp(before.x, ball.x, t);
+        const y = lerp(before.y, ball.y, t);
+        const z = lerp(before.z, ball.z, t);
 
-      const t = blend(before, ball, alpha);
-      const x = lerp(before.x, ball.x, t);
-      const y = lerp(before.y, ball.y, t);
-      const z = lerp(before.z, ball.z, t);
-
-      entry.mesh.position.set(x, y, z);
-      entry.mesh.material = ball.meteor ? this.meteorMaterial : this.ballMaterial;
-      entry.shadow.position.set(x, 0.04, z);
-      entry.shadow.scaling.setAll(1 / (1 + Math.max(0, y - BALL.radius) * 0.25));
-    }
-
-    for (const [id, entry] of this.balls) {
-      if (seen.has(id)) continue;
-      entry.mesh.dispose();
-      entry.shadow.dispose();
-      this.balls.delete(id);
-    }
+        entry.mesh.position.set(x, y, z);
+        entry.mesh.material = ball.meteor ? this.meteorMaterial : this.ballMaterial;
+        entry.shadow.position.set(x, 0.04, z);
+        entry.shadow.scaling.setAll(1 / (1 + Math.max(0, y - BALL.radius) * 0.25));
+      },
+      (entry) => {
+        entry.mesh.dispose();
+        entry.shadow.dispose();
+      },
+    );
 
     this.props.update(current, dtSeconds);
   }
@@ -204,8 +202,6 @@ export class MatchView {
     mesh.renderOutline = true;
     mesh.outlineColor = Color3.Black();
     mesh.outlineWidth = OUTLINE_WIDTH;
-    const entry = { mesh, shadow: blobShadow(this.scene, BALL.radius, this.shadowMaterial) };
-    this.balls.set(id, entry);
-    return entry;
+    return { mesh, shadow: blobShadow(this.scene, BALL.radius, this.shadowMaterial) };
   }
 }

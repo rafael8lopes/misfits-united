@@ -85,7 +85,7 @@ export function captureView(sim: Simulation): ViewState {
       action: p.action,
       charging: p.carriedBallId !== null && p.shootCharge > 0,
       calling: p.calling,
-      kicking: p.kickLockout > 0 && p.kickLockout >= PLAYER.kickLockoutTicks - KICK_POSE_TICKS,
+      kicking: p.kickLockout >= PLAYER.kickLockoutTicks - KICK_POSE_TICKS,
       down: p.down > 0,
       immune: p.immunity > 0,
       shield: p.effects.shield > 0,

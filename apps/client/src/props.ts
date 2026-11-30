@@ -1,7 +1,8 @@
 import { Color3, Mesh, MeshBuilder, VertexData, type Scene, type StandardMaterial } from '@babylonjs/core';
-import type { TeamId } from '@spf/sim';
-import type { CharacterModel } from './character-model';
+import { BALL, PLAYER, type TeamId } from '@spf/sim';
+import type { CharacterModel, Pose } from './character-model';
 import type { Materials } from './materials';
+import { syncById } from './sync';
 import type { DecoyView, PickupView, ViewState, WallView } from './view-state';
 
 const STAR_POINTS = 5;
@@ -52,6 +53,8 @@ const BOB_SPEED = 3;
 const SPIN_SPEED = 1.6;
 const HOVER_HEIGHT = 1.3;
 const BLINK_HZ = 8;
+/** Decoys are drawn see-through so they read as illusions to the caster's team and opponents alike. */
+const DECOY_PRESENCE = 0.55;
 
 /** Orbs, stars, ice walls and Mirror Images decoys. Created and removed as they appear in the view state. */
 export class PropsView {
@@ -100,21 +103,18 @@ export class PropsView {
   }
 
   private syncPickups(pickups: readonly PickupView[]): void {
-    const seen = new Set<number>();
-    for (const pickup of pickups) {
-      seen.add(pickup.id);
-      const mesh = this.pickups.get(pickup.id) ?? this.createPickup(pickup);
-
-      const bob = Math.sin(this.clock * BOB_SPEED + pickup.id) * 0.18;
-      mesh.position.set(pickup.x, HOVER_HEIGHT + bob, pickup.z);
-      mesh.rotation.y = this.clock * SPIN_SPEED;
-      mesh.setEnabled(!pickup.expiring || Math.floor(this.clock * BLINK_HZ) % 2 === 0);
-    }
-    for (const [id, mesh] of this.pickups) {
-      if (seen.has(id)) continue;
-      mesh.dispose();
-      this.pickups.delete(id);
-    }
+    syncById(
+      this.pickups,
+      pickups,
+      (pickup) => this.createPickup(pickup),
+      (mesh, pickup) => {
+        const bob = Math.sin(this.clock * BOB_SPEED + pickup.id) * 0.18;
+        mesh.position.set(pickup.x, HOVER_HEIGHT + bob, pickup.z);
+        mesh.rotation.y = this.clock * SPIN_SPEED;
+        mesh.setEnabled(!pickup.expiring || Math.floor(this.clock * BLINK_HZ) % 2 === 0);
+      },
+      (mesh) => mesh.dispose(),
+    );
   }
 
   private createPickup(pickup: PickupView): Mesh {
@@ -130,62 +130,54 @@ export class PropsView {
       band.material = this.orbMaterial;
     }
     root.isPickable = false;
-    this.pickups.set(pickup.id, root);
     return root;
   }
 
   private syncWalls(walls: readonly WallView[]): void {
-    const seen = new Set<number>();
-    for (const wall of walls) {
-      seen.add(wall.id);
-      if (this.walls.has(wall.id)) continue;
-
-      const mesh = MeshBuilder.CreateBox(
-        `ice-wall-${wall.id}`,
-        { width: wall.maxX - wall.minX, height: wall.height, depth: wall.maxZ - wall.minZ },
-        this.scene,
-      );
-      mesh.position.set((wall.minX + wall.maxX) / 2, wall.height / 2, (wall.minZ + wall.maxZ) / 2);
-      mesh.material = this.iceMaterial;
-      mesh.isPickable = false;
-      this.walls.set(wall.id, mesh);
-    }
-    for (const [id, mesh] of this.walls) {
-      if (seen.has(id)) continue;
-      mesh.dispose();
-      this.walls.delete(id);
-    }
+    syncById(
+      this.walls,
+      walls,
+      (wall) => {
+        const mesh = MeshBuilder.CreateBox(
+          `ice-wall-${wall.id}`,
+          { width: wall.maxX - wall.minX, height: wall.height, depth: wall.maxZ - wall.minZ },
+          this.scene,
+        );
+        mesh.position.set((wall.minX + wall.maxX) / 2, wall.height / 2, (wall.minZ + wall.maxZ) / 2);
+        mesh.material = this.iceMaterial;
+        mesh.isPickable = false;
+        return mesh;
+      },
+      () => {},
+      (mesh) => mesh.dispose(),
+    );
   }
 
   private syncDecoys(decoys: readonly DecoyView[], dtSeconds: number): void {
-    const seen = new Set<number>();
-    for (const decoy of decoys) {
-      seen.add(decoy.id);
-      let entry = this.decoys.get(decoy.id);
-      if (!entry) {
-        const ball = MeshBuilder.CreateSphere(`decoy-ball-${decoy.id}`, { diameter: 0.7, segments: 10 }, this.scene);
+    syncById(
+      this.decoys,
+      decoys,
+      (decoy) => {
+        const ball = MeshBuilder.CreateSphere(`decoy-ball-${decoy.id}`, { diameter: BALL.radius * 2, segments: 10 }, this.scene);
         ball.material = this.decoyBallMaterial;
         ball.isPickable = false;
-        entry = { model: this.makeDecoy(decoy.team, `decoy-${decoy.id}`), ball };
-        this.decoys.set(decoy.id, entry);
-      }
-
-      const speed = Math.hypot(decoy.vx, decoy.vz);
-      const yaw = Math.atan2(decoy.vx, decoy.vz);
-      entry.model.update(decoy.x, decoy.z, yaw, DECOY_POSE(speed), dtSeconds);
-      entry.ball.position.set(decoy.x + Math.sin(yaw) * 0.95, 0.35, decoy.z + Math.cos(yaw) * 0.95);
-    }
-    for (const [id, entry] of this.decoys) {
-      if (seen.has(id)) continue;
-      entry.model.dispose();
-      entry.ball.dispose();
-      this.decoys.delete(id);
-    }
+        return { model: this.makeDecoy(decoy.team, `decoy-${decoy.id}`), ball };
+      },
+      (entry, decoy) => {
+        const yaw = Math.atan2(decoy.vx, decoy.vz);
+        entry.model.update(decoy.x, decoy.z, yaw, decoyPose(Math.hypot(decoy.vx, decoy.vz)), dtSeconds);
+        entry.ball.position.set(decoy.x + Math.sin(yaw) * PLAYER.carryDistance, BALL.radius, decoy.z + Math.cos(yaw) * PLAYER.carryDistance);
+      },
+      (entry) => {
+        entry.model.dispose();
+        entry.ball.dispose();
+      },
+    );
   }
 }
 
-const DECOY_POSE = (speed: number) =>
-  ({
+function decoyPose(speed: number): Pose {
+  return {
     speed,
     action: 'none',
     charging: false,
@@ -195,5 +187,6 @@ const DECOY_POSE = (speed: number) =>
     immune: false,
     shield: false,
     star: false,
-    presence: 0.55,
-  }) as const;
+    presence: DECOY_PRESENCE,
+  };
+}

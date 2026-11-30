@@ -2,6 +2,8 @@
 export const TICK_RATE = 60;
 export const TICK_SECONDS = 1 / TICK_RATE;
 
+export const ticksOf = (seconds: number): number => Math.round(seconds * TICK_RATE);
+
 export const BALL = {
   radius: 0.35,
   gravity: 12,

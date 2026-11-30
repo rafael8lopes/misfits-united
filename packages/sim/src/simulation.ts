@@ -2,6 +2,7 @@ import { findCharacter, KEEPER as GENERIC_CHARACTER, PICKUP_SETTINGS, type Chara
 import { DEFAULT_ARENA, goalScoredBy, type ArenaConfig } from './arena';
 import {
   canAfford,
+  canReachBall,
   carryBall,
   giveBall,
   isGuardedFrom,
@@ -16,6 +17,7 @@ import {
   attackSign,
   kickoffPosition,
   kickoffStrikerPosition,
+  OUTFIELD_SLOTS,
   roleOf,
   STRIKER_SLOT,
   type TeamId,
@@ -49,6 +51,7 @@ import {
   POWERS,
   TICK_RATE,
   TICK_SECONDS,
+  ticksOf,
   type ActionKind,
 } from './tuning';
 
@@ -107,7 +110,7 @@ export type Lineups = readonly [readonly string[], readonly string[]];
 /** Two full teams of five. Without lineups everyone is a generic character. */
 function fullTeams(lineups?: Lineups): PlayerSpawn[] {
   return ([0, 1] as const).flatMap((team) =>
-    [0, 1, 2, 3, 4].map((slot) => {
+    Array.from({ length: OUTFIELD_SLOTS + 1 }, (_, slot) => {
       const character = slot === 0 ? undefined : lineups?.[team][slot - 1];
       return character === undefined ? { team, slot } : { team, slot, character };
     }),
@@ -145,13 +148,10 @@ export class Simulation {
     this.rng = new Rng(options.seed);
     this.scripted = options.players !== undefined;
     this.spawns = options.players ?? fullTeams(options.lineups);
-    this.matchTicks = (options.matchSeconds ?? MATCH.defaultSeconds) * TICK_RATE;
+    this.matchTicks = ticksOf(options.matchSeconds ?? MATCH.defaultSeconds);
     this.clockTicks = this.matchTicks;
     this.pickupSettings = { ...PICKUP_SETTINGS, ...options.pickups };
-    this.powerWorld = createPowerWorld(
-      this.pickupSettings.orbIntervalSeconds * TICK_RATE,
-      this.pickupSettings.starIntervalSeconds * TICK_RATE,
-    );
+    this.powerWorld = createPowerWorld(ticksOf(this.pickupSettings.orbIntervalSeconds), ticksOf(this.pickupSettings.starIntervalSeconds));
     this.playerList = this.layOutKickoff(0, []);
 
     const start = options.startPhase ?? (this.scripted ? 'playing' : 'countdown');
@@ -303,7 +303,7 @@ export class Simulation {
 
     if (!this.golden && this.score[0] === this.score[1]) {
       this.golden = true;
-      this.clockTicks = MATCH.goldenGoalSeconds * TICK_RATE;
+      this.clockTicks = ticksOf(MATCH.goldenGoalSeconds);
       events.push({ type: 'goldenGoal' });
       return;
     }
@@ -466,7 +466,8 @@ export class Simulation {
 
     if (edges.power) usePowerUp(ctx, player);
     if (edges.signature) useSignature(ctx, player);
-    if (free && player.actionTicks === 0 && player.recovery === 0) this.tryStartAction(ctx, player, edges, moving);
+    // A signature power may have just started an action, so check again rather than reuse `free`.
+    if (player.actionTicks === 0 && player.recovery === 0) this.tryStartAction(ctx, player, edges, moving);
 
     if (player.actionTicks > 0) {
       this.driveAction(ctx, player);
@@ -670,13 +671,10 @@ export class Simulation {
       let nearestDist = Infinity;
       for (const player of this.playerList) {
         if (player.carriedBallId !== null || player.kickLockout > 0 || player.down > 0) continue;
-        const keeper = player.role === 'keeper';
-        const reach = keeper ? KEEPER.pickupReach : PLAYER.pickupReach;
-        const maxHeight = keeper ? KEEPER.pickupMaxBallHeight : PLAYER.pickupMaxBallHeight;
-        if (ball.y > maxHeight || isGuardedFrom(ctx, ball.id, player.team)) continue;
+        if (!canReachBall(player, ball) || isGuardedFrom(ctx, ball.id, player.team)) continue;
 
         const dist = Math.hypot(ball.x - player.x, ball.z - player.z);
-        if (dist <= reach && dist < nearestDist) {
+        if (dist < nearestDist) {
           nearest = player;
           nearestDist = dist;
         }

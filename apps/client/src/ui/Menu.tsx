@@ -1,6 +1,8 @@
-import { SLOT_NAMES } from '@spf/sim';
+import { OUTFIELD_SLOTS, SLOT_NAMES } from '@spf/sim';
 import type { Game } from '../game';
 import { useGame, type PositionChoice } from '../store';
+import { ChoiceGroup } from './ChoiceGroup';
+import { CONTROLS_TEXT } from './controls';
 import { TeamSelect } from './TeamSelect';
 
 const MINUTES = [3, 4, 5] as const;
@@ -27,49 +29,34 @@ export function Menu({ game }: { game: Game }) {
 
       <section>
         <h2>Match length</h2>
-        <div className="choices" role="radiogroup" aria-label="Match length">
-          {MINUTES.map((minutes) => (
-            <button
-              key={minutes}
-              role="radio"
-              aria-checked={settings.minutes === minutes}
-              className={settings.minutes === minutes ? 'choice selected' : 'choice'}
-              onClick={() => setSettings({ minutes })}
-            >
-              {minutes} min
-            </button>
-          ))}
-        </div>
+        <ChoiceGroup
+          label="Match length"
+          options={MINUTES}
+          value={settings.minutes}
+          format={(minutes) => `${minutes} min`}
+          onChange={(minutes) => setSettings({ minutes })}
+        />
       </section>
 
       <section>
         <h2>Your position</h2>
-        <div className="choices" role="radiogroup" aria-label="Position">
-          {POSITIONS.map((position) => (
-            <button
-              key={position}
-              role="radio"
-              aria-checked={settings.position === position}
-              className={settings.position === position ? 'choice selected' : 'choice'}
-              onClick={() => setSettings({ position })}
-            >
-              {positionLabel(position)}
-            </button>
-          ))}
-        </div>
+        <ChoiceGroup
+          label="Position"
+          options={POSITIONS}
+          value={settings.position}
+          format={positionLabel}
+          onChange={(position) => setSettings({ position })}
+        />
         <p className="hint">The goalkeeper is always a bot. Bots play the other positions.</p>
       </section>
 
       <TeamSelect />
 
-      <button className="primary" onClick={start} disabled={settings.team.length !== 4}>
+      <button className="primary" onClick={start} disabled={settings.team.length !== OUTFIELD_SLOTS}>
         Kick off
       </button>
 
-      <p className="hint controls">
-        WASD / arrows move &middot; Shift sprint &middot; J pass or call for pass &middot; K shoot (hold) or tackle &middot; L lob or slide &middot; Space trick
-        or shoulder &middot; E power-up &middot; F signature power &middot; Esc pause
-      </p>
+      <p className="hint controls">{CONTROLS_TEXT}</p>
     </div>
   );
 }

@@ -6,10 +6,10 @@ import type { BallState } from '../physics/world';
 import type { Simulation } from '../simulation';
 import { ACTIONS, KEEPER } from '../tuning';
 import type { Decoy, Pickup, PlayerState } from '../types';
-import { clamp } from '../math';
-import { decidePowers, isVisible } from './powers';
+import { clamp, rotate } from '../math';
+import { decidePowers, isOpponentInSight, isVisible } from './powers';
 import { MEDIUM_BOT, type BotSettings } from './settings';
-import { direction, distance, distanceToSegment, moveTo, rotate, type Point } from './steering';
+import { direction, distance, distanceToSegment, moveTo, nearest, type Point } from './steering';
 
 interface BotMemory {
   charging: boolean;
@@ -215,7 +215,7 @@ export class BotDriver {
   }
 
   private defend(view: View, player: PlayerState, memory: BotMemory, carrier: PlayerState): PlayerCommand {
-    const decoy = this.nearestDecoy(view, player);
+    const decoy = nearest(player, view.decoys, (d) => d.team !== player.team);
     const fooled = decoy !== undefined && distance(player, decoy) < distance(player, carrier);
     const hidden = !isVisible(player, carrier);
 
@@ -257,7 +257,7 @@ export class BotDriver {
       return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, shoot: !done };
     }
 
-    const nearestOpponent = this.nearestOpponent(view, player);
+    const nearestOpponent = nearest(player, view.players, (other) => isOpponentInSight(player, other));
     const pressured = nearestOpponent !== undefined && distance(player, nearestOpponent) < this.settings.pressureRange;
 
     if (this.shouldDecide(view, player)) {
@@ -329,24 +329,6 @@ export class BotDriver {
       moveZ: z / length,
       sprint: player.stamina > SPRINT_STAMINA,
     };
-  }
-
-  private nearestDecoy(view: View, player: PlayerState): Decoy | undefined {
-    let best: Decoy | undefined;
-    for (const decoy of view.decoys) {
-      if (decoy.team === player.team) continue;
-      if (!best || distance(player, decoy) < distance(player, best)) best = decoy;
-    }
-    return best;
-  }
-
-  private nearestOpponent(view: View, player: PlayerState): PlayerState | undefined {
-    let best: PlayerState | undefined;
-    for (const other of view.players) {
-      if (other.team === player.team || other.down > 0 || !isVisible(player, other)) continue;
-      if (!best || distance(player, other) < distance(player, best)) best = other;
-    }
-    return best;
   }
 
   private laneClear(view: View, player: PlayerState, target: Point): boolean {

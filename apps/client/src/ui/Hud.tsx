@@ -1,5 +1,6 @@
-import { SLOT_NAMES, type Phase } from '@spf/sim';
+import { clamp, SLOT_NAMES, type Phase } from '@spf/sim';
 import { useGame } from '../store';
+import { CONTROLS_TEXT } from './controls';
 
 function formatClock(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -15,7 +16,7 @@ function banner(phase: Phase, countdown: number, down: boolean): string | null {
 }
 
 function Bar({ id, value, className }: { id: string; value: number; className?: string }) {
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+  const percent = Math.round(clamp(value, 0, 1) * 100);
   return (
     <div className="bar">
       <div id={id} className={className} style={{ width: `${percent}%` }} />
@@ -78,10 +79,7 @@ export function Hud() {
         ))}
       </div>
 
-      <div className="help">
-        J pass / call &middot; K shoot / tackle &middot; L lob / slide &middot; Space trick / shoulder &middot; E power-up &middot; F signature &middot;
-        Shift sprint &middot; Esc pause
-      </div>
+      <div className="help">{CONTROLS_TEXT}</div>
     </div>
   );
 }

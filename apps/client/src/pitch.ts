@@ -7,25 +7,17 @@ import {
   HemisphericLight,
   MeshBuilder,
   Scene,
-  StandardMaterial,
+  type StandardMaterial,
   Vector3,
 } from '@babylonjs/core';
-import type { ArenaConfig } from '@spf/sim';
+import { KEEPER, type ArenaConfig } from '@spf/sim';
+import { Materials } from './materials';
 
 const LINE_HEIGHT = 0.02;
 const BOARD_HEIGHT = 1.2;
 const BOARD_THICKNESS = 0.5;
 const CENTRE_CIRCLE_RADIUS = 5;
-const GOAL_AREA_DEPTH = 5;
-const GOAL_AREA_HALF_WIDTH = 8;
 const STRIPE_LENGTH = 6;
-
-function flat(name: string, colour: Color3, scene: Scene): StandardMaterial {
-  const material = new StandardMaterial(name, scene);
-  material.diffuseColor = colour;
-  material.specularColor = Color3.Black();
-  return material;
-}
 
 function circlePoints(radius: number, segments: number): Vector3[] {
   return Array.from({ length: segments + 1 }, (_, i) => {
@@ -34,7 +26,7 @@ function circlePoints(radius: number, segments: number): Vector3[] {
   });
 }
 
-function stripedGrass(arena: ArenaConfig, scene: Scene): StandardMaterial {
+function stripedGrass(arena: ArenaConfig, scene: Scene, materials: Materials): StandardMaterial {
   const stripes = Math.ceil((arena.halfLength * 2) / STRIPE_LENGTH);
   const texture = new DynamicTexture('grass-stripes', { width: 8, height: stripes * 8 }, scene, false);
   const context = texture.getContext();
@@ -44,10 +36,10 @@ function stripedGrass(arena: ArenaConfig, scene: Scene): StandardMaterial {
   }
   texture.update();
 
-  const material = new StandardMaterial('grass', scene);
-  material.diffuseTexture = texture;
-  material.specularColor = Color3.Black();
-  return material;
+  return materials.create('grass', (m) => {
+    m.diffuseTexture = texture;
+    m.specularColor = Color3.Black();
+  });
 }
 
 function line(name: string, points: Vector3[], scene: Scene): void {
@@ -66,25 +58,22 @@ function buildMarkings(arena: ArenaConfig, scene: Scene): void {
   line('halfway', [new Vector3(-w, y, 0), new Vector3(w, y, 0)], scene);
   line('centre-circle', circlePoints(CENTRE_CIRCLE_RADIUS, 64), scene);
 
+  // The painted area is exactly the box the keeper is confined to.
+  const aw = KEEPER.areaHalfWidth;
   for (const side of [-1, 1]) {
     const edge = side * l;
-    const inner = side * (l - GOAL_AREA_DEPTH);
+    const inner = side * (l - KEEPER.areaDepth);
     line(
       `goal-area-${side}`,
-      [
-        new Vector3(-GOAL_AREA_HALF_WIDTH, y, edge),
-        new Vector3(-GOAL_AREA_HALF_WIDTH, y, inner),
-        new Vector3(GOAL_AREA_HALF_WIDTH, y, inner),
-        new Vector3(GOAL_AREA_HALF_WIDTH, y, edge),
-      ],
+      [new Vector3(-aw, y, edge), new Vector3(-aw, y, inner), new Vector3(aw, y, inner), new Vector3(aw, y, edge)],
       scene,
     );
   }
 }
 
-function buildBoards(arena: ArenaConfig, scene: Scene): void {
+function buildBoards(arena: ArenaConfig, scene: Scene, materials: Materials): void {
   const { halfWidth: w, halfLength: l, goalHalfWidth: gw } = arena;
-  const material = flat('boards', new Color3(0.12, 0.2, 0.42), scene);
+  const material = materials.flat('boards', new Color3(0.12, 0.2, 0.42));
 
   const add = (name: string, width: number, depth: number, x: number, z: number): void => {
     const board = MeshBuilder.CreateBox(name, { width, height: BOARD_HEIGHT, depth }, scene);
@@ -102,13 +91,14 @@ function buildBoards(arena: ArenaConfig, scene: Scene): void {
   }
 }
 
-function buildGoals(arena: ArenaConfig, scene: Scene): void {
+function buildGoals(arena: ArenaConfig, scene: Scene, materials: Materials): void {
   const { halfLength: l, goalHalfWidth: gw, goalHeight: gh, goalDepth: gd } = arena;
-  const frame = flat('goal-frame', Color3.White(), scene);
-  const net = new StandardMaterial('goal-net', scene);
-  net.diffuseColor = Color3.White();
-  net.emissiveColor = new Color3(0.6, 0.6, 0.6);
-  net.wireframe = true;
+  const frame = materials.flat('goal-frame', Color3.White());
+  const net = materials.create('goal-net', (m) => {
+    m.diffuseColor = Color3.White();
+    m.emissiveColor = new Color3(0.6, 0.6, 0.6);
+    m.wireframe = true;
+  });
 
   const post = (name: string, x: number, z: number): void => {
     const mesh = MeshBuilder.CreateCylinder(name, { diameter: 0.18, height: gh }, scene);
@@ -142,10 +132,12 @@ export function buildPitchScene(engine: AbstractEngine, arena: ArenaConfig): Sce
   sun.intensity = 0.6;
 
   const ground = MeshBuilder.CreateGround('pitch', { width: arena.halfWidth * 2, height: arena.halfLength * 2 }, scene);
-  ground.material = stripedGrass(arena, scene);
+  // The pitch lives as long as the scene, so these materials are never disposed separately.
+  const materials = new Materials(scene);
+  ground.material = stripedGrass(arena, scene, materials);
 
   buildMarkings(arena, scene);
-  buildBoards(arena, scene);
-  buildGoals(arena, scene);
+  buildBoards(arena, scene, materials);
+  buildGoals(arena, scene, materials);
   return scene;
 }

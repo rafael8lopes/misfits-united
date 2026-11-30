@@ -1,11 +1,12 @@
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
 import { findCharacter, findPowerUp, findSignature, POWER_UPS } from '@spf/content';
-import { BotDriver, FixedStepLoop, KICK, lineupsFor, Simulation, TICK_RATE, type SimEvent } from '@spf/sim';
+import { BotDriver, FixedStepLoop, KICK, lineupsFor, OUTFIELD_SLOTS, Simulation, TICK_RATE, type SimEvent } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
 import { CameraFx } from './camera-fx';
 import { OffscreenArrow } from './offscreen-arrow';
 import type { KeyboardInput } from './input';
-import { captureView, MatchView, type ViewState } from './match-view';
+import { MatchView } from './match-view';
+import { captureView, type ViewState } from './view-state';
 import { useGame, type HudState, type PositionChoice } from './store';
 
 const SIM_STEP_MS = 1000 / TICK_RATE;
@@ -26,7 +27,7 @@ export interface MatchConfig {
 
 /** Index of the player the human controls. A random position is derived from the seed, so it is repeatable. */
 function controlledIndex(sim: Simulation, config: MatchConfig): number {
-  const slot = config.position === 'random' ? 1 + (config.seed % 4) : config.position;
+  const slot = config.position === 'random' ? 1 + (config.seed % OUTFIELD_SLOTS) : config.position;
   const index = sim.players.findIndex((p) => p.team === HUMAN_TEAM && p.slot === slot);
   if (index < 0) throw new Error(`No player in slot ${slot} for the human team`);
   return index;

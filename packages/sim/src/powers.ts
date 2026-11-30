@@ -1,11 +1,9 @@
 import { findPowerUp, findSignature, POWER_UPS, type PickupSettings, type SignatureDef } from '@spf/content';
 import type { Box } from './arena';
-import { absorbWithShield, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
-import { clamp } from './math';
-import { KEEPER, PLAYER, POWERS, TICK_RATE, TICK_SECONDS } from './tuning';
+import { absorbWithShield, canReachBall, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
+import { clamp, rotate } from './math';
+import { KEEPER, PLAYER, POWERS, TICK_SECONDS, ticksOf } from './tuning';
 import type { PickupKind, PlayerState, PowerWorld, Wall } from './types';
-
-const ticksOf = (seconds: number): number => Math.round(seconds * TICK_RATE);
 
 /** Counts every timed effect down by one tick. */
 export function tickEffects(player: PlayerState): void {
@@ -75,17 +73,14 @@ function fire(ctx: CombatContext, player: PlayerState, signature: SignatureDef):
     case 'mirrorImages':
       for (let i = 0; i < signature.count; i++) {
         const offset = signature.count === 1 ? 0 : (i / (signature.count - 1) - 0.5) * 2 * POWERS.decoySpreadRadians;
-        const cos = Math.cos(offset);
-        const sin = Math.sin(offset);
-        const dirX = player.facingX * cos - player.facingZ * sin;
-        const dirZ = player.facingX * sin + player.facingZ * cos;
+        const dir = rotate(player.facingX, player.facingZ, offset);
         ctx.world.decoys.push({
           id: ctx.world.nextId++,
           team: player.team,
           x: player.x,
           z: player.z,
-          vx: dirX * signature.speed,
-          vz: dirZ * signature.speed,
+          vx: dir.x * signature.speed,
+          vz: dir.z * signature.speed,
           ticksLeft: ticksOf(signature.seconds),
         });
       }
@@ -119,10 +114,9 @@ export function afterShot(ctx: CombatContext, player: PlayerState, ballId: numbe
   if (!ball) return;
   player.effects.doubleBall = 0;
 
-  const cos = Math.cos(POWERS.doubleBallSpread);
-  const sin = Math.sin(POWERS.doubleBallSpread);
+  const spread = rotate(ball.vx, ball.vz, POWERS.doubleBallSpread);
   const spareId = ctx.physics.addBall(ball.x, ball.y, ball.z);
-  ctx.physics.setBall(spareId, [ball.x, ball.y, ball.z], [ball.vx * cos - ball.vz * sin, ball.vy, ball.vx * sin + ball.vz * cos]);
+  ctx.physics.setBall(spareId, [ball.x, ball.y, ball.z], [spread.x, ball.vy, spread.z]);
   ctx.world.spares.push({ ballId: spareId, ticksLeft: POWERS.spareBallTicks });
 }
 
@@ -266,11 +260,7 @@ function stepMeteors(ctx: CombatContext): void {
 
     let hit = false;
     for (const p of ctx.players) {
-      if (p.team === meteor.team || p.down > 0) continue;
-      const keeper = p.role === 'keeper';
-      const reach = keeper ? KEEPER.pickupReach : PLAYER.pickupReach;
-      const maxHeight = keeper ? KEEPER.pickupMaxBallHeight : PLAYER.pickupMaxBallHeight;
-      if (ball.y > maxHeight || Math.hypot(ball.x - p.x, ball.z - p.z) > reach) continue;
+      if (p.team === meteor.team || p.down > 0 || !canReachBall(p, ball)) continue;
 
       hit = true;
       if (!absorbWithShield(p)) knockDown(ctx, p, meteor.knockdownTicks);

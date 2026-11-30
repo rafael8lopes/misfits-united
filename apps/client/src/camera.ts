@@ -1,6 +1,6 @@
 import { ArcRotateCamera, Scene, Vector3 } from '@babylonjs/core';
 import { CAMERA_ALPHA, CAMERA_BETA, CAMERA_FOV, computeRigPose, smooth } from './camera-rig';
-import type { ViewState } from './match-view';
+import type { ViewState } from './view-state';
 
 const FOLLOW_RATE = 6;
 const ZOOM_RATE = 2.5;

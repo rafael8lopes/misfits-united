@@ -1,8 +1,6 @@
 import { CHARACTERS, ATTRIBUTE_MAX, findSignature, type Attributes, type CharacterDef } from '@spf/content';
-import { SLOT_NAMES } from '@spf/sim';
+import { OUTFIELD_SLOTS as TEAM_SIZE, SLOT_NAMES } from '@spf/sim';
 import { useGame } from '../store';
-
-const TEAM_SIZE = 4;
 
 const ATTRIBUTE_LABELS: readonly (readonly [keyof Attributes, string])[] = [
   ['strength', 'Strength'],

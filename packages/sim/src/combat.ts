@@ -1,4 +1,5 @@
 import type { ArenaConfig } from './arena';
+import type { TeamId } from './formation';
 import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
@@ -24,8 +25,16 @@ export function isProtectedKeeper(player: PlayerState): boolean {
   return player.role === 'keeper' && player.carriedBallId !== null;
 }
 
+/** Whether a loose ball is close and low enough for this player to take. Keepers reach further and higher. */
+export function canReachBall(player: PlayerState, ball: { readonly x: number; readonly y: number; readonly z: number }): boolean {
+  const keeper = player.role === 'keeper';
+  const reach = keeper ? KEEPER.pickupReach : PLAYER.pickupReach;
+  const maxHeight = keeper ? KEEPER.pickupMaxBallHeight : PLAYER.pickupMaxBallHeight;
+  return ball.y <= maxHeight && Math.hypot(ball.x - player.x, ball.z - player.z) <= reach;
+}
+
 /** True while a keeper's fresh release is out of reach of this player's team. */
-export function isGuardedFrom(ctx: Pick<CombatContext, 'world'>, ballId: number, team: number): boolean {
+export function isGuardedFrom(ctx: Pick<CombatContext, 'world'>, ballId: number, team: TeamId): boolean {
   return ctx.world.releases.some((release) => release.ballId === ballId && release.team !== team);
 }
 

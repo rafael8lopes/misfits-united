@@ -3,7 +3,7 @@ import { attackSign } from '../formation';
 import type { Simulation } from '../simulation';
 import { POWERS } from '../tuning';
 import type { PlayerState } from '../types';
-import { distance, type Point } from './steering';
+import { distance, nearest, type Point } from './steering';
 
 export interface PowerDecision {
   readonly orb: boolean;
@@ -19,6 +19,11 @@ export function isVisible(from: Point, other: PlayerState): boolean {
   return other.effects.invisible === 0 || distance(from, other) <= POWERS.invisibleRevealRange;
 }
 
+/** An opponent who is on their feet and visible to this bot. */
+export function isOpponentInSight(player: PlayerState, other: PlayerState): boolean {
+  return other.team !== player.team && other.down === 0 && isVisible(player, other);
+}
+
 /**
  * Decides whether a bot uses its orb power-up or its signature power this tick. Powers are used in the
  * situation they were designed for; the simulation ignores a press that cannot be honoured.
@@ -29,12 +34,9 @@ export function decidePowers(sim: Simulation, player: PlayerState, shootRange: n
   const carrying = player.carriedBallId !== null;
   const goal = { x: 0, z: attackSign(player.team) * sim.arena.halfLength };
   const goalDistance = distance(player, goal);
-  const opponents = sim.players.filter((p) => p.team !== player.team && p.down === 0 && isVisible(player, p));
-  const nearest = opponents.reduce<PlayerState | undefined>(
-    (best, p) => (!best || distance(player, p) < distance(player, best) ? p : best),
-    undefined,
-  );
-  const nearestGap = nearest ? distance(player, nearest) : Infinity;
+  const opponents = sim.players.filter((p) => isOpponentInSight(player, p));
+  const closest = nearest(player, opponents);
+  const nearestGap = closest ? distance(player, closest) : Infinity;
 
   const orb = wantsOrb(player, carrying, goalDistance, shootRange, nearestGap);
   const free = player.actionTicks === 0 && player.recovery === 0;

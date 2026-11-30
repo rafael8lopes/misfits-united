@@ -10,11 +10,19 @@ export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-/** Rotates a direction by an angle in radians. */
-export function rotate(x: number, z: number, radians: number): Point {
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return { x: x * cos - z * sin, z: x * sin + z * cos };
+/** The item closest to `from` among those passing `include`, or undefined when none do. Ties go to the first. */
+export function nearest<T extends Point>(from: Point, items: readonly T[], include: (item: T) => boolean = () => true): T | undefined {
+  let best: T | undefined;
+  let bestDistance = Infinity;
+  for (const item of items) {
+    if (!include(item)) continue;
+    const gap = distance(from, item);
+    if (gap < bestDistance) {
+      best = item;
+      bestDistance = gap;
+    }
+  }
+  return best;
 }
 
 /** Unit vector from one point toward another, or zero when they coincide. */

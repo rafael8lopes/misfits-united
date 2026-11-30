@@ -6,6 +6,8 @@ export type Role = 'keeper' | 'outfield';
 
 export const KEEPER_SLOT = 0;
 export const STRIKER_SLOT = 4;
+/** Outfield players per team, in slots 1 to 4. The keeper is always generic. */
+export const OUTFIELD_SLOTS = 4;
 
 export const SLOT_NAMES = ['Goalkeeper', 'Defender', 'Left midfielder', 'Right midfielder', 'Striker'] as const;
 

@@ -95,7 +95,6 @@ export const SignatureSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 export type SignatureDef = z.infer<typeof SignatureSchema>;
-export type SignatureKind = SignatureDef['kind'];
 
 export const PickupSchema = z.object({
   orbIntervalSeconds: seconds,

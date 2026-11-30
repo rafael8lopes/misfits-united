@@ -1,9 +1,7 @@
 import { CHARACTERS } from '@spf/content';
 import type { Lineups } from './simulation';
+import { OUTFIELD_SLOTS } from './formation';
 import { Rng } from './rng';
-
-/** Outfield slots on a team (the keeper is always generic). */
-const OUTFIELD_SLOTS = 4;
 
 /** Four different characters picked at random from the roster, in slot order. */
 export function randomLineup(rng: Rng): string[] {
