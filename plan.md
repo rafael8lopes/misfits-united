@@ -29,7 +29,7 @@ Decisions made so far, including the answers from the plan review. Each one chan
 | # | Question | Decision |
 |---|---|---|
 | A1 | Who controls the five players? | One human controls one **fixed** outfield character for the whole match. The other three outfield players and the goalkeeper are bots, and so is the whole opposing team. There is no player switching. A "call for pass" key (J without the ball, while a teammate has it) makes bots feed the human. |
-| A2 | Online format | Online is **v2**, not part of the first release. When built, it is 1v1 with private rooms first (one human per team). Input slots are per character, so 2v2 co-op can follow. |
+| A2 | Online format | Online is **v2**, not part of the first release. Updated for M4 (see 5.4, A21 to A25): private rooms joined by a share link or code, up to 4 human outfield players per team with bots filling every other slot, and the goalkeepers always bots. |
 | A9 | Goalkeeper | Always a bot-controlled generic keeper, not from the roster. Humans play only the four outfield slots. A human keeper is a future feature. |
 | A10 | Physics | A custom deterministic solver behind the `PhysicsWorld` interface is the default. Havok is added only if there is a clear need. M1 spike verdict: keep the custom solver (see 5.1). |
 | A11 | Renderer | WebGL 2 is the supported and tested path through v1. WebGPU stays in the code as opt-in (`?renderer=webgpu`), is not tested in CI, and becomes the default only after a dedicated pass. |
@@ -42,6 +42,11 @@ Decisions made so far, including the answers from the plan review. Each one chan
 | A18 | Tackles | Contact decides what is hit and strength decides how bad (see 3.3). The outcome uses a seeded roll, so replays stay exact. |
 | A19 | Camera | The camera follows the ball action, not the human's character (see 3.8). |
 | A20 | Match flow | Celebration of about 3 seconds, reset to formation, conceding team kicks off. Golden goal lasts at most 60 seconds. |
+| A21 | Online scope | Friends only: a host creates a private room and shares a link or a 4-letter code. Quick match, rankings and accounts wait for later milestones (M5). |
+| A22 | Online seats | A room has two teams of five. Any outfield slot (1 to 4) can be taken by a human who picks a character and a slot, and every other slot is a bot. Goalkeepers stay bots (as offline). A human who leaves, or drops past the reconnect grace period, is replaced by a bot. |
+| A23 | First online netcode | The server runs the match at 60 Hz and sends snapshots at 30 Hz. Clients send inputs at 60 Hz with the last 3 repeated, and draw other players about 100 ms in the past. **No prediction in the first build.** Prediction and reconciliation for the controlled player (4.5) is M4f, added only if friends' playtests find the delay annoying. |
+| A24 | Online identity | Guests only: a typed nickname, no sign-in. Accounts, ratings and history stay in M5. |
+| A25 | Where the server runs | On the host's own computer, reached by friends through a free Cloudflare quick tunnel (`wss://` is required because the page is served over HTTPS). A shared link carries the server address and room code. A paid host (for example Fly.io) is considered only when playing from the host's computer stops being practical. |
 | A3 | How signature powers are triggered | Each character has one fixed signature power, shown at team select. Picking up a **star** charges it for the character who collected it. Generic random power-ups use a different pickup (an **orb**). | 
 | A4 | What health does | Tackles, power shots and offensive powers drain health. At zero the character is knocked down for about 3 seconds and returns at half health. Health regenerates slowly. In v1, damage is a fixed value per source (tackle, power shot, power), there is no regeneration, and the formula is tuned in the M3 balance pass. |
 | A5 | "Shoot two balls" | Both balls are live. The first goal counts and the other ball disappears. |
@@ -199,7 +204,7 @@ Online play is v2 (A2). The simulation rules in 4.3 still apply from the first c
 
 - **Offline:** the client runs the simulation locally. No server is involved.
 - **Online:** the server runs the simulation at 60 Hz and broadcasts snapshots at 30 Hz. Both rates are starting values to tune.
-- **Client prediction:** the client predicts only the character it controls, then reconciles against server snapshots by replaying unacknowledged inputs. Other characters and the ball are interpolated about 100 ms in the past. Kick animation and sound play immediately to hide latency.
+- **Client prediction (M4f, after the first online build; see A23):** the client predicts only the character it controls, then reconciles against server snapshots by replaying unacknowledged inputs. Other characters and the ball are interpolated about 100 ms in the past. Kick animation and sound play immediately to hide latency.
 - **Transport:** Colyseus schema state carries slow-changing data (score, clock, pickups, active effects). Transforms go in a compact binary message, because schema patches are inefficient for values that change every tick.
 - **Inputs:** each message carries a sequence number and the last few ticks of input, so a delayed packet does not drop a command.
 - **Trust:** the server validates every input and never accepts positions from clients. Invisible opponents are left out of the snapshots sent to the other team, so the power cannot be defeated by reading network traffic.
@@ -237,6 +242,7 @@ Bots are on the critical path, and in the offline-first friends build they are t
   - Secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` in the GitHub repository.
   - The site is served from the root, so `VITE_BASE_PATH` is left unset. `apps/client/public/_headers` caches the fingerprinted `/assets/*` files for a year.
 - Game server as a container in one region first, with more regions when player numbers justify it.
+  - For the friends build the server runs on the host's computer behind a Cloudflare quick tunnel (A25).
 - Supabase hosted project with separate development and production instances.
 
 ## 5. Milestones
@@ -251,13 +257,49 @@ Each milestone ends with something playable. Art runs as a parallel track from M
 | M1 | Ball and one player | Pitch, boards, goals, ball physics behind `PhysicsWorld` (custom solver, plus the Havok spike), one character with move, sprint, pass and shoot. Camera rig. Input mapping. | One player can score. The same simulation runs headless in Node inside a Vitest test. The spike has a written verdict on Havok. | M |
 | M2 | Full offline match | 5v5 with one fixed human character, call for pass, formation positions and the swap flow, tackles, dribble tricks, stamina, health, bot goalkeeper, bots, match clock, golden goal, HUD. | A full match against bots is playable from kick-off to result screen. | XL |
 | M3 | Characters and powers | Attributes, five characters, effect system, orb and star pickups, five power-ups, five signature powers (all configurable data), team select screen. | Two different teams feel different to play, and every power works against bots. | L |
-| M4 | Online multiplayer | Colyseus room, server simulation, prediction and reconciliation, snapshot encoding, quick match, private rooms, reconnection. | Two browsers play a full match at 100 ms simulated latency with no visible rubber-banding of the controlled character. | XL |
+| M4 | Online multiplayer | Private rooms for friends, server-run match, bots filling empty slots, simple snapshot netcode first and prediction later (see 5.4). | Friends join from a link and finish a full match, with two browsers also tested at 100 ms simulated latency. | XL |
 | M5 | Accounts and rankings | Supabase auth, profiles, match history, ratings, leaderboard, ranked queue. | A ranked result appears in both players' history and on the leaderboard. | M |
 | M6 | Stadiums | Stadium schema, three presets, editor screen, saved presets, surface effects. | A player can create a stadium, save it and host a match in it. | M |
 | M7 | Art, audio and polish | Final characters and animations, toon shading, effects, crowd, music and sound, menus, onboarding, settings, key rebinding. | No placeholder assets remain and a new player can finish the tutorial unaided. | XL |
 | M8 | Beta and launch | Load and soak testing, balance pass, performance pass, error reporting, production deploy. | Performance and stability targets in section 7 are met. | M |
 
 Sizes are relative effort, not dates. M2 and M4 carry the most technical risk.
+
+### 5.4 M4 plan: online for friends
+
+Re-planned after the friends build. Decisions A21 to A25 above. The simulation already satisfies the rules in 4.3, so the work is a transport, a room and a second source of match state for the client.
+
+**How a friend joins.** The host runs the server on their computer and one tunnel command, then shares a link such as `https://super-power-football.pages.dev/?server=wss://abc.trycloudflare.com&room=KQ7M`. Friends open it, type a nickname, pick a character and a slot, and wait for the host to press Start. Empty slots are bots. The page only accepts a `server` value that is a `wss://` address on `trycloudflare.com` or the configured `VITE_SERVER_URL`, so a stray link cannot point the game at an arbitrary host.
+
+**Will it lag?** There will be some, and it depends mostly on the distance between a friend and the host's computer.
+- With one server and snapshots, what a player sees is a round trip behind: their key press travels to the server, the server steps, the snapshot travels back, and the client draws it about 100 ms in the past so motion looks smooth. With a 40 ms round trip a tap shows on screen after roughly 0.15 to 0.2 s. That is playable for a casual arcade match among friends in the same country and noticeable for precise shots or tackles. A round trip above about 120 ms (friends on another continent) will feel poor until M4f adds prediction, which removes the delay for your own character.
+- Things that keep it good: the host plays on a wired connection, no VPN, and a decent upload (about 0.4 Mbit/s per connected player is enough). The free quick tunnel adds one hop through Cloudflare's nearest data centre, usually 10 to 30 ms, and offers no uptime guarantee, which is fine for an evening of play.
+- The match itself is light for the host: ten characters and a few balls at 60 Hz is a small fraction of one core.
+
+**Sub-milestones**, each shippable and tested on its own:
+
+| # | Scope | Done when |
+|---|---|---|
+| M4a | **Match source.** The client stops reading the `Simulation` directly. A `MatchSource` gives it view state, HUD data and events; a local source wraps today's simulation and bots. | All current tests pass unchanged and offline play behaves exactly as before. |
+| M4b | **Protocol.** `packages/protocol`: message types for join, seat choice, ready, input, snapshot and events, with a compact binary codec for inputs and snapshots, and a version number. | Round-trip tests pass for every message, and a snapshot of a full match fits comfortably under one packet. |
+| M4c | **Server.** A Colyseus room that owns a `Simulation` and a `BotDriver`, seats humans, keeps a short input queue per human (2 ticks of jitter buffer), steps at 60 Hz, sends snapshots at 30 Hz, filters invisible opponents out of the other team's snapshots, and swaps a leaver for a bot. | A headless test connects fake clients through a transport with delay, jitter and loss, plays a whole match, and ends with the same result as feeding the same inputs to a local simulation. |
+| M4d | **Online client.** Create and join a room, a lobby (nickname, character, slot, ready, host starts, match length), a remote `MatchSource` with a 100 ms interpolation buffer, rematch, and a clear message when the server cannot be reached. | Two browsers play a full match through a local server. |
+| M4e | **Friends hosting.** A `pnpm share` script starts the server and the tunnel and prints the link, a short how-to in the plan, and a Playwright test with 100 ms of injected latency. | A friend on another network joins from the printed link and finishes a match. |
+| M4f | **Prediction (only if needed).** Predict the controlled character from the simulation, reconcile against snapshots by replaying unacknowledged inputs. | At 100 ms latency the controlled character shows no rubber-banding. |
+
+**M4a is built.** `apps/client/src/match-source.ts` defines `MatchSource` (looks, controlled index, `step(input)`, `view()`, `hud()`, `result()`), and `local-match.ts` implements it with the simulation and bots. `Game` no longer touches the simulation: it steps a source, draws its view and pushes its HUD. The dev hooks `game.simulation` and `game.fastForward` still work for local matches. Offline behaviour is unchanged (13 client tests, 101 simulation tests and 15 browser tests pass).
+
+**Known work inside M4a to M4d.**
+- The sim exposes everything the client draws, but the HUD also reads the controlled player's stamina, health, charge, orb and star. These move into the snapshot as a small block for the receiving player.
+- The simulation is deterministic and snapshot-able (`snapshot`, `restore`, `hashSnapshot`), which gives a cheap desync check: the server can include a hash occasionally, and a debug build compares it.
+- Bots already work from the simulation alone, so the server runs them for free. A human who disconnects is handed to a bot, which keeps memory per player id and starts clean.
+- Pause stays offline-only. Online, a disconnect does not stop the match.
+- The host's computer is the single point of failure. If the server stops, the match is lost; that is accepted for friends (A25).
+
+**Risks.**
+- A free quick tunnel changes its address every run and can drop, so the share link is regenerated each session.
+- Corporate or school networks can block WebSockets, which is outside our control.
+- The simple netcode makes tackles and tricks feel late for far-away friends. M4f is the planned answer, and the input format already carries sequence numbers so it can be added later without changing the protocol.
 
 ### 5.3 M3 status
 
@@ -386,5 +428,6 @@ These are goals to measure against, not measured results.
 
 1. M0 is built. The site moved from GitHub Pages to Cloudflare Pages when the repository went private (see 4.9).
 2. M1, M2 and M3 are built (see 5.1 to 5.3), which completes the friends build (A12).
-3. Before sharing the build: a manual playtest with friends, then a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts` (knockdown share, power strength, bot use of powers).
-4. Prove R5 with one skinned, animated character before any other art is made, then re-plan M4 onwards (v2).
+3. M4 is re-planned (5.4) and M4a is built. Next is M4b, the protocol package.
+4. For you: play the friends build with friends and note anything that feels off, then a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`.
+5. Prove R5 with one skinned, animated character before any other art is made. This needs a Blender and Mixamo pipeline that is not set up yet.

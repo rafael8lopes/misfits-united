@@ -1,5 +1,6 @@
-import type { Phase, TeamId } from '@spf/sim';
+import type { Phase } from '@spf/sim';
 import { create } from 'zustand';
+import type { MatchResult } from './match-source';
 
 type Screen = 'menu' | 'playing' | 'paused' | 'result';
 
@@ -34,12 +35,6 @@ export interface HudState {
   readonly signature: { readonly name: string; readonly ready: boolean } | null;
   /** Names of the power-ups currently running on the human's character. */
   readonly effects: readonly string[];
-}
-
-interface MatchResult {
-  readonly score: readonly [number, number];
-  readonly winner: TeamId | null;
-  readonly goldenGoal: boolean;
 }
 
 interface GameStore {
