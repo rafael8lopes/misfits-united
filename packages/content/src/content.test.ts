@@ -27,7 +27,7 @@ describe('shipped content', () => {
 
   it('ships five power-ups and the spec spawn rhythm', () => {
     expect(POWER_UPS.filter((p) => p.enabled)).toHaveLength(5);
-    expect(PICKUP_SETTINGS).toEqual({ orbIntervalSeconds: 20, starIntervalSeconds: 40, expirySeconds: 15 });
+    expect(PICKUP_SETTINGS).toEqual({ orbIntervalSeconds: 10, starIntervalSeconds: 20, expirySeconds: 15 });
   });
 });
 

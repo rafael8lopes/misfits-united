@@ -127,7 +127,7 @@ describe('replay determinism', () => {
     const sim = solo(42);
     play(sim, 0, 800);
     expect(sim.goals).toEqual([1, 0]);
-    expect(hashSnapshot(sim.snapshot())).toBe('597f69fb');
+    expect(hashSnapshot(sim.snapshot())).toBe('f42d2a23');
   });
 
   it('resumes from a mid-match snapshot to the same final state', () => {

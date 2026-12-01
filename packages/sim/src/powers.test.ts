@@ -61,7 +61,11 @@ describe('pickups', () => {
   const quiet: PlayerSpawn[] = [{ team: 0, slot: 1, x: 0, z: 0, character: 'volt' }];
 
   it('spawns an orb every 20 seconds and a star every 40, outside the goal areas', () => {
-    const sim = new Simulation({ seed: 5, players: [{ team: 1, slot: 1, x: 18, z: 0 }] });
+    const sim = new Simulation({
+      seed: 5,
+      players: [{ team: 1, slot: 1, x: 18, z: 0 }],
+      pickups: { orbIntervalSeconds: 20, starIntervalSeconds: 40, expirySeconds: 15 },
+    });
     patchPlayer(sim, 0, { down: 1e9 });
     runAll(sim, [idle], 20 * TICK_RATE);
     expect(sim.world.pickups.map((p) => p.kind)).toEqual(['orb']);

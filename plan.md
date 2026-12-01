@@ -38,7 +38,7 @@ Decisions made so far, including the answers from the plan review. Each one chan
 | A14 | Bots | Each bot is a role-based state machine (hold formation zone, chase the ball if the closest teammate, carry and pass or shoot, press and tackle by range) with seeded noise. One difficulty at M2. Easy and hard come later and only change reaction delay and aim error. Utility scoring can replace the state machine behind the same command interface. |
 | A15 | Power-up holding | One orb slot (E) and one star slot (F) per character. A second orb replaces the held one. Timed effects of the same type refresh and never stack; different types run together. Taking damage or being knocked down cancels invisibility only. |
 | A16 | Power configuration | Every orb power-up and signature power is a data file with an enabled flag in a config list. Adding or removing one needs no engine change. v1 ships five of each. |
-| A17 | Pickup spawns | Orbs spawn every 20 seconds and stars every 40 seconds, at the same seeded random position for everyone, outside the goal areas. There is no cap on pickups on the pitch and no warning marker. The first character to touch a pickup claims it. Unclaimed pickups expire after 15 seconds. Both intervals are configuration, so players can choose them before a match later. |
+| A17 | Pickup spawns | Orbs spawn every 10 seconds and stars every 20 seconds, at the same seeded random position for everyone, outside the goal areas. There is no cap on pickups on the pitch and no warning marker. The first character to touch a pickup claims it. Unclaimed pickups expire after 15 seconds. Both intervals are configuration, so players can choose them before a match later. |
 | A18 | Tackles | Contact decides what is hit and strength decides how bad (see 3.3). The outcome uses a seeded roll, so replays stay exact. |
 | A19 | Camera | The camera follows the ball action, not the human's character (see 3.8). |
 | A20 | Match flow | Celebration of about 3 seconds, reset to formation, conceding team kicks off. Golden goal lasts at most 60 seconds. |
@@ -79,7 +79,7 @@ Each character spends a fixed point budget across five attributes, so no charact
 
 ### 3.4 Power-ups (orb pickup)
 
-An orb spawns every 20 seconds at a seeded random position outside the goal areas and grants one random power-up, held until used (A17).
+An orb spawns every 10 seconds at a seeded random position outside the goal areas and grants one random power-up, held until used (A17).
 
 | Power-up | Effect | In first playable set |
 |---|---|---|
@@ -94,7 +94,7 @@ An orb spawns every 20 seconds at a seeded random position outside the goal area
 
 ### 3.5 Signature powers (star pickup)
 
-A star spawns every 40 seconds (A17) and uses a distinct model, colour and sound. The character who collects it can fire their signature power once.
+A star spawns every 20 seconds (A17) and uses a distinct model, colour and sound. The character who collects it can fire their signature power once.
 
 Starting roster (names and powers are placeholders to be replaced during art direction):
 
@@ -140,6 +140,7 @@ Three preset stadiums ship at launch. A stadium editor screen lets players save 
 - A perspective camera with a narrow field of view, fixed yaw near 45° and an elevated pitch angle, which gives an isometric look while keeping depth cues for ball height.
 - It frames the ball carrier, or the loose ball, and looks ahead in the direction of play. It zooms out to keep the controlled character in view when it can, but the ball always stays in frame (A19).
 - When the controlled character is off screen, an edge arrow and a highlight ring show where it is.
+- While the controlled character has the ball, a flat yellow arrow on the grass points from the ball along the way they face, which is exactly where a pass, shot or lob will go.
 - Shake and brief zoom on power shots and signature powers. These are cosmetic and never pause the simulation, so they behave the same online.
 
 ## 4. Architecture
@@ -266,12 +267,12 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 
 **Simulation (`packages/sim`)**
 - Attributes drive stats (`stats.ts`, tuned in `ATTRIBUTES`): speed scales run, sprint and acceleration; stamina scales the pool and its regeneration; strength is added to the tackle contest; power shot scales top shot speed and charge time; health scales maximum health.
-- Pickups (A17): an orb every 20 s and a star every 40 s at a seeded random spot outside the keepers' areas, claimed by the first character to touch them, gone after 15 s. Timers run only while the ball is in play. Orbs replace a held orb; a star charges the signature (A15).
+- Pickups (A17): an orb every 10 s and a star every 20 s at a seeded random spot outside the keepers' areas, claimed by the first character to touch them, gone after 15 s. Timers run only while the ball is in play. Orbs replace a held orb; a star charges the signature (A15).
 - Five power-ups: invisibility (revealed by damage), double ball (the first goal counts and spare balls vanish, A5), infinite stamina, speed burst, shield (absorbs one tackle, hit or stomp).
 - Five signature powers: Lightning Dash (Volt, passes through players), Quake Stomp (Brick), Meteor Shot (Ember, needs the ball, knocks down whoever it hits including the keeper), Mirror Images (Mist, decoys that bots chase), Ice Wall (Tundra, blocks players and the ball).
 - Held power-ups and star charge survive a goal reset; timed effects and everything on the pitch do not.
-- Bots collect pickups they want and use each power in the situation it suits. Invisible players are only noticed within 3 m, and bots chase a nearer enemy decoy before the real carrier.
-- The replay hash now covers the new state and is re-pinned (`597f69fb`).
+- Bots collect pickups they want and use each power in the situation it suits. Each bot rolls once per pickup when it first comes within 16 m: about 30% go for it, after a random 0.5 to 5 s delay, and the rest ignore it (`pickupInterestChance` and the notice ticks in `bots/settings.ts`). In bot-only matches this lowered the share of pickups taken from about 92% to 62%, so a human gets a fair chance to reach them first. Invisible players are only noticed within 3 m, and bots chase a nearer enemy decoy before the real carrier.
+- The replay hash now covers the new state and is re-pinned in `simulation.test.ts`.
 
 **Client (`apps/client`)**: a team select panel (pick four, in slot order), HUD slots for the orb (E), the signature (F) and running effects, a procedurally posed character (`character-model.ts`) with flat colours and black outlines, orb and star meshes, ice walls, decoys, a shield bubble, a star marker over charged characters, and translucent or hidden invisible players (opponents cannot see them). Key presses shorter than one tick are now latched, so quick taps are never lost.
 

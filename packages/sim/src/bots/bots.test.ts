@@ -4,9 +4,10 @@ import { hashSnapshot } from '../hash';
 import { randomLineup } from '../lineup';
 import { Rng } from '../rng';
 import { Simulation } from '../simulation';
-import { placeBall, scenario } from '../test-helpers';
+import { patchPlayer, placeBall, player, scenario } from '../test-helpers';
 import type { SimEvent } from '../types';
 import { BotDriver } from './bot-driver';
+import { MEDIUM_BOT } from './settings';
 
 interface MatchStats {
   readonly ticks: number;
@@ -207,5 +208,44 @@ describe('a goalkeeper answering a call', () => {
 
   it('keeps holding the ball for its normal time when nobody calls', () => {
     expect(keeperPasses(1, false)).toBeGreaterThanOrEqual(35);
+  });
+});
+
+describe('going for pickups', () => {
+  /** A bot waits at its support spot while a human teammate holds the ball and an orb sits 12 m away. */
+  const orbScenario = (settings: typeof MEDIUM_BOT) => {
+    const sim = new Simulation({
+      seed: 1,
+      players: [
+        { team: 0, slot: 4, x: 10, z: 10 },
+        { team: 0, slot: 1, x: 2, z: -2.8 },
+      ],
+      pickups: { orbIntervalSeconds: 1e6, starIntervalSeconds: 1e6 },
+    });
+    patchPlayer(sim, 0, { carriedBallId: sim.balls[0]?.id ?? null });
+    sim.world.pickups.push({ id: 900, kind: 'orb', x: -6, z: -12, ticksLeft: 1e6 });
+    const bots = new BotDriver(1, settings);
+    const human = new Map([[0, NEUTRAL_COMMAND]]);
+    const play = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) sim.step(bots.commands(sim, human));
+    };
+    return { sim, play };
+  };
+
+  it('sets off for a pickup only after its notice delay', () => {
+    const { sim, play } = orbScenario({ ...MEDIUM_BOT, pickupInterestChance: 1, pickupNoticeMinTicks: 90, pickupNoticeMaxTicks: 90 });
+
+    play(80);
+    expect(Math.hypot(player(sim, 1).x - 2, player(sim, 1).z + 2.8)).toBeLessThan(1);
+    expect(player(sim, 1).orb).toBeNull();
+
+    play(240);
+    expect(player(sim, 1).orb).not.toBeNull();
+  });
+
+  it('can ignore a pickup altogether', () => {
+    const { sim, play } = orbScenario({ ...MEDIUM_BOT, pickupInterestChance: 0 });
+    play(900);
+    expect(player(sim, 1).orb).toBeNull();
   });
 });

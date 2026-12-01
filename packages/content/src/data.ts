@@ -148,8 +148,8 @@ export const RAW_CONTENT: ContentDef = {
     },
   ],
   pickups: {
-    orbIntervalSeconds: 20,
-    starIntervalSeconds: 40,
+    orbIntervalSeconds: 10,
+    starIntervalSeconds: 20,
     expirySeconds: 15,
   },
 };

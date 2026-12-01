@@ -24,6 +24,8 @@ interface BotMemory {
   /** The bot has already decided whether to answer the call it can currently see. */
   callSeen: boolean;
   ignoringCall: boolean;
+  /** Per pickup id: the tick from which this bot goes for it, or Infinity when it has decided to ignore it. */
+  pickupPlans: Map<number, number>;
 }
 
 /** Everything the bots read about the match this tick. */
@@ -122,6 +124,7 @@ export class BotDriver {
         keeperReady: false,
         callSeen: false,
         ignoringCall: false,
+        pickupPlans: new Map(),
       };
       this.memory.set(id, found);
     }
@@ -139,6 +142,7 @@ export class BotDriver {
   private outfield(view: View, player: PlayerState): PlayerCommand {
     const memory = this.memoryOf(player.id);
     if (memory.tackleCooldown > 0) memory.tackleCooldown--;
+    this.forgetGonePickups(view, memory);
 
     return this.withPowers(view, player, this.play(view, player, memory));
   }
@@ -148,9 +152,9 @@ export class BotDriver {
     memory.charging = false;
     memory.callSeen = false;
 
-    if (view.carrier && view.carrier.team === player.team) return this.support(view, player);
+    if (view.carrier && view.carrier.team === player.team) return this.support(view, player, memory);
     if (view.carrier) return this.defend(view, player, memory, view.carrier);
-    return this.loose(view, player);
+    return this.loose(view, player, memory);
   }
 
   /** Adds an orb or signature press to what the bot was going to do anyway. */
@@ -170,14 +174,36 @@ export class BotDriver {
     return aim.x === 0 && aim.z === 0 ? fired : { ...fired, moveX: aim.x, moveZ: aim.z };
   }
 
-  /** Walks to a nearby pickup the bot wants, otherwise to its place in the formation. */
-  private holdOrCollect(view: View, player: PlayerState, shape: Point, sprint: boolean): PlayerCommand {
+  private forgetGonePickups(view: View, memory: BotMemory): void {
+    if (memory.pickupPlans.size === 0) return;
+    const present = new Set(view.pickups.map((pickup) => pickup.id));
+    for (const id of memory.pickupPlans.keys()) if (!present.has(id)) memory.pickupPlans.delete(id);
+  }
+
+  /**
+   * Whether the bot is going for this pickup right now. The first time a wanted pickup is in range the bot rolls
+   * once: it ignores that pickup for good, or it sets off after a random delay. Bots are so quick that without
+   * this they would take almost every pickup before a human could reach it.
+   */
+  private goesFor(view: View, memory: BotMemory, pickup: Pickup): boolean {
+    let start = memory.pickupPlans.get(pickup.id);
+    if (start === undefined) {
+      const { pickupInterestChance, pickupNoticeMinTicks, pickupNoticeMaxTicks } = this.settings;
+      const delay = pickupNoticeMinTicks + this.rng.next() * (pickupNoticeMaxTicks - pickupNoticeMinTicks);
+      start = this.rng.next() < pickupInterestChance ? view.sim.tick + Math.round(delay) : Infinity;
+      memory.pickupPlans.set(pickup.id, start);
+    }
+    return view.sim.tick >= start;
+  }
+
+  /** Walks to a nearby pickup the bot has decided to go for, otherwise to its place in the formation. */
+  private holdOrCollect(view: View, player: PlayerState, memory: BotMemory, shape: Point, sprint: boolean): PlayerCommand {
     let target: Point = shape;
     let best = PICKUP_RANGE;
     for (const pickup of view.pickups) {
       const wanted = pickup.kind === 'orb' ? player.orb === null : player.signatureId !== null && !player.star;
       const gap = distance(player, pickup);
-      if (wanted && gap < best) {
+      if (wanted && gap < best && this.goesFor(view, memory, pickup)) {
         best = gap;
         target = pickup;
       }
@@ -197,12 +223,12 @@ export class BotDriver {
     };
   }
 
-  private support(view: View, player: PlayerState): PlayerCommand {
+  private support(view: View, player: PlayerState, memory: BotMemory): PlayerCommand {
     const target = this.shapeTarget(view, player, 0.2, 8);
-    return this.holdOrCollect(view, player, target, distance(player, target) > 8);
+    return this.holdOrCollect(view, player, memory, target, distance(player, target) > 8);
   }
 
-  private loose(view: View, player: PlayerState): PlayerCommand {
+  private loose(view: View, player: PlayerState, memory: BotMemory): PlayerCommand {
     const ball = view.ball;
     if (!ball) return NEUTRAL_COMMAND;
 
@@ -211,7 +237,7 @@ export class BotDriver {
       return moveTo(player, lead, player.stamina > SPRINT_STAMINA, 0.2);
     }
     const target = this.shapeTarget(view, player, 0.3);
-    return this.holdOrCollect(view, player, target, distance(player, target) > 10);
+    return this.holdOrCollect(view, player, memory, target, distance(player, target) > 10);
   }
 
   private defend(view: View, player: PlayerState, memory: BotMemory, carrier: PlayerState): PlayerCommand {
@@ -221,7 +247,7 @@ export class BotDriver {
 
     if (view.chaser.get(player.team) !== player.id || (hidden && !fooled)) {
       const target = this.shapeTarget(view, player, 0.25, -3);
-      return this.holdOrCollect(view, player, target, distance(player, target) > 10);
+      return this.holdOrCollect(view, player, memory, target, distance(player, target) > 10);
     }
     if (fooled) return moveTo(player, decoy, player.stamina > SPRINT_STAMINA, 0.2);
 

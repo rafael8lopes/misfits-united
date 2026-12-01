@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, Scene, type StandardMaterial } from '@babylonjs/core';
+import { Color3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
 import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
 import { BALL, PLAYER, type TeamId } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
@@ -21,6 +21,13 @@ const OUTFIELD_COLOURS = [new Color3(1, 0.55, 0.1), new Color3(0.2, 0.55, 1)] as
 const KEEPER_COLOURS = [new Color3(0.25, 0.85, 0.35), new Color3(0.75, 0.35, 0.95)] as const;
 /** How visible a player's own team sees them while invisible. Opponents see nothing. */
 const OWN_INVISIBLE_PRESENCE = 0.3;
+/** The ring under the human's player and the aim arrow share this colour. */
+const MARKER_COLOUR = Color3.Yellow();
+
+/** The aim arrow starts just past the carried ball and lies flat on the grass, above the shadows and the ring. */
+const AIM_START = PLAYER.carryDistance + BALL.radius + 0.1;
+const AIM_LENGTH = 0.9;
+const AIM_HEIGHT = 0.06;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -37,11 +44,43 @@ function blobShadow(scene: Scene, radius: number, material: StandardMaterial): M
   return shadow;
 }
 
+/** A flat arrow on the ground pointing along local +Z, starting just past the carried ball. */
+function aimArrow(scene: Scene, material: StandardMaterial): TransformNode {
+  const shaftHalf = 0.06;
+  const headHalf = 0.22;
+  const headLength = 0.35;
+  const shaftEnd = AIM_START + AIM_LENGTH - headLength;
+  const tip = AIM_START + AIM_LENGTH;
+  // prettier-ignore
+  const positions = [
+    -shaftHalf, 0, AIM_START, shaftHalf, 0, AIM_START, shaftHalf, 0, shaftEnd, -shaftHalf, 0, shaftEnd,
+    -headHalf, 0, shaftEnd, headHalf, 0, shaftEnd, 0, 0, tip,
+  ];
+  const data = new VertexData();
+  data.positions = positions;
+  data.indices = [0, 2, 1, 0, 3, 2, 4, 6, 5];
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, data.indices, normals);
+  data.normals = normals;
+
+  const mesh = new Mesh('aim-arrow', scene);
+  data.applyToMesh(mesh);
+  mesh.material = material;
+  mesh.isPickable = false;
+
+  const pivot = new TransformNode('aim-pivot', scene);
+  mesh.parent = pivot;
+  pivot.setEnabled(false);
+  return pivot;
+}
+
 interface PlayerMeshes {
   readonly model: CharacterModel;
   readonly team: TeamId;
   readonly shadow: Mesh;
   readonly ring: Mesh | undefined;
+  /** Shows where a pass or shot will go. Only the human's player has one. */
+  readonly aim: TransformNode | undefined;
 }
 
 interface BallMeshes {
@@ -81,7 +120,12 @@ export class MatchView {
       m.backFaceCulling = false;
       m.disableLighting = true;
     });
-    const ringMaterial = materials.glow('ring', Color3.Yellow());
+    const ringMaterial = materials.glow('ring', MARKER_COLOUR);
+    const aimMaterial = materials.create('aim', (m) => {
+      m.emissiveColor = MARKER_COLOUR;
+      m.disableLighting = true;
+      m.backFaceCulling = false;
+    });
 
     const cache = new Map<string, StandardMaterial>();
     const shared = (key: string, make: () => StandardMaterial): StandardMaterial => {
@@ -116,11 +160,13 @@ export class MatchView {
       );
 
       let ring: Mesh | undefined;
+      let aim: TransformNode | undefined;
       if (index === controlled) {
         ring = MeshBuilder.CreateTorus(`ring-${index}`, { diameter: PLAYER.radius * 2.6, thickness: 0.12, tessellation: 32 }, scene);
         ring.material = ringMaterial;
+        aim = aimArrow(scene, aimMaterial);
       }
-      this.players.push({ model, team: look.team, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring });
+      this.players.push({ model, team: look.team, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring, aim });
     });
 
     this.ghostPalette = [0, 1].map((team) => palette(team as TeamId, false, KEEPER_CHARACTER)) as [Palette, Palette];
@@ -138,10 +184,16 @@ export class MatchView {
       const z = lerp(before.z, player.z, t);
 
       const presence = this.presence(meshes.team, player);
-      meshes.model.update(x, z, Math.atan2(player.facingX, player.facingZ), { ...player, presence }, dtSeconds);
+      const yaw = Math.atan2(player.facingX, player.facingZ);
+      meshes.model.update(x, z, yaw, { ...player, presence }, dtSeconds);
       meshes.shadow.position.set(x, 0.03, z);
       meshes.shadow.setEnabled(presence > 0);
       meshes.ring?.position.set(x, 0.05, z);
+      if (meshes.aim) {
+        meshes.aim.setEnabled(player.carrying && !player.down);
+        meshes.aim.position.set(x, AIM_HEIGHT, z);
+        meshes.aim.rotation.y = yaw;
+      }
     });
 
     syncById(
@@ -171,10 +223,11 @@ export class MatchView {
 
   /** Removes everything this view added to the scene. */
   dispose(): void {
-    for (const { model, shadow, ring } of this.players) {
+    for (const { model, shadow, ring, aim } of this.players) {
       model.dispose();
       shadow.dispose();
       ring?.dispose();
+      aim?.dispose();
     }
     for (const entry of this.balls.values()) {
       entry.mesh.dispose();

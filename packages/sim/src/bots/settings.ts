@@ -14,6 +14,11 @@ export interface BotSettings {
   readonly pressureRange: number;
   /** Chance that a bot with the ball answers a teammate's call for a pass. Rolled once per call, not per tick. */
   readonly callAnswerChance: number;
+  /** Chance that a bot goes for a pickup it comes across. Rolled once per bot and pickup, not per tick. */
+  readonly pickupInterestChance: number;
+  /** An interested bot sets off after a random delay between these two tick counts, so pickups are not grabbed instantly. */
+  readonly pickupNoticeMinTicks: number;
+  readonly pickupNoticeMaxTicks: number;
   /** Ticks between tackle attempts. */
   readonly tackleCooldownTicks: number;
   /** Farthest gap, in metres, at which a bot commits to a tackle. */
@@ -30,6 +35,9 @@ export const MEDIUM_BOT: BotSettings = {
   shootRange: 22,
   pressureRange: 3,
   callAnswerChance: 0.9,
+  pickupInterestChance: 0.3,
+  pickupNoticeMinTicks: 30,
+  pickupNoticeMaxTicks: 300,
   tackleCooldownTicks: 70,
   tackleRange: 2.7,
   tackleChance: 0.7,

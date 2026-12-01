@@ -137,6 +137,22 @@ test.describe('a match', () => {
     await expect.poll(marker).toBe(false);
   });
 
+  test('shows an aim arrow while the human has the ball, and hides it after a pass', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=60');
+    await page.getByRole('button', { name: 'Kick off' }).click();
+
+    const arrow = (): Promise<boolean> =>
+      page.evaluate(() => (window as unknown as DevWindow).__spf.scene.getMeshByName('aim-arrow')?.isEnabled() ?? false);
+
+    expect((await probe(page)).carrying).toBe(true);
+    await expect.poll(arrow).toBe(true);
+
+    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await page.keyboard.press('KeyJ');
+    await expect.poll(async () => (await probe(page)).carrying).toBe(false);
+    await expect.poll(arrow).toBe(false);
+  });
+
   test('collecting an orb fills the E slot and E uses it', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();

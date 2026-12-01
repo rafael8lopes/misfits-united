@@ -9,6 +9,8 @@ export interface PlayerView {
   /** Metres per second. */
   readonly speed: number;
   readonly action: ActionKind | 'none';
+  /** Holding a ball, so passes and shots go where the player faces. */
+  readonly carrying: boolean;
   readonly charging: boolean;
   readonly kicking: boolean;
   /** Asking a teammate for a pass. */
@@ -83,6 +85,7 @@ export function captureView(sim: Simulation): ViewState {
       facingZ: p.facingZ,
       speed: Math.hypot(p.vx, p.vz),
       action: p.action,
+      carrying: p.carriedBallId !== null,
       charging: p.carriedBallId !== null && p.shootCharge > 0,
       calling: p.calling,
       kicking: p.kickLockout >= PLAYER.kickLockoutTicks - KICK_POSE_TICKS,
