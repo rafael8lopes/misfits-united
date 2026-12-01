@@ -27,13 +27,14 @@ export function resetCamera(camera: ArcRotateCamera): void {
 export function followAction(
   camera: ArcRotateCamera,
   view: ViewState,
-  controlled: number,
+  controlled: number | null,
   dtSeconds: number,
   snap: boolean,
 ): void {
   const ball = view.balls[0];
-  const player = view.players[controlled];
-  if (!ball || !player) return;
+  if (!ball) return;
+  // A spectator has no character to keep in view, so the ball alone sets the framing.
+  const player = (controlled === null ? undefined : view.players[controlled]) ?? ball;
 
   const pose = computeRigPose({ ball, player });
   if (snap) {

@@ -7,6 +7,7 @@ import {
   MESSAGE,
   PROTOCOL_VERSION,
   ROOM_CODE_ALPHABET,
+  ROOM_NAME,
   ROOM_CODE_LENGTH,
   type LobbyState,
   type Snapshot,
@@ -14,7 +15,7 @@ import {
 import { NEUTRAL_COMMAND } from '@spf/sim';
 import { createServer } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createGameServer, ROOM_NAME } from './server';
+import { createGameServer } from './server';
 
 const server = createGameServer();
 let client: Client;

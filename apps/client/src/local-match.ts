@@ -1,4 +1,3 @@
-import { findCharacter, findPowerUp, findSignature } from '@spf/content';
 import {
   BotDriver,
   captureSelf,
@@ -7,11 +6,11 @@ import {
   lineupsFor,
   OUTFIELD_SLOTS,
   Simulation,
-  TICK_RATE,
   type PlayerCommand,
   type SimEvent,
   type ViewState,
 } from '@spf/sim';
+import { buildHud } from './hud';
 import type { MatchConfig, MatchResult, MatchSource } from './match-source';
 import type { PlayerLook } from './match-view';
 import type { HudState } from './store';
@@ -30,6 +29,8 @@ function controlledIndex(sim: Simulation, config: MatchConfig): number {
 export class LocalMatch implements MatchSource {
   readonly looks: readonly PlayerLook[];
   readonly controlled: number;
+  readonly team = HUMAN_TEAM;
+  readonly pausable = true;
   private readonly sim: Simulation;
   private readonly bots: BotDriver;
 
@@ -63,29 +64,17 @@ export class LocalMatch implements MatchSource {
   }
 
   hud(): HudState {
-    const { sim } = this;
-    const me = sim.players[this.controlled];
+    const me = this.sim.players[this.controlled];
     if (!me) throw new Error('The controlled player is missing');
 
-    const status = captureStatus(sim);
-    const self = captureSelf(me);
-    return {
-      phase: status.phase,
-      countdown: status.phase === 'countdown' ? Math.ceil(status.phaseTicks / TICK_RATE) : 0,
-      clockSeconds: status.clockSeconds,
-      goldenGoal: status.goldenGoal,
-      score: status.score,
-      stamina: self.stamina,
-      sprintLocked: self.sprintLocked,
-      health: self.health,
-      charge: self.charge,
-      down: self.down,
+    return buildHud(captureStatus(this.sim), captureSelf(me), {
+      team: HUMAN_TEAM,
       slot: me.slot,
-      characterName: findCharacter(me.characterId)?.name ?? '',
-      orb: self.orb === null ? null : (findPowerUp(self.orb)?.name ?? null),
-      signature: me.signatureId === null ? null : { name: findSignature(me.signatureId)?.name ?? '', ready: me.star },
-      effects: self.effects.map((id) => findPowerUp(id)?.name ?? id),
-    };
+      characterId: me.characterId,
+      signatureId: me.signatureId,
+      star: me.star,
+      spectating: false,
+    });
   }
 
   result(): MatchResult | null {

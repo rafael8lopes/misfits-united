@@ -28,6 +28,8 @@ export interface RoomCoreOptions {
   readonly code: string;
   readonly outbox: Outbox;
   readonly newSeed?: () => number;
+  /** Plays every match for this many seconds instead of the host's choice. Only for end-to-end tests. */
+  readonly matchSeconds?: number;
 }
 
 const INVALID: LobbyResult = { ok: false, code: 'invalid', message: 'That message is not valid' };
@@ -146,9 +148,13 @@ export class RoomCore {
     }
   }
 
+  private get matchSeconds(): number {
+    return this.options.matchSeconds ?? this.lobby.matchSeconds;
+  }
+
   private startMatch(): void {
     const newSeed = this.options.newSeed ?? ((): number => randomInt(2 ** 31));
-    this.session = new MatchSession({ seed: newSeed(), matchSeconds: this.lobby.matchSeconds, seats: this.lobby.seats });
+    this.session = new MatchSession({ seed: newSeed(), matchSeconds: this.matchSeconds, seats: this.lobby.seats });
     this.ticks = 0;
     for (const clientId of this.lobby.memberIds) this.sendMatchStart(clientId);
   }
@@ -156,7 +162,7 @@ export class RoomCore {
   private sendMatchStart(clientId: string): void {
     const { session } = this;
     if (!session) return;
-    const message: MatchStartMessage = { controlled: session.controlled(clientId), matchSeconds: this.lobby.matchSeconds, looks: session.looks() };
+    const message: MatchStartMessage = { controlled: session.controlled(clientId), matchSeconds: this.matchSeconds, looks: session.looks() };
     this.options.outbox.json(clientId, MESSAGE.matchStart, message);
   }
 

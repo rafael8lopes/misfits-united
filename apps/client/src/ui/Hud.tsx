@@ -26,16 +26,17 @@ function Bar({ id, value, className }: { id: string; value: number; className?: 
 
 export function Hud() {
   const hud = useGame((state) => state.hud);
+  const online = useGame((state) => state.online.lobby !== null);
   const message = banner(hud.phase, hud.countdown, hud.down);
 
   return (
     <div className="hud">
       <div className="scoreboard" data-testid="scoreboard">
-        <span className="team home">Home</span>
+        <span className="team home">Home{online && !hud.spectating && hud.team === 0 ? ' (you)' : ''}</span>
         <span className="score" data-testid="score">
           {hud.score[0]} : {hud.score[1]}
         </span>
-        <span className="team away">Away</span>
+        <span className="team away">Away{online && !hud.spectating && hud.team === 1 ? ' (you)' : ''}</span>
         <div className="clock" data-testid="clock">
           {hud.goldenGoal ? 'Golden goal ' : ''}
           {formatClock(hud.clockSeconds)}
@@ -48,36 +49,40 @@ export function Hud() {
         </div>
       )}
 
-      <div className="bars">
-        <div className="role">
-          {hud.characterName} &middot; {SLOT_NAMES[hud.slot] ?? ''}
+      {!hud.spectating && (
+        <>
+        <div className="bars">
+          <div className="role">
+            {hud.characterName} &middot; {SLOT_NAMES[hud.slot] ?? ''}
+          </div>
+          <label>Health</label>
+          <Bar id="hud-health" value={hud.health} className="health" />
+          <label>Stamina</label>
+          <Bar id="hud-stamina" value={hud.stamina} className={hud.sprintLocked ? 'stamina locked' : 'stamina'} />
+          <label>Shot power</label>
+          <Bar id="hud-charge" value={hud.charge} className="charge" />
         </div>
-        <label>Health</label>
-        <Bar id="hud-health" value={hud.health} className="health" />
-        <label>Stamina</label>
-        <Bar id="hud-stamina" value={hud.stamina} className={hud.sprintLocked ? 'stamina locked' : 'stamina'} />
-        <label>Shot power</label>
-        <Bar id="hud-charge" value={hud.charge} className="charge" />
-      </div>
 
-      <div className="powers">
-        <div className={hud.orb ? 'slot filled' : 'slot'} data-testid="orb-slot">
-          <kbd>E</kbd>
-          <span>{hud.orb ?? 'No power-up'}</span>
+        <div className="powers">
+          <div className={hud.orb ? 'slot filled' : 'slot'} data-testid="orb-slot">
+            <kbd>E</kbd>
+            <span>{hud.orb ?? 'No power-up'}</span>
+          </div>
+          {hud.signature && (
+            <div className={hud.signature.ready ? 'slot star ready' : 'slot star'} data-testid="signature-slot">
+              <kbd>F</kbd>
+              <span>{hud.signature.name}</span>
+              <em>{hud.signature.ready ? 'READY' : 'Find a star'}</em>
+            </div>
+          )}
+          {hud.effects.map((effect) => (
+            <div key={effect} className="slot effect">
+              {effect}
+            </div>
+          ))}
         </div>
-        {hud.signature && (
-          <div className={hud.signature.ready ? 'slot star ready' : 'slot star'} data-testid="signature-slot">
-            <kbd>F</kbd>
-            <span>{hud.signature.name}</span>
-            <em>{hud.signature.ready ? 'READY' : 'Find a star'}</em>
-          </div>
-        )}
-        {hud.effects.map((effect) => (
-          <div key={effect} className="slot effect">
-            {effect}
-          </div>
-        ))}
-      </div>
+        </>
+      )}
 
       <div className="help">{CONTROLS_TEXT}</div>
     </div>

@@ -2,6 +2,9 @@ import { CHARACTERS } from '@spf/content';
 import { OUTFIELD_SLOTS, type TeamId } from '@spf/sim';
 import { z } from 'zod';
 
+/** The name the server registers its room under. */
+export const ROOM_NAME = 'match';
+
 /** Names of the room messages. Inputs and snapshots are binary and use these names too. */
 export const MESSAGE = {
   seat: 'seat',

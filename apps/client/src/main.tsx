@@ -6,7 +6,10 @@ import { createCamera } from './camera';
 import { createEngine } from './engine';
 import { Game } from './game';
 import { KeyboardInput } from './input';
+import { Online } from './online';
 import { buildPitchScene } from './pitch';
+import { roomFromSearch } from './server-url';
+import { useGame } from './store';
 import { App } from './ui/App';
 import './ui/styles.css';
 
@@ -31,6 +34,9 @@ async function boot(): Promise<void> {
   const camera = createCamera(scene);
   const input = new KeyboardInput(window);
   const game = new Game(engine, scene, camera, input);
+  const online = new Online(game);
+  // A friend's invite link opens straight on the join form.
+  if (roomFromSearch(window.location.search)) useGame.getState().setScreen('online');
   if (import.meta.env.DEV) window.__spf = { game, scene };
 
   window.addEventListener('keydown', (event) => {
@@ -41,7 +47,7 @@ async function boot(): Promise<void> {
 
   createRoot(root).render(
     <StrictMode>
-      <App game={game} />
+      <App game={game} online={online} />
     </StrictMode>,
   );
 

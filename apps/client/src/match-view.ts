@@ -106,7 +106,7 @@ export class MatchView {
   constructor(
     private readonly scene: Scene,
     looks: readonly PlayerLook[],
-    controlled: number,
+    controlled: number | null,
     private readonly viewerTeam: TeamId,
   ) {
     const materials = (this.materials = new Materials(scene));

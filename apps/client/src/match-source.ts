@@ -22,8 +22,12 @@ export interface MatchResult {
 export interface MatchSource {
   /** One entry per character, in the order `view()` lists them. */
   readonly looks: readonly PlayerLook[];
-  /** Index of the character this player controls. */
-  readonly controlled: number;
+  /** Index of the character this player controls, or null when only watching. */
+  readonly controlled: number | null;
+  /** The team this player belongs to. A spectator watches as the first team. */
+  readonly team: TeamId;
+  /** Offline matches can be paused. An online match goes on without you. */
+  readonly pausable: boolean;
   /** Advances one fixed tick with the local player's input and returns what happened. */
   step(input: PlayerCommand): readonly SimEvent[];
   /** What to draw right now. */

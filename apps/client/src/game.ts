@@ -4,7 +4,7 @@ import { followAction, resetCamera } from './camera';
 import { CameraFx } from './camera-fx';
 import { OffscreenArrow } from './offscreen-arrow';
 import type { KeyboardInput } from './input';
-import { HUMAN_TEAM, LocalMatch } from './local-match';
+import { LocalMatch } from './local-match';
 import type { MatchConfig, MatchSource } from './match-source';
 import { MatchView } from './match-view';
 import { useGame } from './store';
@@ -65,12 +65,16 @@ export class Game {
   }
 
   start(config: MatchConfig): void {
+    this.lastConfig = config;
+    this.play(new LocalMatch(config));
+  }
+
+  /** Plays a match from any source: the one in this browser, or one running on a server. */
+  play(source: MatchSource): void {
     this.view?.dispose();
 
-    this.lastConfig = config;
-    const source = new LocalMatch(config);
     this.source = source;
-    this.view = new MatchView(this.scene, source.looks, source.controlled, HUMAN_TEAM);
+    this.view = new MatchView(this.scene, source.looks, source.controlled, source.team);
     this.previous = this.current = source.view();
     this.snapCamera = true;
     this.fx.reset(this.camera);
@@ -88,7 +92,7 @@ export class Game {
   }
 
   pause(): void {
-    if (useGame.getState().screen === 'playing') useGame.getState().setScreen('paused');
+    if (this.source?.pausable && useGame.getState().screen === 'playing') useGame.getState().setScreen('paused');
   }
 
   resume(): void {
@@ -101,13 +105,18 @@ export class Game {
   }
 
   quitToMenu(): void {
+    this.stop();
+    useGame.getState().setScreen('menu');
+  }
+
+  /** Takes the match down and frames the empty pitch again. The screen is left to the caller. */
+  stop(): void {
     this.view?.dispose();
     this.view = undefined;
     this.source = undefined;
     resetCamera(this.camera);
     this.fx.reset(this.camera);
     this.arrow.hide();
-    useGame.getState().setScreen('menu');
   }
 
   private step(): void {
@@ -132,7 +141,7 @@ export class Game {
       followAction(this.camera, this.current, source.controlled, dtSeconds, this.snapCamera);
       this.snapCamera = false;
       this.fx.apply(this.camera, dtSeconds);
-      const me = this.current.players[source.controlled];
+      const me = source.controlled === null ? undefined : this.current.players[source.controlled];
       if (me && useGame.getState().screen === 'playing') this.arrow.update(me.x, me.z);
       else this.arrow.hide();
 

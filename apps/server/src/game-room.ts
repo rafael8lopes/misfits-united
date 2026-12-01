@@ -36,7 +36,8 @@ export class GameRoom extends Room {
       json: (clientId, type, payload) => this.clients.getById(clientId)?.send(type, payload),
       bytes: (clientId, type, payload) => this.clients.getById(clientId)?.sendBytes(type, payload),
     };
-    const core = new RoomCore({ code: this.roomId, outbox });
+    const testSeconds = Number(process.env['SPF_MATCH_SECONDS']);
+    const core = new RoomCore({ code: this.roomId, outbox, ...(testSeconds > 0 ? { matchSeconds: testSeconds } : {}) });
     this.core = core;
 
     for (const type of LOBBY_MESSAGES) this.onMessage(type, (client, payload) => core.message(client.sessionId, type, payload));

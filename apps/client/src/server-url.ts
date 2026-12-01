@@ -1,0 +1,62 @@
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
+
+const LOCAL_SERVER = 'ws://localhost:2567';
+const TUNNEL_SUFFIX = '.trycloudflare.com';
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+export interface ServerSource {
+  /** The page's query string. A host's share link carries `?server=wss://…&room=CODE`. */
+  readonly search: string;
+  /** The page's host name. */
+  readonly hostname: string;
+  /** A server fixed at build time (`VITE_SERVER_URL`), trusted as it is. */
+  readonly configured: string | undefined;
+}
+
+export type ServerChoice = { readonly url: string; readonly error?: undefined } | { readonly url: null; readonly error: string };
+
+/**
+ * Which server the page may talk to. The link in the address bar is chosen by whoever shared it, so it only counts
+ * when it points at a Cloudflare quick tunnel (the way friends host) or at this machine. Anything else would let a
+ * link send a player's nickname and inputs to an arbitrary server.
+ */
+export function chooseServer({ search, hostname, configured }: ServerSource): ServerChoice {
+  const requested = new URLSearchParams(search).get('server');
+  if (requested !== null) return parse(requested, hostname, configured);
+  if (configured) return { url: configured };
+  if (LOCAL_HOSTS.has(hostname)) return { url: LOCAL_SERVER };
+  return { url: null, error: 'There is no game server. Open the link your host sent you.' };
+}
+
+function parse(text: string, hostname: string, configured: string | undefined): ServerChoice {
+  const rejected: ServerChoice = { url: null, error: 'This link points to a server the game does not trust.' };
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return rejected;
+  }
+
+  const tunnel = url.protocol === 'wss:' && url.hostname.endsWith(TUNNEL_SUFFIX) && url.hostname.length > TUNNEL_SUFFIX.length;
+  const own = configured !== undefined && URL.canParse(configured) && url.origin === new URL(configured).origin;
+  const local = LOCAL_HOSTS.has(hostname) && LOCAL_HOSTS.has(url.hostname) && (url.protocol === 'ws:' || url.protocol === 'wss:');
+  return tunnel || own || local ? { url: url.origin } : rejected;
+}
+
+/** The room code in the link, if it is well formed. */
+export function roomFromSearch(search: string): string | null {
+  const code = new URLSearchParams(search).get('room')?.trim().toUpperCase() ?? '';
+  return isRoomCode(code) ? code : null;
+}
+
+export function isRoomCode(code: string): boolean {
+  return code.length === ROOM_CODE_LENGTH && [...code].every((letter) => ROOM_CODE_ALPHABET.includes(letter));
+}
+
+/** The link a host sends to friends. */
+export function shareLink(page: Location, server: string, code: string): string {
+  const link = new URL(page.pathname, page.origin);
+  link.searchParams.set('server', server);
+  link.searchParams.set('room', code);
+  return link.toString();
+}

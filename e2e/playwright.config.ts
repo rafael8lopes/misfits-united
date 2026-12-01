@@ -20,9 +20,18 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'pnpm --filter @spf/client dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: !isCI,
-  },
+  webServer: [
+    {
+      command: 'pnpm --filter @spf/client dev',
+      url: 'http://localhost:5173',
+      reuseExistingServer: !isCI,
+    },
+    {
+      // A game server of its own, on another port than the one used for play, with short matches.
+      command: 'pnpm --filter @spf/server start',
+      env: { PORT: '2568', SPF_MATCH_SECONDS: '15' },
+      url: 'http://localhost:2568',
+      reuseExistingServer: !isCI,
+    },
+  ],
 });

@@ -15,6 +15,8 @@ function positionLabel(position: PositionChoice): string {
 export function Menu({ game }: { game: Game }) {
   const settings = useGame((state) => state.settings);
   const setSettings = useGame((state) => state.setSettings);
+  const setScreen = useGame((state) => state.setScreen);
+  const notice = useGame((state) => state.notice);
 
   const start = (): void => {
     const debugSeconds = Number(new URLSearchParams(window.location.search).get('matchSeconds'));
@@ -55,6 +57,19 @@ export function Menu({ game }: { game: Game }) {
       <button className="primary" onClick={start} disabled={settings.team.length !== OUTFIELD_SLOTS}>
         Kick off
       </button>
+      <button
+        onClick={() => {
+          useGame.getState().setNotice(null);
+          setScreen('online');
+        }}
+      >
+        Play with friends
+      </button>
+      {notice && (
+        <p className="error" role="alert">
+          {notice}
+        </p>
+      )}
 
       <p className="hint controls">{CONTROLS_TEXT}</p>
     </div>

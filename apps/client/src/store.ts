@@ -1,8 +1,9 @@
-import type { Phase } from '@spf/sim';
+import type { LobbyState } from '@spf/protocol';
+import type { Phase, TeamId } from '@spf/sim';
 import { create } from 'zustand';
 import type { MatchResult } from './match-source';
 
-type Screen = 'menu' | 'playing' | 'paused' | 'result';
+export type Screen = 'menu' | 'online' | 'lobby' | 'playing' | 'paused' | 'result';
 
 /** The human's formation slot (1 to 4), or random. The keeper is always a bot. */
 export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
@@ -21,6 +22,10 @@ export interface HudState {
   readonly clockSeconds: number;
   readonly goldenGoal: boolean;
   readonly score: readonly [number, number];
+  /** The viewer's team, so the scoreboard and the result can say who "you" are. */
+  readonly team: TeamId;
+  /** Watching without a character of one's own. */
+  readonly spectating: boolean;
   readonly stamina: number;
   readonly sprintLocked: boolean;
   readonly health: number;
@@ -37,15 +42,31 @@ export interface HudState {
   readonly effects: readonly string[];
 }
 
+/** The connection to a friends' room, from the menu to the end of the last match. */
+export interface OnlineState {
+  readonly connecting: boolean;
+  /** Something to tell the player, such as why a room could not be joined. */
+  readonly error: string | null;
+  /** The room's lobby once connected, otherwise null. It is also how the UI knows a match is online. */
+  readonly lobby: LobbyState | null;
+  /** This player's id in the room. */
+  readonly clientId: string | null;
+}
+
 interface GameStore {
   screen: Screen;
   settings: MatchSettings;
   hud: HudState;
   result: MatchResult | null;
+  online: OnlineState;
+  /** A message on the main menu, such as a lost connection. */
+  notice: string | null;
   setScreen: (screen: Screen) => void;
   setSettings: (settings: Partial<MatchSettings>) => void;
   setHud: (hud: HudState) => void;
   setResult: (result: MatchResult | null) => void;
+  setOnline: (online: Partial<OnlineState>) => void;
+  setNotice: (notice: string | null) => void;
 }
 
 /** Defender, left midfielder, right midfielder, striker. */
@@ -57,6 +78,8 @@ const INITIAL_HUD: HudState = {
   clockSeconds: 0,
   goldenGoal: false,
   score: [0, 0],
+  team: 0,
+  spectating: false,
   stamina: 1,
   sprintLocked: false,
   health: 1,
@@ -69,14 +92,21 @@ const INITIAL_HUD: HudState = {
   effects: [],
 };
 
+export const OFFLINE: OnlineState = { connecting: false, error: null, lobby: null, clientId: null };
+
 /** UI state. The game pushes into it a few times per second; React never re-renders per frame. */
 export const useGame = create<GameStore>((set) => ({
   screen: 'menu',
   settings: { minutes: 3, position: 4, team: DEFAULT_TEAM },
   hud: INITIAL_HUD,
   result: null,
+  online: OFFLINE,
+  notice: null,
   setScreen: (screen) => set({ screen }),
   setSettings: (settings) => set((state) => ({ settings: { ...state.settings, ...settings } })),
   setHud: (hud) => set({ hud }),
   setResult: (result) => set({ result }),
+  setOnline: (online) => set((state) => ({ online: { ...state.online, ...online } })),
+  setNotice: (notice) => set({ notice }),
 }));
+
