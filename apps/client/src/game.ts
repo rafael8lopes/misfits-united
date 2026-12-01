@@ -1,5 +1,5 @@
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
-import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation } from '@spf/sim';
+import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
 import { CameraFx } from './camera-fx';
 import { OffscreenArrow } from './offscreen-arrow';
@@ -8,7 +8,6 @@ import { HUMAN_TEAM, LocalMatch } from './local-match';
 import type { MatchConfig, MatchSource } from './match-source';
 import { MatchView } from './match-view';
 import { useGame } from './store';
-import type { ViewState } from './view-state';
 
 const SIM_STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;

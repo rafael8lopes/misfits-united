@@ -11,7 +11,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@spf/sim": "workspace:*"
+    "@spf/content": "workspace:*",
+    "@spf/sim": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

@@ -20,11 +20,11 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.38.0",
+    "@colyseus/sdk": "^0.18.10",
     "@spf/content": "workspace:*",
     "@spf/protocol": "workspace:*",
     "@spf/sim": "workspace:*",
     "@supabase/supabase-js": "^2.119.2",
-    "colyseus.js": "^0.16.22",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"

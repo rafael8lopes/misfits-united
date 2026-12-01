@@ -1,7 +1,6 @@
-import type { PlayerCommand, SimEvent, TeamId } from '@spf/sim';
+import type { PlayerCommand, SimEvent, TeamId, ViewState } from '@spf/sim';
 import type { PlayerLook } from './match-view';
 import type { HudState, PositionChoice } from './store';
-import type { ViewState } from './view-state';
 
 export interface MatchConfig {
   readonly seconds: number;

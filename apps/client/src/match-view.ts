@@ -1,11 +1,10 @@
 import { Color3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
 import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
-import { BALL, PLAYER, type TeamId } from '@spf/sim';
+import { BALL, PLAYER, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
 import { Materials } from './materials';
 import { PropsView } from './props';
 import { syncById } from './sync';
-import type { PlayerView, ViewState } from './view-state';
 
 export interface PlayerLook {
   readonly team: TeamId;

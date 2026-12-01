@@ -13,3 +13,4 @@ export * from './simulation';
 export * from './stats';
 export * from './tuning';
 export * from './types';
+export * from './view';

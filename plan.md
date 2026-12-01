@@ -273,7 +273,7 @@ Re-planned after the friends build. Decisions A21 to A25 above. The simulation a
 
 **Will it lag?** There will be some, and it depends mostly on the distance between a friend and the host's computer.
 - With one server and snapshots, what a player sees is a round trip behind: their key press travels to the server, the server steps, the snapshot travels back, and the client draws it about 100 ms in the past so motion looks smooth. With a 40 ms round trip a tap shows on screen after roughly 0.15 to 0.2 s. That is playable for a casual arcade match among friends in the same country and noticeable for precise shots or tackles. A round trip above about 120 ms (friends on another continent) will feel poor until M4f adds prediction, which removes the delay for your own character.
-- Things that keep it good: the host plays on a wired connection, no VPN, and a decent upload (about 0.4 Mbit/s per connected player is enough). The free quick tunnel adds one hop through Cloudflare's nearest data centre, usually 10 to 30 ms, and offers no uptime guarantee, which is fine for an evening of play.
+- Things that keep it good: the host plays on a wired connection, no VPN, and a decent upload (a snapshot stream is about 0.05 Mbit/s per connected player, so even ten players need little). The free quick tunnel adds one hop through Cloudflare's nearest data centre, usually 10 to 30 ms, and offers no uptime guarantee, which is fine for an evening of play.
 - The match itself is light for the host: ten characters and a few balls at 60 Hz is a small fraction of one core.
 
 **Sub-milestones**, each shippable and tested on its own:
@@ -281,25 +281,42 @@ Re-planned after the friends build. Decisions A21 to A25 above. The simulation a
 | # | Scope | Done when |
 |---|---|---|
 | M4a | **Match source.** The client stops reading the `Simulation` directly. A `MatchSource` gives it view state, HUD data and events; a local source wraps today's simulation and bots. | All current tests pass unchanged and offline play behaves exactly as before. |
-| M4b | **Protocol.** `packages/protocol`: message types for join, seat choice, ready, input, snapshot and events, with a compact binary codec for inputs and snapshots, and a version number. | Round-trip tests pass for every message, and a snapshot of a full match fits comfortably under one packet. |
-| M4c | **Server.** A Colyseus room that owns a `Simulation` and a `BotDriver`, seats humans, keeps a short input queue per human (2 ticks of jitter buffer), steps at 60 Hz, sends snapshots at 30 Hz, filters invisible opponents out of the other team's snapshots, and swaps a leaver for a bot. | A headless test connects fake clients through a transport with delay, jitter and loss, plays a whole match, and ends with the same result as feeding the same inputs to a local simulation. |
+| M4b | **Protocol.** `packages/protocol`: message types for join, seat choice, ready, input, snapshot and events, with a compact binary codec for inputs and snapshots, and a version number. | Round-trip tests pass for every message, and a snapshot of a full match fits comfortably under one packet. **Built.** |
+| M4c | **Server.** A Colyseus room that owns a `Simulation` and a `BotDriver`, seats humans, keeps a short input queue per human (2 ticks of jitter buffer), steps at 60 Hz, sends snapshots at 30 Hz, filters invisible opponents out of the other team's snapshots, and swaps a leaver for a bot. | A headless test connects fake clients through a transport with delay, jitter and loss, plays a whole match, and ends with the same result as feeding the same inputs to a local simulation. **Built.** |
 | M4d | **Online client.** Create and join a room, a lobby (nickname, character, slot, ready, host starts, match length), a remote `MatchSource` with a 100 ms interpolation buffer, rematch, and a clear message when the server cannot be reached. | Two browsers play a full match through a local server. |
 | M4e | **Friends hosting.** A `pnpm share` script starts the server and the tunnel and prints the link, a short how-to in the plan, and a Playwright test with 100 ms of injected latency. | A friend on another network joins from the printed link and finishes a match. |
 | M4f | **Prediction (only if needed).** Predict the controlled character from the simulation, reconcile against snapshots by replaying unacknowledged inputs. | At 100 ms latency the controlled character shows no rubber-banding. |
 
 **M4a is built.** `apps/client/src/match-source.ts` defines `MatchSource` (looks, controlled index, `step(input)`, `view()`, `hud()`, `result()`), and `local-match.ts` implements it with the simulation and bots. `Game` no longer touches the simulation: it steps a source, draws its view and pushes its HUD. The dev hooks `game.simulation` and `game.fastForward` still work for local matches. Offline behaviour is unchanged (13 client tests, 101 simulation tests and 15 browser tests pass).
 
+**M4b is built.** The derivation of what a client sees moved from the client into `packages/sim/src/view.ts` (`captureView`, `captureStatus`, `captureSelf`), so local play and the server share one definition. `packages/protocol` now has:
+- `input.ts`: an input packet is a 6-byte header (type, a 32-bit sequence number, a count) plus 3 bytes per command (two movement axes in 1/127 steps and a button bitmask). It carries up to 8 commands, so a packet can repeat the last few ticks.
+- `snapshot.ts`: `buildSnapshot(sim, events, viewer)` and a binary codec. Positions are in centimetres, facing is a 16-bit angle, and the snapshot carries the match status, every player, ball, pickup, ice wall and decoy, the receiving player's HUD data, and every event since the previous snapshot. Invisible opponents are withheld entirely (their entry is a single flag), invisible teammates are sent in full.
+- `messages.ts`: the room messages. Client messages are validated with zod (seat, leave seat, match length of 180, 240 or 300 seconds, start, rematch), and the lobby, match start and error shapes are typed for the server to send.
+- `version.ts`: a protocol version and a content fingerprint, so a page and a host's server built from different commits refuse to play together instead of showing the wrong power.
+- All decoding is bounds-checked and rejects truncated, padded and unknown messages with a `ProtocolError`. The largest snapshot over two full bot matches was 171 bytes, about 5 KB/s per player at 30 Hz.
+
+**M4c is built.** `apps/server/src` is split so that everything except the sockets can be tested without a network:
+- `input-queue.ts`: one human's commands, ordered by sequence number, duplicates dropped, a lost command skipped, and a 2-tick jitter buffer (it starts once it holds 3 commands, and re-buffers after running dry). When it runs dry it repeats the last command, which is safe because buttons are held states and the simulation finds the edges.
+- `lobby.ts`: members, host (the oldest member, passed on when the host leaves), the eight seats, match length and status. A seat holder cannot be displaced, and a team cannot have the same character twice (new error code `characterTaken`).
+- `match-session.ts`: the authoritative match (`Simulation` and `BotDriver` from `@spf/sim`). It builds the lineups from the humans' picks and fills the other seats with different characters, feeds each human seat from its queue, and accumulates events between snapshots. A leaver's seat goes back to the bots on the next tick. A spectator (anyone without a seat) gets snapshots as the first team.
+- `room-core.ts`: joins (version and content fingerprint checked, then the zod schemas), lobby messages, start and rematch, one `step()` per 60 Hz tick, a snapshot every second tick (and always on the last one), and the return to the lobby if every player leaves.
+- `game-room.ts`, `server.ts`, `index.ts`: the Colyseus shell. The room code is the Colyseus room id (4 characters from the shared alphabet), the loop is `setFixedTimestep` at 60 Hz, lobby messages go through `onMessage`, inputs through `onMessageBytes`, and snapshots through `sendBytes`. Validation is done by `RoomCore`, because Colyseus disconnects a client whose message fails its own schema check. `pnpm dev:server` starts it on port 2567 (`PORT` overrides).
+- **Tests (21).** `room-core.test.ts` drives the room through a fake network (`test-network.ts`) in which the uplink has delay, jitter, loss and reordering, and the downlink is ordered and complete like a WebSocket. A whole match on a bad connection (3 ticks delay, up to 4 ticks jitter, 10% loss) ends with the same state hash as an offline simulation replaying the commands the server actually applied, and each client's snapshots contain every goal. On a perfect connection the applied input is exactly 2 ticks behind the client's. Leaving, joining as a spectator, the host rules and the rematch rules are covered. `game-room.test.ts` starts the real Colyseus server and plays through two `@colyseus/sdk` clients over real sockets. I mutation-checked the leaver and the jitter buffer.
+- **Client SDK.** The 0.16 `colyseus.js` cannot talk to a 0.18 server, so the client now depends on `@colyseus/sdk` 0.18 instead.
+- **Known gap for M4f.** Snapshots do not yet carry the sequence number of the last input the server applied. Prediction needs it, so M4f adds it and bumps `PROTOCOL_VERSION`. The input format already has the sequence numbers.
+
 **Known work inside M4a to M4d.**
 - The sim exposes everything the client draws, but the HUD also reads the controlled player's stamina, health, charge, orb and star. These move into the snapshot as a small block for the receiving player.
 - The simulation is deterministic and snapshot-able (`snapshot`, `restore`, `hashSnapshot`), which gives a cheap desync check: the server can include a hash occasionally, and a debug build compares it.
-- Bots already work from the simulation alone, so the server runs them for free. A human who disconnects is handed to a bot, which keeps memory per player id and starts clean.
+- Bots already work from the simulation alone, so the server runs them for free. A human who disconnects is handed to a bot, which creates its memory on its first decision, so it starts clean.
 - Pause stays offline-only. Online, a disconnect does not stop the match.
 - The host's computer is the single point of failure. If the server stops, the match is lost; that is accepted for friends (A25).
 
 **Risks.**
 - A free quick tunnel changes its address every run and can drop, so the share link is regenerated each session.
 - Corporate or school networks can block WebSockets, which is outside our control.
-- The simple netcode makes tackles and tricks feel late for far-away friends. M4f is the planned answer, and the input format already carries sequence numbers so it can be added later without changing the protocol.
+- The simple netcode makes tackles and tricks feel late for far-away friends. M4f is the planned answer. The input format already carries sequence numbers, and M4f adds the acknowledgement to the snapshot with a protocol version bump.
 
 ### 5.3 M3 status
 
@@ -428,6 +445,6 @@ These are goals to measure against, not measured results.
 
 1. M0 is built. The site moved from GitHub Pages to Cloudflare Pages when the repository went private (see 4.9).
 2. M1, M2 and M3 are built (see 5.1 to 5.3), which completes the friends build (A12).
-3. M4 is re-planned (5.4) and M4a is built. Next is M4b, the protocol package.
+3. M4 is re-planned (5.4), and M4a, M4b and M4c are built. Next is M4d, the online client.
 4. For you: play the friends build with friends and note anything that feels off, then a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`.
 5. Prove R5 with one skinned, animated character before any other art is made. This needs a Blender and Mixamo pipeline that is not set up yet.

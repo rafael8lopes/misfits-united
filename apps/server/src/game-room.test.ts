@@ -1,0 +1,97 @@
+import { Client, type Room } from '@colyseus/sdk';
+import { CHARACTERS } from '@spf/content';
+import {
+  CONTENT_FINGERPRINT,
+  decodeSnapshot,
+  encodeInput,
+  MESSAGE,
+  PROTOCOL_VERSION,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
+  type LobbyState,
+  type Snapshot,
+} from '@spf/protocol';
+import { NEUTRAL_COMMAND } from '@spf/sim';
+import { createServer } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createGameServer, ROOM_NAME } from './server';
+
+const server = createGameServer();
+let client: Client;
+
+const options = (nickname: string) => ({ version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT, nickname });
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, resolve));
+  const address = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  if (address === null || typeof address === 'string') throw new Error('No port');
+  return address.port;
+}
+
+/** Records what the server sends a connected client. */
+function listen(room: Room) {
+  const lobbies: LobbyState[] = [];
+  const snapshots: Snapshot[] = [];
+  room.onMessage(MESSAGE.lobby, (lobby: LobbyState) => lobbies.push(lobby));
+  room.onMessage(MESSAGE.snapshot, (bytes: Uint8Array) => snapshots.push(decodeSnapshot(bytes)));
+  return { lobbies, snapshots };
+}
+
+beforeAll(async () => {
+  const port = await freePort();
+  await server.listen(port);
+  client = new Client(`ws://localhost:${port}`);
+});
+
+afterAll(async () => {
+  await server.gracefullyShutdown(false);
+});
+
+describe('the Colyseus room', () => {
+  it('opens a room with a short code, takes a friend, and plays a match over real sockets', async () => {
+    const host = await client.create(ROOM_NAME, options('Host'));
+    expect(host.roomId).toMatch(new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`));
+    const hostSees = listen(host);
+
+    const friend = await client.joinById(host.roomId, options('Friend'));
+    const friendSees = listen(friend);
+    await sleep(100);
+    expect(hostSees.lobbies.at(-1)?.members.map((member) => member.nickname)).toEqual(['Host', 'Friend']);
+
+    const [first, second] = CHARACTERS;
+    host.send(MESSAGE.seat, { team: 0, slot: 1, character: first?.id });
+    friend.send(MESSAGE.seat, { team: 1, slot: 1, character: second?.id });
+    host.send(MESSAGE.start, {});
+    await sleep(100);
+    expect(friendSees.lobbies.at(-1)?.status).toBe('playing');
+
+    let seq = 0;
+    const sendInputs = setInterval(() => {
+      seq++;
+      host.sendBytes(MESSAGE.input, encodeInput({ seq, commands: [{ ...NEUTRAL_COMMAND, moveZ: 1, sprint: true }] }));
+    }, 1000 / 60);
+    await sleep(1500);
+    clearInterval(sendInputs);
+
+    const snapshots = hostSees.snapshots;
+    expect(snapshots.length).toBeGreaterThan(20);
+    expect(snapshots.length).toBeLessThan(80);
+    expect(snapshots.at(-1)?.tick).toBeGreaterThan(60);
+    expect(snapshots.map((snapshot) => snapshot.tick)).toEqual([...snapshots.map((snapshot) => snapshot.tick)].sort((a, b) => a - b));
+    expect(friendSees.snapshots.length).toBeGreaterThan(20);
+
+    await friend.leave();
+    await sleep(100);
+    expect(hostSees.lobbies.at(-1)?.members).toHaveLength(1);
+    await host.leave();
+  });
+
+  it('turns away a client that does not match the server', async () => {
+    const host = await client.create(ROOM_NAME, options('Host'));
+    await expect(client.joinById(host.roomId, { ...options('Old'), version: PROTOCOL_VERSION + 1 })).rejects.toThrow(/different versions/);
+    await host.leave();
+  });
+});

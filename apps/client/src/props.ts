@@ -1,9 +1,8 @@
 import { Color3, Mesh, MeshBuilder, VertexData, type Scene, type StandardMaterial } from '@babylonjs/core';
-import { BALL, PLAYER, type TeamId } from '@spf/sim';
+import { BALL, PLAYER, type DecoyView, type PickupView, type TeamId, type ViewState, type WallView } from '@spf/sim';
 import type { CharacterModel, Pose } from './character-model';
 import type { Materials } from './materials';
 import { syncById } from './sync';
-import type { DecoyView, PickupView, ViewState, WallView } from './view-state';
 
 const STAR_POINTS = 5;
 const STAR_INNER_RATIO = 0.45;

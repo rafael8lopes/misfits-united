@@ -1,5 +1,8 @@
-import type { ActionKind, PickupKind, Simulation, TeamId } from '@spf/sim';
-import { PLAYER, TICK_RATE } from '@spf/sim';
+import { POWER_UPS } from '@spf/content';
+import type { TeamId } from './formation';
+import type { Simulation } from './simulation';
+import { PLAYER, TICK_RATE, type ActionKind } from './tuning';
+import type { Phase, PickupKind, PlayerState } from './types';
 
 export interface PlayerView {
   readonly x: number;
@@ -59,7 +62,7 @@ export interface DecoyView {
   readonly vz: number;
 }
 
-/** A cheap copy of the parts of the simulation state the renderer draws. The renderer only ever reads. */
+/** A cheap copy of the parts of the simulation state the renderer draws. The renderer only ever reads. It is also what the server sends. */
 export interface ViewState {
   readonly players: readonly PlayerView[];
   readonly balls: readonly BallView[];
@@ -99,5 +102,54 @@ export function captureView(sim: Simulation): ViewState {
     pickups: world.pickups.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, expiring: p.ticksLeft < EXPIRING_TICKS })),
     walls: world.walls.map(({ id, minX, maxX, minZ, maxZ, height }) => ({ id, minX, maxX, minZ, maxZ, height })),
     decoys: world.decoys.map(({ id, team, x, z, vx, vz }) => ({ id, team, x, z, vx, vz })),
+  };
+}
+
+/** Everything the scoreboard and banners need. */
+export interface MatchStatus {
+  readonly phase: Phase;
+  /** Ticks left in the countdown or goal celebration. */
+  readonly phaseTicks: number;
+  readonly clockSeconds: number;
+  readonly goldenGoal: boolean;
+  readonly score: readonly [number, number];
+  /** Set once the match has ended; null for a draw or while it is being played. */
+  readonly winner: TeamId | null;
+}
+
+export function captureStatus(sim: Simulation): MatchStatus {
+  return {
+    phase: sim.phase,
+    phaseTicks: sim.phaseRemainingTicks,
+    clockSeconds: sim.clockSeconds,
+    goldenGoal: sim.goldenGoal,
+    score: [sim.goals[0], sim.goals[1]],
+    winner: sim.winner,
+  };
+}
+
+/** What the HUD shows about the player a human controls. Fractions run from 0 to 1 and powers are content ids. */
+export interface SelfView {
+  readonly stamina: number;
+  readonly sprintLocked: boolean;
+  readonly health: number;
+  /** Shot charge. */
+  readonly charge: number;
+  readonly down: boolean;
+  /** Id of the held orb power-up, if any. */
+  readonly orb: string | null;
+  /** Ids of the power-ups currently running. */
+  readonly effects: readonly string[];
+}
+
+export function captureSelf(me: PlayerState): SelfView {
+  return {
+    stamina: me.stamina / me.stats.staminaMax,
+    sprintLocked: me.sprintLocked,
+    health: Math.max(0, me.health) / me.stats.maxHealth,
+    charge: me.shootCharge / me.stats.fullChargeTicks,
+    down: me.down > 0,
+    orb: me.orb,
+    effects: POWER_UPS.filter((powerUp) => me.effects[powerUp.effect] > 0).map((powerUp) => powerUp.id),
   };
 }

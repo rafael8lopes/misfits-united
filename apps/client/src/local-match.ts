@@ -1,9 +1,20 @@
-import { findCharacter, findPowerUp, findSignature, POWER_UPS } from '@spf/content';
-import { BotDriver, lineupsFor, OUTFIELD_SLOTS, Simulation, TICK_RATE, type PlayerCommand, type SimEvent } from '@spf/sim';
+import { findCharacter, findPowerUp, findSignature } from '@spf/content';
+import {
+  BotDriver,
+  captureSelf,
+  captureStatus,
+  captureView,
+  lineupsFor,
+  OUTFIELD_SLOTS,
+  Simulation,
+  TICK_RATE,
+  type PlayerCommand,
+  type SimEvent,
+  type ViewState,
+} from '@spf/sim';
 import type { MatchConfig, MatchResult, MatchSource } from './match-source';
 import type { PlayerLook } from './match-view';
 import type { HudState } from './store';
-import { captureView, type ViewState } from './view-state';
 
 export const HUMAN_TEAM = 0;
 
@@ -56,28 +67,30 @@ export class LocalMatch implements MatchSource {
     const me = sim.players[this.controlled];
     if (!me) throw new Error('The controlled player is missing');
 
+    const status = captureStatus(sim);
+    const self = captureSelf(me);
     return {
-      phase: sim.phase,
-      countdown: sim.phase === 'countdown' ? Math.ceil(sim.phaseRemainingTicks / TICK_RATE) : 0,
-      clockSeconds: sim.clockSeconds,
-      goldenGoal: sim.goldenGoal,
-      score: [sim.goals[0], sim.goals[1]],
-      stamina: me.stamina / me.stats.staminaMax,
-      sprintLocked: me.sprintLocked,
-      health: Math.max(0, me.health) / me.stats.maxHealth,
-      charge: me.shootCharge / me.stats.fullChargeTicks,
-      down: me.down > 0,
+      phase: status.phase,
+      countdown: status.phase === 'countdown' ? Math.ceil(status.phaseTicks / TICK_RATE) : 0,
+      clockSeconds: status.clockSeconds,
+      goldenGoal: status.goldenGoal,
+      score: status.score,
+      stamina: self.stamina,
+      sprintLocked: self.sprintLocked,
+      health: self.health,
+      charge: self.charge,
+      down: self.down,
       slot: me.slot,
       characterName: findCharacter(me.characterId)?.name ?? '',
-      orb: me.orb === null ? null : (findPowerUp(me.orb)?.name ?? null),
+      orb: self.orb === null ? null : (findPowerUp(self.orb)?.name ?? null),
       signature: me.signatureId === null ? null : { name: findSignature(me.signatureId)?.name ?? '', ready: me.star },
-      effects: POWER_UPS.filter((powerUp) => me.effects[powerUp.effect] > 0).map((powerUp) => powerUp.name),
+      effects: self.effects.map((id) => findPowerUp(id)?.name ?? id),
     };
   }
 
   result(): MatchResult | null {
-    const { sim } = this;
-    if (sim.phase !== 'ended') return null;
-    return { score: [sim.goals[0], sim.goals[1]], winner: sim.winner, goldenGoal: sim.goldenGoal };
+    const status = captureStatus(this.sim);
+    if (status.phase !== 'ended') return null;
+    return { score: status.score, winner: status.winner, goldenGoal: status.goldenGoal };
   }
 }
