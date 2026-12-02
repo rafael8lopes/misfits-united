@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @spf/client dev",
     "dev:server": "pnpm --filter @spf/server dev",
+    "share": "pnpm --filter @spf/server share",
     "build": "pnpm -r --workspace-concurrency=1 build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --filter '!@spf/e2e' test",

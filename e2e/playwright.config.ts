@@ -33,5 +33,12 @@ export default defineConfig({
       url: 'http://localhost:2568',
       reuseExistingServer: !isCI,
     },
+    {
+      // The same server with 100 ms of round-trip delay added, for the latency test.
+      command: 'pnpm --filter @spf/server start',
+      env: { PORT: '2569', SPF_MATCH_SECONDS: '15', COLYSEUS_LATENCY: '100' },
+      url: 'http://localhost:2569',
+      reuseExistingServer: !isCI,
+    },
   ],
 });

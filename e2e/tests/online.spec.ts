@@ -1,10 +1,12 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 const SERVER = 'ws://localhost:2568';
+/** The same server with 100 ms of round-trip delay added. */
+const SLOW_SERVER = 'ws://localhost:2569';
 
-async function open(browser: Browser, query: string): Promise<Page> {
+async function open(browser: Browser, query: string, server = SERVER): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await page.goto(`/?server=${encodeURIComponent(SERVER)}${query}`);
+  await page.goto(`/?server=${encodeURIComponent(server)}${query}`);
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   return page;
 }
@@ -75,5 +77,39 @@ test.describe('online', () => {
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
     await expect(page.getByRole('alert')).toContainText('does not trust');
     await expect(page.getByRole('button', { name: 'Create room' })).toBeDisabled();
+  });
+
+  test('plays through a connection with 100 ms of round-trip delay, and the controls still answer', async ({ browser }) => {
+    test.setTimeout(180_000);
+
+    const host = await open(browser, '', SLOW_SERVER);
+    await host.getByRole('button', { name: 'Play with friends' }).click();
+    await host.getByRole('textbox', { name: 'Nickname' }).fill('Hosty');
+    await host.getByRole('button', { name: 'Create room' }).click();
+    const code = (await host.getByTestId('room-code').textContent()) ?? '';
+
+    const friend = await open(browser, `&room=${code}`, SLOW_SERVER);
+    await friend.getByRole('textbox', { name: 'Nickname' }).fill('Friendly');
+    await friend.getByRole('button', { name: 'Join', exact: true }).click();
+    await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
+    await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
+    await expect(host.getByTestId('seat-1-1')).toContainText('Friendly');
+    await host.getByRole('button', { name: 'Kick off' }).click();
+
+    await expect(host.getByTestId('scoreboard')).toBeVisible({ timeout: 15_000 });
+    await expect(host.getByTestId('banner')).toHaveCount(0, { timeout: 15_000 });
+
+    // Pressing sprint and a direction is seen in the HUD within a fraction of a second of the round trip, not seconds later.
+    await host.keyboard.down('Shift');
+    await host.keyboard.down('KeyW');
+    const pressed = Date.now();
+    await expect.poll(() => stamina(host), { timeout: 20_000, intervals: [50] }).toBeLessThan(97);
+    expect(Date.now() - pressed).toBeLessThan(2000);
+    await host.keyboard.up('KeyW');
+    await host.keyboard.up('Shift');
+
+    for (const page of [host, friend]) await expect(page.getByTestId('result')).toBeVisible({ timeout: 150_000 });
+    const score = await host.getByTestId('final-score').textContent();
+    await expect(friend.getByTestId('final-score')).toHaveText(score ?? '');
   });
 });

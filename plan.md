@@ -284,7 +284,7 @@ Re-planned after the friends build. Decisions A21 to A25 above. The simulation a
 | M4b | **Protocol.** `packages/protocol`: message types for join, seat choice, ready, input, snapshot and events, with a compact binary codec for inputs and snapshots, and a version number. | Round-trip tests pass for every message, and a snapshot of a full match fits comfortably under one packet. **Built.** |
 | M4c | **Server.** A Colyseus room that owns a `Simulation` and a `BotDriver`, seats humans, keeps a short input queue per human (2 ticks of jitter buffer), steps at 60 Hz, sends snapshots at 30 Hz, filters invisible opponents out of the other team's snapshots, and swaps a leaver for a bot. | A headless test connects fake clients through a transport with delay, jitter and loss, plays a whole match, and ends with the same result as feeding the same inputs to a local simulation. **Built.** |
 | M4d | **Online client.** Create and join a room, a lobby (nickname, character, slot, ready, host starts, match length), a remote `MatchSource` with a 100 ms interpolation buffer, rematch, and a clear message when the server cannot be reached. | Two browsers play a full match through a local server. **Built.** |
-| M4e | **Friends hosting.** A `pnpm share` script starts the server and the tunnel and prints the link, a short how-to in the plan, and a Playwright test with 100 ms of injected latency. | A friend on another network joins from the printed link and finishes a match. |
+| M4e | **Friends hosting.** A `pnpm share` script starts the server and the tunnel and prints the link, a short how-to in the plan, and a Playwright test with 100 ms of injected latency. | A friend on another network joins from the printed link and finishes a match. **Built, except the cross-network try, which needs you.** |
 | M4f | **Prediction (only if needed).** Predict the controlled character from the simulation, reconcile against snapshots by replaying unacknowledged inputs. | At 100 ms latency the controlled character shows no rubber-banding. |
 
 **M4a is built.** `apps/client/src/match-source.ts` defines `MatchSource` (looks, controlled index, `step(input)`, `view()`, `hud()`, `result()`), and `local-match.ts` implements it with the simulation and bots. `Game` no longer touches the simulation: it steps a source, draws its view and pushes its HUD. The dev hooks `game.simulation` and `game.fastForward` still work for local matches. Offline behaviour is unchanged (13 client tests, 101 simulation tests and 15 browser tests pass).
@@ -314,7 +314,17 @@ Re-planned after the friends build. Decisions A21 to A25 above. The simulation a
 - **Spectators.** Someone without a seat when the host starts watches from the ball camera, with no HUD bars.
 - **Tests.** 22 new client tests (the allow-list, room codes, the share link, interpolation, steady lag, event delivery once and in order, stale snapshots, resync, spectators, the result only at full time). I mutation-checked the interpolation delay and the stale-snapshot rule. A Playwright test starts the real server on port 2568 (`SPF_MATCH_SECONDS=15`, a test-only knob) and plays two browsers through creating a room, joining by the invite link, seating, a match to full time with sprinting spending stamina in the HUD, the same final score on both, and the return to the lobby. Another checks that an untrusted server in the link is refused.
 - **To try it by hand.** Run `pnpm dev:server` and `pnpm dev`, open `http://localhost:5173` in two windows, choose Play with friends, create a room in one and join with its code in the other.
-- **Known limits.** The camera does not turn for the away team, so they attack toward the camera. A spectator has no marker on any character. The e2e run does not use real network latency yet (M4e).
+- **Known limits.** The camera does not turn for the away team, so they attack toward the camera. A spectator has no marker on any character. 
+
+**M4e is built, except the try with a friend.**
+- **`pnpm share`** (`apps/server/src/share.ts`) starts the game server and a Cloudflare quick tunnel (`cloudflared tunnel --url`), waits for the tunnel to announce its address, and prints the page link with `?server=wss://…trycloudflare.com` for the host. The host opens it, creates a room, and sends friends the lobby's "Copy invite link" (which carries the server and the room code). If `cloudflared` is missing it says so and how to install it. If the tunnel closes it says friends are cut off. `PORT`, `SPF_PAGE_URL` (default `https://super-power-football.pages.dev/`) and `SPF_CLOUDFLARED` override the defaults. The address parsing is a tested pure function in `tunnel.ts`, and I ran the script against a fake `cloudflared` to check the printed link and the error paths.
+- **Latency test.** Playwright starts a third server with `COLYSEUS_LATENCY=100` (Colyseus's own round-trip delay). Two browsers play a whole match through it, and pressing sprint and a direction shows in the HUD within 2 s and both see the same final score.
+- **How to host a game.**
+  1. Once: `brew install cloudflared`.
+  2. Make sure the deployed page has the online build (merge and let the Cloudflare deploy run), or set `SPF_PAGE_URL` to another deployment.
+  3. `pnpm share`, open the printed link, create a room, copy the invite link, send it to friends, pick seats, Kick off.
+  4. Keep the window open while you play. Ctrl+C stops the server and the tunnel.
+- **Not yet done.** I could not run a real tunnel here (`cloudflared` is not installed on this machine), so the try with a friend on another network is yours. Note the page and the server must be the same build, or the join is refused with "different versions".
 
 **Known work inside M4a to M4d.**
 - The sim exposes everything the client draws, but the HUD also reads the controlled player's stamina, health, charge, orb and star. These move into the snapshot as a small block for the receiving player.
@@ -455,6 +465,6 @@ These are goals to measure against, not measured results.
 
 1. M0 is built. The site moved from GitHub Pages to Cloudflare Pages when the repository went private (see 4.9).
 2. M1, M2 and M3 are built (see 5.1 to 5.3), which completes the friends build (A12).
-3. M4 is re-planned (5.4), and M4a to M4d are built, so online play works on one machine. Next is M4e: `pnpm share` with the tunnel, a latency test, and a try with a friend on another network.
+3. M4 is re-planned (5.4), and M4a to M4e are built. Next for you: install `cloudflared`, deploy, run `pnpm share` and play with a friend on another network. M4f (prediction) only if the delay feels bad.
 4. For you: play the friends build with friends and note anything that feels off, then a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`.
 5. Prove R5 with one skinned, animated character before any other art is made. This needs a Blender and Mixamo pipeline that is not set up yet.
