@@ -74,7 +74,7 @@ export class Game {
     this.view?.dispose();
 
     this.source = source;
-    this.view = new MatchView(this.scene, source.looks, source.controlled, source.team);
+    this.view = new MatchView(this.scene, source, source.team);
     this.previous = this.current = source.view();
     this.snapCamera = true;
     this.fx.reset(this.camera);

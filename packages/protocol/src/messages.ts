@@ -23,7 +23,7 @@ export const MESSAGE = {
 } as const;
 
 export const MATCH_SECONDS = [180, 240, 300] as const;
-export const NICKNAME_MAX_LENGTH = 16;
+export const NICKNAME_MAX_LENGTH = 20;
 /** Room codes avoid letters and digits that look alike. */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
@@ -93,6 +93,8 @@ export interface MatchStartMessage {
   readonly controlled: number | null;
   readonly matchSeconds: number;
   readonly looks: readonly PlayerLook[];
+  /** Nickname of the human playing each character, in the order of `looks`. Null for bots. */
+  readonly nicknames: readonly (string | null)[];
 }
 
 export type ErrorCode = 'version' | 'content' | 'roomFull' | 'seatTaken' | 'characterTaken' | 'notHost' | 'invalid' | 'notInLobby';

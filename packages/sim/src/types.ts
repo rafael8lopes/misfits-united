@@ -50,12 +50,16 @@ export interface PlayerState {
   actionSpeed: number;
   /** Ticks before another action can start. */
   recovery: number;
+  /** Length of the current recovery when it follows a missed tackle, otherwise 0. The player is drawn frozen. */
+  whiffTicks: number;
   /** Ticks during which tackles and shoulder charges pass through this player. */
   immunity: number;
   /** Ticks of slowed movement after winning a body contact. */
   stumble: number;
   /** Ticks left knocked down. */
   down: number;
+  /** Length of the current knockdown, so the time left can be shown. */
+  downTicks: number;
   effects: EffectTimers;
   /** Id of the held orb power-up, if any (A15). */
   orb: string | null;

@@ -23,6 +23,7 @@ interface Human {
   readonly index: number;
   readonly team: TeamId;
   readonly queue: InputQueue;
+  readonly nickname: string;
 }
 
 /**
@@ -41,7 +42,8 @@ export class MatchSession {
     this.simulation = new Simulation({ seed: setup.seed, matchSeconds: setup.matchSeconds, lineups: lineupsFromPicks(setup.seed, setup.seats) });
     this.bots = new BotDriver(setup.seed);
     for (const seat of setup.seats) {
-      this.humans.set(seat.clientId, { index: playerIndex(this.simulation, seat.team, seat.slot), team: seat.team, queue: new InputQueue() });
+      const index = playerIndex(this.simulation, seat.team, seat.slot);
+      this.humans.set(seat.clientId, { index, team: seat.team, queue: new InputQueue(), nickname: seat.nickname });
     }
   }
 
@@ -61,6 +63,13 @@ export class MatchSession {
 
   looks(): PlayerLook[] {
     return captureLooks(this.simulation);
+  }
+
+  /** The nickname of the human playing each character, by player index. Null where a bot plays. */
+  nicknames(): (string | null)[] {
+    const names = this.simulation.players.map((): string | null => null);
+    for (const human of this.humans.values()) names[human.index] = human.nickname;
+    return names;
   }
 
   receive(clientId: string, input: InputMessage): void {

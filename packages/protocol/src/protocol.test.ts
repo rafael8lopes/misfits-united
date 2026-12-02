@@ -2,7 +2,7 @@ import { BotDriver, NEUTRAL_COMMAND, randomLineup, Rng, Simulation, type PlayerC
 import { describe, expect, it } from 'vitest';
 import { ProtocolError } from './binary';
 import { decodeInput, encodeInput, MAX_INPUT_COMMANDS, quantiseCommand } from './input';
-import { CLIENT_MESSAGES, JoinOptionsSchema, MESSAGE, SeatSchema } from './messages';
+import { CLIENT_MESSAGES, JoinOptionsSchema, MESSAGE, NICKNAME_MAX_LENGTH, SeatSchema } from './messages';
 import { buildSnapshot, decodeSnapshot, encodeSnapshot, type Snapshot } from './snapshot';
 import { CONTENT_FINGERPRINT } from './version';
 
@@ -26,6 +26,7 @@ function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
   expect(decoded.self.orb).toBe(original.self.orb);
   expect(decoded.self.effects).toEqual(original.self.effects);
   expect(decoded.self.down).toBe(original.self.down);
+  expect(decoded.self.frozen).toBe(original.self.frozen);
   expect(decoded.self.sprintLocked).toBe(original.self.sprintLocked);
   close(decoded.self.stamina, original.self.stamina, 1 / 255);
   close(decoded.self.health, original.self.health, 1 / 255);
@@ -40,6 +41,8 @@ function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
     close(got.z, player.z, 0.01);
     close(Math.atan2(got.facingX, got.facingZ), Math.atan2(player.facingX, player.facingZ), 0.001);
     close(got.speed, Math.min(player.speed, 31.875), 0.07);
+    close(got.downLeft, player.downLeft, 1 / 255);
+    close(got.frozen, player.frozen, 1 / 255);
     for (const key of ['action', 'carrying', 'charging', 'kicking', 'calling', 'down', 'immune', 'shield', 'invisible', 'star'] as const) {
       expect(got[key]).toBe(player[key]);
     }
@@ -212,6 +215,7 @@ describe('room messages', () => {
     const join = (nickname: string) => JoinOptionsSchema.safeParse({ version: 1, fingerprint: CONTENT_FINGERPRINT, nickname });
     expect(join('  Rafa ')).toMatchObject({ success: true, data: { nickname: 'Rafa' } });
     expect(join('   ').success).toBe(false);
-    expect(join('x'.repeat(17)).success).toBe(false);
+    expect(join('x'.repeat(NICKNAME_MAX_LENGTH)).success).toBe(true);
+    expect(join('x'.repeat(NICKNAME_MAX_LENGTH + 1)).success).toBe(false);
   });
 });

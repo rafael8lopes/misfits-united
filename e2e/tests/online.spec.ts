@@ -3,6 +3,8 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 const SERVER = 'ws://localhost:2568';
 /** The same server with 100 ms of round-trip delay added. */
 const SLOW_SERVER = 'ws://localhost:2569';
+/** As long as a nickname may be. */
+const HOST = 'Hosty McHostface 123';
 
 async function open(browser: Browser, query: string, server = SERVER): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -15,7 +17,7 @@ async function open(browser: Browser, query: string, server = SERVER): Promise<P
 async function createRoom(browser: Browser, server = SERVER): Promise<{ host: Page; code: string }> {
   const host = await open(browser, '', server);
   await host.getByRole('button', { name: 'Play with friends' }).click();
-  await host.getByRole('textbox', { name: 'Nickname' }).fill('Hosty');
+  await host.getByRole('textbox', { name: 'Nickname' }).fill(HOST);
   await host.getByRole('button', { name: 'Create room' }).click();
   await expect(host.getByTestId('lobby')).toBeVisible();
   return { host, code: (await host.getByTestId('room-code').textContent()) ?? '' };
@@ -37,6 +39,12 @@ async function expectSameResult(host: Page, friend: Page): Promise<void> {
   await expect(friend.getByTestId('final-score')).toHaveText(score ?? '');
 }
 
+type DevWindow = { __spf: { scene: { meshes: { name: string; isEnabled(): boolean }[] } } };
+
+/** How many nickname labels float over the pitch. */
+const nameplates = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as DevWindow).__spf.scene.meshes.filter((mesh) => mesh.name === 'nameplate' && mesh.isEnabled()).length);
+
 const stamina = (page: Page): Promise<number> => page.locator('#hud-stamina').evaluate((bar) => parseFloat((bar as HTMLElement).style.width));
 
 test.describe('online', () => {
@@ -46,10 +54,10 @@ test.describe('online', () => {
     const { host, code } = await createRoom(browser);
     expect(code).toMatch(/^[A-Z2-9]{4}$/);
     const friend = await joinRoom(browser, code);
-    await expect(host.getByTestId('members')).toHaveText('Hosty (host), Friendly');
+    await expect(host.getByTestId('members')).toHaveText(`${HOST} (host), Friendly`);
 
     await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
-    await expect(friend.getByTestId('seat-0-1')).toContainText('Hosty');
+    await expect(friend.getByTestId('seat-0-1')).toContainText(HOST);
     // Two players cannot take one seat.
     await expect(friend.getByTestId('seat-0-1').getByRole('button')).toHaveCount(0);
     await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
@@ -60,6 +68,8 @@ test.describe('online', () => {
     for (const page of [host, friend]) {
       await expect(page.getByTestId('scoreboard')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('scoreboard')).toContainText('(you)');
+      // Both humans carry their nickname over their character; the bots have none.
+      await expect.poll(() => nameplates(page)).toBe(2);
     }
 
     // What the player presses reaches the server, and the result comes back in the HUD: sprinting spends stamina.
@@ -80,7 +90,7 @@ test.describe('online', () => {
 
     await friend.getByRole('button', { name: 'Leave room' }).click();
     await expect(friend.getByRole('button', { name: 'Kick off' })).toBeVisible();
-    await expect(host.getByTestId('members')).toHaveText('Hosty (host)');
+    await expect(host.getByTestId('members')).toHaveText(`${HOST} (host)`);
   });
 
   test('refuses a server the link names that is not a Cloudflare tunnel', async ({ page }) => {

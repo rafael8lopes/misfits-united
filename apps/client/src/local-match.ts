@@ -25,6 +25,7 @@ const humanSlot = (config: MatchConfig): number => (config.position === 'random'
 /** A match played entirely in the browser: the simulation, its bots, and one human. */
 export class LocalMatch implements MatchSource {
   readonly looks: readonly PlayerLook[];
+  readonly nicknames: readonly null[];
   readonly controlled: number;
   readonly team = HUMAN_TEAM;
   readonly pausable = true;
@@ -40,6 +41,7 @@ export class LocalMatch implements MatchSource {
     this.bots = new BotDriver(config.seed);
     this.controlled = playerIndex(this.sim, HUMAN_TEAM, humanSlot(config));
     this.looks = captureLooks(this.sim);
+    this.nicknames = this.looks.map(() => null);
   }
 
   /** The running simulation, exposed so end-to-end tests can read it. */

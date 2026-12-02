@@ -380,9 +380,11 @@ export class Simulation {
       actionDirZ: 0,
       actionSpeed: 0,
       recovery: 0,
+      whiffTicks: 0,
       immunity: 0,
       stumble: 0,
       down: 0,
+      downTicks: 0,
       effects: emptyEffects(),
       orb: null,
       star: false,
@@ -450,7 +452,7 @@ export class Simulation {
       return;
     }
     if (player.stumble > 0) player.stumble--;
-    if (player.recovery > 0) player.recovery--;
+    if (player.recovery > 0 && --player.recovery === 0) player.whiffTicks = 0;
 
     const inputLength = Math.hypot(command.moveX, command.moveZ);
     const moving = inputLength > 0.01;
@@ -530,7 +532,9 @@ export class Simulation {
       const attack = kind === 'standing' || kind === 'slide' || kind === 'shoulder';
       player.actionTicks = 0;
       player.action = 'none';
-      player.recovery = attack && !hit ? Math.round(spec.recovery * COMBAT.whiffRecoveryFactor) : spec.recovery;
+      const whiffed = attack && !hit;
+      player.recovery = whiffed ? Math.round(spec.recovery * COMBAT.whiffRecoveryFactor) : spec.recovery;
+      player.whiffTicks = whiffed ? player.recovery : 0;
     }
   }
 

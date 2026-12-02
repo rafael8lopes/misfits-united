@@ -183,6 +183,8 @@ function decoyPose(speed: number): Pose {
     kicking: false,
     calling: false,
     down: false,
+    downLeft: 0,
+    frozen: 0,
     immune: false,
     shield: false,
     star: false,

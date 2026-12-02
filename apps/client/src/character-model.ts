@@ -38,6 +38,10 @@ export interface Pose {
   /** Asking for a pass: waves an arm and shows a marker overhead. */
   readonly calling: boolean;
   readonly down: boolean;
+  /** Fraction of the knockdown still to go: the dizzy stars count it down. */
+  readonly downLeft: number;
+  /** Fraction of a missed-tackle freeze still to go: the ice block melts with it. */
+  readonly frozen: number;
   readonly immune: boolean;
   readonly shield: boolean;
   readonly star: boolean;
@@ -50,6 +54,19 @@ const SHOULDER_HEIGHT = 1.5;
 const OUTLINE_WIDTH = 0.025;
 const STRIDE_RATE = 1.5;
 const SPIN_RATE = 20;
+/** How fast a knocked-down character falls over and gets back up, in poses per second. */
+const FALL_RATE = 7;
+const GET_UP_RATE = 4;
+const DIZZY_STARS = 3;
+const DIZZY_RADIUS = 0.5;
+const DIZZY_RATE = 5;
+/** Where the head lies once the body has fallen forward. */
+const FALLEN_HEAD = { y: 0.75, z: 1.5 } as const;
+/** In the last part of a knockdown the character wriggles, about to get up. */
+const GETTING_UP = 0.2;
+const ICE_HEIGHT = 1.5;
+
+const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 
 /**
  * A stylised character built from boxes and spheres and posed in code: legs and arms swing with speed, and tackles,
@@ -64,6 +81,11 @@ export class CharacterModel {
   private readonly shieldBubble: Mesh;
   private readonly starMarker: Mesh;
   private readonly callMarker: Mesh;
+  private readonly dizzy: TransformNode;
+  private readonly dizzyStars: Mesh[] = [];
+  private readonly ice: Mesh;
+  /** 0 standing to 1 flat on the ground, eased over a few frames instead of snapping. */
+  private fallen = 0;
   private clock = 0;
   private readonly meshes: Mesh[] = [];
   private phase = 0;
@@ -131,6 +153,34 @@ export class CharacterModel {
     this.callMarker.material = this.materials.glow('call-marker', new Color3(0.3, 1, 0.45));
     this.callMarker.isPickable = false;
     this.callMarker.setEnabled(false);
+
+    this.dizzy = new TransformNode(`${name}-dizzy`, scene);
+    this.dizzy.parent = this.root;
+    this.dizzy.position.set(0, FALLEN_HEAD.y + 0.55, FALLEN_HEAD.z);
+    const dizzyMaterial = this.materials.glow('dizzy-star', new Color3(1, 0.9, 0.3));
+    for (let i = 0; i < DIZZY_STARS; i++) {
+      const star = createStarMesh(scene, `${name}-dizzy-star`, dizzyMaterial, 0.22);
+      const angle = (i / DIZZY_STARS) * Math.PI * 2;
+      star.parent = this.dizzy;
+      star.position.set(Math.cos(angle) * DIZZY_RADIUS, 0, Math.sin(angle) * DIZZY_RADIUS);
+      star.isPickable = false;
+      this.dizzyStars.push(star);
+    }
+    this.dizzy.setEnabled(false);
+
+    this.ice = MeshBuilder.CreateBox(`${name}-ice`, { width: 1.2, height: 1, depth: 1.0 }, scene);
+    this.ice.parent = this.root;
+    this.ice.material = this.materials.create('ice-block', (m) => {
+      m.diffuseColor = new Color3(0.75, 0.9, 1);
+      m.emissiveColor = new Color3(0.4, 0.65, 1);
+      m.specularColor = Color3.White();
+      m.alpha = 0.55;
+    });
+    this.ice.renderOutline = true;
+    this.ice.outlineColor = new Color3(0.85, 0.95, 1);
+    this.ice.outlineWidth = OUTLINE_WIDTH;
+    this.ice.isPickable = false;
+    this.ice.setEnabled(false);
   }
 
   /** Places and poses the character. `yaw` is the direction it faces, in radians. */
@@ -183,13 +233,8 @@ export class CharacterModel {
     if (pose.calling && pose.action === 'none') armR = -2.6 + Math.sin(this.clock * 12) * 0.35;
 
     this.root.rotation.y = yaw + this.spin;
-    this.body.rotation.x = pose.down ? Math.PI / 2 : lean;
-    this.body.position.y = pose.down ? 0.65 : drop;
-    this.body.position.z = pose.down ? -0.4 : 0;
-    this.legs[0].rotation.x = pose.down ? 0 : legL;
-    this.legs[1].rotation.x = pose.down ? 0 : legR;
-    this.arms[0].rotation.x = pose.down ? 0 : armL;
-    this.arms[1].rotation.x = pose.down ? 0 : armR;
+    this.poseFall(pose, dtSeconds, lean, drop, [legL, legR], [armL, armR]);
+    this.poseFrozen(pose.frozen);
 
     this.shieldBubble.setEnabled(pose.shield);
     this.starMarker.setEnabled(pose.star);
@@ -198,6 +243,53 @@ export class CharacterModel {
     this.callMarker.setEnabled(pose.calling && !pose.down);
     this.callMarker.position.y = (pose.star ? 3.9 : 3.2) + Math.sin(this.clock * 8) * 0.15;
     this.setPresence(pose.immune ? Math.min(pose.presence, 0.6) : pose.presence);
+  }
+
+  /**
+   * Falls flat on the front over a few frames, arms and legs splayed, with dizzy stars circling the head. One star
+   * goes out each third of the knockdown, so the stars count down to getting up.
+   */
+  private poseFall(
+    pose: Pose,
+    dtSeconds: number,
+    lean: number,
+    drop: number,
+    legs: readonly [number, number],
+    arms: readonly [number, number],
+  ): void {
+    const target = pose.down ? 1 : 0;
+    const rate = pose.down ? FALL_RATE : GET_UP_RATE;
+    this.fallen = target > this.fallen ? Math.min(target, this.fallen + dtSeconds * rate) : Math.max(target, this.fallen - dtSeconds * rate);
+    const t = easeOut(this.fallen);
+    const wriggle = pose.down && pose.downLeft < GETTING_UP ? Math.sin(this.clock * 30) * 0.08 : 0;
+
+    this.body.rotation.x = lean + (Math.PI / 2 - lean) * t;
+    this.body.rotation.z = wriggle;
+    this.body.position.y = drop + (0.65 - drop) * t;
+    this.body.position.z = -0.4 * t;
+    this.legs[0].rotation.x = legs[0] * (1 - t);
+    this.legs[1].rotation.x = legs[1] * (1 - t);
+    this.legs[0].rotation.z = -0.35 * t;
+    this.legs[1].rotation.z = 0.35 * t;
+    this.arms[0].rotation.x = arms[0] * (1 - t) - 2.2 * t;
+    this.arms[1].rotation.x = arms[1] * (1 - t) - 2.2 * t;
+    this.arms[0].rotation.z = 0.5 * t;
+    this.arms[1].rotation.z = -0.5 * t;
+
+    this.dizzy.setEnabled(pose.down);
+    if (!pose.down) return;
+    this.dizzy.rotation.y = this.clock * DIZZY_RATE;
+    const lit = Math.ceil(pose.downLeft * DIZZY_STARS);
+    this.dizzyStars.forEach((star, i) => star.setEnabled(i < lit));
+  }
+
+  /** An ice block around the legs that melts down as the freeze wears off. */
+  private poseFrozen(frozen: number): void {
+    this.ice.setEnabled(frozen > 0);
+    if (frozen <= 0) return;
+    const height = ICE_HEIGHT * Math.max(0.15, frozen);
+    this.ice.scaling.y = height;
+    this.ice.position.y = height / 2;
   }
 
   dispose(): void {

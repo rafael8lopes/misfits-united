@@ -31,7 +31,7 @@ function record(seconds: number, seed = 4): Recording {
       events = [];
     }
   }
-  return { snapshots, views, start: { controlled: CONTROLLED, matchSeconds: seconds, looks: captureLooks(sim) } };
+  return { snapshots, views, start: { controlled: CONTROLLED, matchSeconds: seconds, looks: captureLooks(sim), nicknames: [] } };
 }
 
 const recording = record(10);

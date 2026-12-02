@@ -21,7 +21,8 @@ describe('LocalMatch', () => {
     match.step(NEUTRAL_COMMAND);
     expect(match.simulation.tick).toBe(1);
 
-    match.fastForward(60 * 60);
+    // Long enough for the clock, a goal celebration or two and a full golden goal after a draw.
+    match.fastForward(60 * 120);
     expect(match.result()).toMatchObject({ score: [expect.any(Number), expect.any(Number)] });
   });
 });

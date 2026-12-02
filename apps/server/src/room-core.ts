@@ -162,7 +162,12 @@ export class RoomCore {
   private sendMatchStart(clientId: string): void {
     const { session } = this;
     if (!session) return;
-    const message: MatchStartMessage = { controlled: session.controlled(clientId), matchSeconds: this.matchSeconds, looks: session.looks() };
+    const message: MatchStartMessage = {
+      controlled: session.controlled(clientId),
+      matchSeconds: this.matchSeconds,
+      looks: session.looks(),
+      nicknames: session.nicknames(),
+    };
     this.options.outbox.json(clientId, MESSAGE.matchStart, message);
   }
 

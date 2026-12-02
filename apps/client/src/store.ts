@@ -31,6 +31,8 @@ export interface HudState {
   readonly health: number;
   readonly charge: number;
   readonly down: boolean;
+  /** Frozen after a missed tackle. */
+  readonly frozen: boolean;
   /** Formation slot the human plays, for the label. */
   readonly slot: number;
   readonly characterName: string;
@@ -85,6 +87,7 @@ const INITIAL_HUD: HudState = {
   health: 1,
   charge: 0,
   down: false,
+  frozen: false,
   slot: 4,
   characterName: '',
   orb: null,

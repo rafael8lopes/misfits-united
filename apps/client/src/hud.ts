@@ -28,6 +28,7 @@ export function buildHud(status: MatchStatus, self: SelfView, subject: HudSubjec
     health: self.health,
     charge: self.charge,
     down: self.down,
+    frozen: self.frozen,
     slot: subject.slot,
     characterName: findCharacter(subject.characterId)?.name ?? '',
     orb: self.orb === null ? null : (findPowerUp(self.orb)?.name ?? null),

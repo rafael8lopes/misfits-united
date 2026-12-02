@@ -21,6 +21,8 @@ export interface MatchResult {
 export interface MatchSource {
   /** One entry per character, in the order `view()` lists them. */
   readonly looks: readonly PlayerLook[];
+  /** Nickname shown over each character, in the order of `looks`. Null shows none. */
+  readonly nicknames: readonly (string | null)[];
   /** Index of the character this player controls, or null when only watching. */
   readonly controlled: number | null;
   /** The team this player belongs to. A spectator watches as the first team. */

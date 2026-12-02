@@ -62,7 +62,9 @@ export const MATCH = {
 export const COMBAT = {
   /** Health of an average (attribute 5) character. */
   maxHealth: 100,
-  knockdownTicks: 180,
+  /** A tackle knockdown lasts a seeded random time in this range, so some players are back on their feet sooner. */
+  knockdownMinTicks: 100,
+  knockdownMaxTicks: 180,
   stumbleTicks: 30,
   /** Grace period after getting up, so nobody is chain-knocked-down. */
   recoveryImmunityTicks: 60,
@@ -75,7 +77,7 @@ export const COMBAT = {
   /** Closest two players may stand before they push each other apart. */
   separationDistance: 1.0,
   /** A tackle or shoulder charge that touches nothing leaves the player exposed for this many times its normal recovery. */
-  whiffRecoveryFactor: 2.5,
+  whiffRecoveryFactor: 1.75,
   stumbleSpeedFactor: 0.35,
   recoverySpeedFactor: 0.3,
 } as const;

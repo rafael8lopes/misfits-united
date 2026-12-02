@@ -8,11 +8,12 @@ function formatClock(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-function banner(phase: Phase, countdown: number, down: boolean): string | null {
+function banner(phase: Phase, countdown: number, down: boolean, frozen: boolean): string | null {
   if (phase === 'countdown') return countdown > 0 ? String(countdown) : null;
   if (phase === 'goal') return 'GOAL!';
   if (phase === 'ended') return 'FULL TIME';
-  return down ? 'Knocked down!' : null;
+  if (down) return 'Knocked down!';
+  return frozen ? 'Missed tackle! Frozen' : null;
 }
 
 function Bar({ id, value, className }: { id: string; value: number; className?: string }) {
@@ -27,7 +28,7 @@ function Bar({ id, value, className }: { id: string; value: number; className?: 
 export function Hud() {
   const hud = useGame((state) => state.hud);
   const online = useGame((state) => state.online.lobby !== null);
-  const message = banner(hud.phase, hud.countdown, hud.down);
+  const message = banner(hud.phase, hud.countdown, hud.down, hud.frozen);
 
   return (
     <div className="hud">

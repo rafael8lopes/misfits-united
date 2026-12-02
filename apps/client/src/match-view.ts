@@ -2,7 +2,9 @@ import { Color3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type Stand
 import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
 import { BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
+import type { MatchSource } from './match-source';
 import { Materials } from './materials';
+import { Nameplate } from './nameplate';
 import { PropsView } from './props';
 import { syncById } from './sync';
 
@@ -21,7 +23,19 @@ const AIM_START = PLAYER.carryDistance + BALL.radius + 0.1;
 const AIM_LENGTH = 0.9;
 const AIM_HEIGHT = 0.06;
 
+/** Nameplate heights, raised to clear the star and the pass-call markers above a character. */
+const NAMEPLATE_HEIGHT = 2.8;
+const NAMEPLATE_OVER_STAR = 3.7;
+const NAMEPLATE_OVER_CALL = 4.0;
+const NAMEPLATE_OVER_BOTH = 4.7;
+
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+function nameplateHeight(player: PlayerView): number {
+  const calling = player.calling && !player.down;
+  if (calling) return player.star ? NAMEPLATE_OVER_BOTH : NAMEPLATE_OVER_CALL;
+  return player.star ? NAMEPLATE_OVER_STAR : NAMEPLATE_HEIGHT;
+}
 
 /** Interpolation factor between two states, snapping when the object teleported (kick-off reset, goal). */
 function blend(before: { x: number; z: number }, after: { x: number; z: number }, alpha: number): number {
@@ -73,6 +87,8 @@ interface PlayerMeshes {
   readonly ring: Mesh | undefined;
   /** Shows where a pass or shot will go. Only the human's player has one. */
   readonly aim: TransformNode | undefined;
+  /** The nickname of the human playing this character online. */
+  readonly nameplate: Nameplate | undefined;
 }
 
 interface BallMeshes {
@@ -98,8 +114,7 @@ export class MatchView {
   /** `viewerTeam` is the team of the human, who cannot see opponents that are invisible. */
   constructor(
     private readonly scene: Scene,
-    looks: readonly PlayerLook[],
-    controlled: number | null,
+    { looks, controlled, nicknames }: Pick<MatchSource, 'looks' | 'controlled' | 'nicknames'>,
     private readonly viewerTeam: TeamId,
   ) {
     const materials = (this.materials = new Materials(scene));
@@ -158,7 +173,9 @@ export class MatchView {
         ring.material = ringMaterial;
         aim = aimArrow(scene, aimMaterial);
       }
-      this.players.push({ model, team: look.team, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring, aim });
+      const nickname = nicknames[index];
+      const nameplate = nickname ? new Nameplate(scene, materials, nickname, OUTFIELD_COLOURS[look.team]) : undefined;
+      this.players.push({ model, team: look.team, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring, aim, nameplate });
     });
 
     this.ghostPalette = [0, 1].map((team) => palette(team as TeamId, false, KEEPER_CHARACTER)) as [Palette, Palette];
@@ -186,6 +203,7 @@ export class MatchView {
         meshes.aim.position.set(x, AIM_HEIGHT, z);
         meshes.aim.rotation.y = yaw;
       }
+      meshes.nameplate?.place(x, nameplateHeight(player), z, presence);
     });
 
     syncById(
@@ -215,11 +233,12 @@ export class MatchView {
 
   /** Removes everything this view added to the scene. */
   dispose(): void {
-    for (const { model, shadow, ring, aim } of this.players) {
+    for (const { model, shadow, ring, aim, nameplate } of this.players) {
       model.dispose();
       shadow.dispose();
       ring?.dispose();
       aim?.dispose();
+      nameplate?.dispose();
     }
     for (const entry of this.balls.values()) {
       entry.mesh.dispose();

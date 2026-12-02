@@ -23,6 +23,7 @@ const REPEATED_COMMANDS = 3;
 /** A match played on a server. It shows what the server sends and sends back what the player presses. */
 export class RemoteMatch implements MatchSource {
   readonly looks: readonly PlayerLook[];
+  readonly nicknames: readonly (string | null)[];
   readonly controlled: number | null;
   readonly team: TeamId;
   readonly pausable = false;
@@ -37,6 +38,7 @@ export class RemoteMatch implements MatchSource {
     private readonly send: (packet: Uint8Array) => void,
   ) {
     this.looks = start.looks;
+    this.nicknames = start.nicknames;
     this.controlled = start.controlled;
     this.team = start.controlled === null ? 0 : (start.looks[start.controlled]?.team ?? 0);
   }

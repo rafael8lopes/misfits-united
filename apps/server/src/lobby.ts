@@ -15,6 +15,7 @@ export const MAX_MEMBERS = 12;
 /** A seat held by a human. */
 export interface Seat extends SeatChoice {
   readonly clientId: string;
+  readonly nickname: string;
 }
 
 export type LobbyResult = { readonly ok: true } | { readonly ok: false; readonly code: ErrorCode; readonly message: string };
@@ -79,6 +80,8 @@ export class Lobby {
 
   sit(clientId: string, choice: SeatChoice): LobbyResult {
     if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    const member = this.members.find((m) => m.clientId === clientId);
+    if (!member) return fail('invalid', 'Join the room first');
 
     const current = this.seatsByKey.get(seatKey(choice.team, choice.slot));
     if (current && current.clientId !== clientId) return fail('seatTaken', 'Someone is already sitting there');
@@ -89,7 +92,7 @@ export class Lobby {
     if (sameCharacter) return fail('characterTaken', 'A teammate already plays that character');
 
     this.freeSeatOf(clientId);
-    this.seatsByKey.set(seatKey(choice.team, choice.slot), { ...choice, clientId });
+    this.seatsByKey.set(seatKey(choice.team, choice.slot), { ...choice, clientId, nickname: member.nickname });
     return OK;
   }
 
@@ -138,9 +141,8 @@ export class Lobby {
       Array.from({ length: OUTFIELD_SLOTS }, (_, at): SeatInfo => {
         const slot = at + 1;
         const seat = this.seatsByKey.get(seatKey(team, slot));
-        const holder = seat && this.members.find((member) => member.clientId === seat.clientId);
-        return holder
-          ? { team, slot, kind: 'human', nickname: holder.nickname, character: seat?.character ?? null }
+        return seat
+          ? { team, slot, kind: 'human', nickname: seat.nickname, character: seat.character }
           : { team, slot, kind: 'bot', nickname: null, character: null };
       }),
     );

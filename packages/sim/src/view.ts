@@ -19,6 +19,10 @@ export interface PlayerView {
   /** Asking a teammate for a pass. */
   readonly calling: boolean;
   readonly down: boolean;
+  /** Fraction of the knockdown still to go, from 1 just floored to 0 when up. */
+  readonly downLeft: number;
+  /** Fraction still to go of the freeze after a missed tackle, or 0 when not frozen. */
+  readonly frozen: number;
   readonly immune: boolean;
   readonly shield: boolean;
   readonly invisible: boolean;
@@ -114,6 +118,8 @@ export function captureView(sim: Simulation): ViewState {
       calling: p.calling,
       kicking: p.kickLockout >= PLAYER.kickLockoutTicks - KICK_POSE_TICKS,
       down: p.down > 0,
+      downLeft: p.downTicks > 0 ? p.down / p.downTicks : 0,
+      frozen: p.whiffTicks > 0 ? p.recovery / p.whiffTicks : 0,
       immune: p.immunity > 0,
       shield: p.effects.shield > 0,
       invisible: p.effects.invisible > 0,
@@ -157,6 +163,8 @@ export interface SelfView {
   /** Shot charge. */
   readonly charge: number;
   readonly down: boolean;
+  /** Frozen after a missed tackle. */
+  readonly frozen: boolean;
   /** Id of the held orb power-up, if any. */
   readonly orb: string | null;
   /** Ids of the power-ups currently running. */
@@ -170,6 +178,7 @@ export function captureSelf(me: PlayerState): SelfView {
     health: Math.max(0, me.health) / me.stats.maxHealth,
     charge: me.shootCharge / me.stats.fullChargeTicks,
     down: me.down > 0,
+    frozen: me.whiffTicks > 0,
     orb: me.orb,
     effects: POWER_UPS.filter((powerUp) => me.effects[powerUp.effect] > 0).map((powerUp) => powerUp.id),
   };

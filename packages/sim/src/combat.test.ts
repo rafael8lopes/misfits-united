@@ -125,10 +125,33 @@ describe('health and knockdown', () => {
     expect(target.down).toBeGreaterThan(0);
     expect(target.health).toBeLessThanOrEqual(0);
 
-    runAll(sim, [still, still], COMBAT.knockdownTicks + 2);
+    runAll(sim, [still, still], target.down + 1);
     expect(player(sim, 1).down).toBe(0);
     expect(player(sim, 1).health).toBe(COMBAT.maxHealth * COMBAT.healthAfterKnockdown);
     expect(player(sim, 1).immunity).toBeGreaterThan(0);
+  });
+
+  it('lasts a seeded random time, so some players get up sooner than others', () => {
+    const lengths = new Set<number>();
+    for (let seed = 1; seed <= 8; seed++) {
+      const sim = scenario(
+        [
+          { team: 0, slot: 1, x: 0, z: 6 },
+          { team: 1, slot: 1, x: 0, z: 1.5 },
+        ],
+        seed,
+      );
+      runAll(sim, [still, { ...still, moveZ: -1 }], 8);
+      patchPlayer(sim, 1, { health: 3 });
+      tackleWhenClose(sim, 'shoot', 2.3);
+
+      const { down, downTicks } = player(sim, 1);
+      expect(down).toBeGreaterThan(0);
+      expect(downTicks).toBeGreaterThanOrEqual(COMBAT.knockdownMinTicks);
+      expect(downTicks).toBeLessThanOrEqual(COMBAT.knockdownMaxTicks);
+      lengths.add(downTicks);
+    }
+    expect(lengths.size).toBeGreaterThan(1);
   });
 
   it('ignores commands while knocked down', () => {
@@ -276,13 +299,19 @@ describe('goalkeeper', () => {
 });
 
 describe('missed tackles', () => {
-  it('leave the tackler exposed for much longer than a tackle that connects', () => {
+  it('leave the tackler frozen for longer than a tackle that connects, and say so for the view', () => {
     const sim = scenario([{ team: 0, slot: 1, x: 0, z: -6 }]);
     placeBall(sim, 20, 0.35, 20);
     runAll(sim, [{ ...still, shoot: true }], 1);
     runAll(sim, [still], ACTIONS.standing.ticks);
 
+    const frozen = Math.round(ACTIONS.standing.recovery * COMBAT.whiffRecoveryFactor);
     expect(player(sim, 0).action).toBe('none');
-    expect(player(sim, 0).recovery).toBeGreaterThan(ACTIONS.standing.recovery * 2);
+    expect(player(sim, 0).recovery).toBeGreaterThan(ACTIONS.standing.recovery);
+    expect(player(sim, 0).whiffTicks).toBe(frozen);
+
+    runAll(sim, [still], player(sim, 0).recovery);
+    expect(player(sim, 0).recovery).toBe(0);
+    expect(player(sim, 0).whiffTicks).toBe(0);
   });
 });

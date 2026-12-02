@@ -153,8 +153,8 @@ describe('the lobby', () => {
 
 describe('a match over the network', () => {
   const seats: Seat[] = [
-    { clientId: 'a', team: 0, slot: 1, character: A },
-    { clientId: 'b', team: 1, slot: 2, character: B },
+    { clientId: 'a', nickname: 'a', team: 0, slot: 1, character: A },
+    { clientId: 'b', nickname: 'b', team: 1, slot: 2, character: B },
   ];
 
   function startTwoPlayerMatch(conditions: NetworkConditions): Room {
@@ -173,6 +173,10 @@ describe('a match over the network', () => {
     expect(start.controlled).toBe(1);
     expect(start.looks).toHaveLength(10);
     expect(start.looks[1]).toEqual({ team: 0, slot: 1, keeper: false, characterId: A });
+    expect(start.nicknames.flatMap((name, index) => (name === null ? [] : [[index, name]]))).toEqual([
+      [1, 'a'],
+      [7, 'b'],
+    ]);
     expect(last<MatchStartMessage>(room.network.clients.get('b') as FakeClient, MESSAGE.matchStart).controlled).toBe(5 + 2);
   });
 

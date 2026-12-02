@@ -98,14 +98,17 @@ export function absorbWithShield(player: PlayerState): boolean {
   return true;
 }
 
-export function knockDown(ctx: CombatContext, player: PlayerState, ticks: number = COMBAT.knockdownTicks): void {
+/** Floors a player for `ticks`, or for a seeded random time in the tackle range when not given. */
+export function knockDown(ctx: CombatContext, player: PlayerState, ticks?: number): void {
   if (player.down > 0) return;
   dropBall(ctx, player);
   player.effects.invisible = 0;
-  player.down = ticks;
+  const { knockdownMinTicks: min, knockdownMaxTicks: max } = COMBAT;
+  player.down = player.downTicks = ticks ?? min + Math.floor(ctx.rng.next() * (max - min + 1));
   player.action = 'none';
   player.actionTicks = 0;
   player.recovery = 0;
+  player.whiffTicks = 0;
   player.stumble = 0;
   player.shootCharge = 0;
   player.calling = false;

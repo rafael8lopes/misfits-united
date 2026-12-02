@@ -57,6 +57,8 @@ const BLANK_PLAYER: PlayerView = {
   kicking: false,
   calling: false,
   down: false,
+  downLeft: 0,
+  frozen: 0,
   immune: false,
   shield: false,
   invisible: true,
@@ -118,7 +120,7 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
   w.u8(status.goldenGoal ? 1 : 0).u8(status.score[0]).u8(status.score[1]).u8(status.winner ?? NONE);
 
   w.u8(toFraction(self.stamina)).u8(toFraction(self.health)).u8(toFraction(self.charge));
-  w.u8((self.sprintLocked ? 1 : 0) | (self.down ? 2 : 0));
+  w.u8((self.sprintLocked ? 1 : 0) | (self.down ? 2 : 0) | (self.frozen ? 4 : 0));
   w.u8(optionalIndex(POWER_UP_IDS, self.orb, 'power-up'));
   w.u16(self.effects.reduce((bits, effect) => bits | (1 << index(POWER_UP_IDS, effect, 'power-up')), 0));
 
@@ -134,6 +136,7 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
     w.u16(Math.round((turn + 0.5) * 65536) & 0xffff);
     w.u8(Math.round(Math.min(player.speed, MAX_SPEED) * 8));
     w.u8(index(ACTION_CODES, player.action, 'action'));
+    w.u8(toFraction(player.downLeft)).u8(toFraction(player.frozen));
   });
 
   w.u8(view.balls.length);
@@ -202,6 +205,8 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     const angle = (r.u16() / 65536 - 0.5) * 2 * Math.PI;
     const speed = r.u8() / 8;
     const action = fromIndex(ACTION_CODES, r.u8(), 'action');
+    const downLeft = fromFraction(r.u8());
+    const frozen = fromFraction(r.u8());
     players.push({
       x,
       z,
@@ -214,6 +219,8 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
       kicking: flag('kicking'),
       calling: flag('calling'),
       down: flag('down'),
+      downLeft,
+      frozen,
       immune: flag('immune'),
       shield: flag('shield'),
       invisible: flag('invisible'),
@@ -266,7 +273,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     tick,
     status: { phase, phaseTicks, clockSeconds, goldenGoal, score, winner },
     view: { players, balls, pickups, walls, decoys },
-    self: { stamina, health, charge, sprintLocked: (selfFlags & 1) !== 0, down: (selfFlags & 2) !== 0, orb, effects },
+    self: { stamina, health, charge, sprintLocked: (selfFlags & 1) !== 0, down: (selfFlags & 2) !== 0, frozen: (selfFlags & 4) !== 0, orb, effects },
     hidden,
     events,
   };
