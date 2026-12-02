@@ -13,6 +13,9 @@ const MAX_MESSAGES_PER_SECOND = 200;
 
 const liveCodes = new Set<string>();
 
+/** How long a player who lost their connection keeps their seat, with a bot playing it meanwhile. */
+const reconnectGraceSeconds = (): number => Number(process.env['SPF_RECONNECT_SECONDS']) || 30;
+
 function newRoomCode(): string {
   for (;;) {
     const code = Array.from({ length: ROOM_CODE_LENGTH }, () => ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)]).join('');
@@ -48,6 +51,19 @@ export class GameRoom extends Room {
   override onJoin(client: Client, options: unknown): void {
     const joined = this.core?.join(client.sessionId, options);
     if (joined && !joined.ok) throw new ServerError(ErrorCode.APPLICATION_ERROR, joined.message);
+  }
+
+  override onDrop(client: Client): Promise<void> {
+    this.core?.disconnect(client.sessionId);
+    // A drop that is not reconnected in time rejects; Colyseus then calls `onLeave`, which gives the seat to the bots.
+    return this.allowReconnection(client, reconnectGraceSeconds()).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  override onReconnect(client: Client): void {
+    this.core?.reconnect(client.sessionId);
   }
 
   override onLeave(client: Client): void {

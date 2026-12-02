@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGameServer } from './server';
 
 const server = createGameServer();
+process.env['SPF_RECONNECT_SECONDS'] = '2';
 let client: Client;
 
 const options = (nickname: string) => ({ version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT, nickname });
@@ -89,6 +90,39 @@ describe('the Colyseus room', () => {
     expect(hostSees.lobbies.at(-1)?.members).toHaveLength(1);
     await host.leave();
   });
+
+  it('keeps a dropped player\'s seat for the grace period, and frees it when they do not return', async () => {
+    const host = await client.create(ROOM_NAME, options('Host'));
+    const hostSees = listen(host);
+    const friend = await client.joinById(host.roomId, options('Friend'));
+    const friendSees = listen(friend);
+    friend.onMessage(MESSAGE.matchStart, () => undefined);
+    friend.reconnection.minUptime = 0;
+    const [first, second] = CHARACTERS;
+    host.send(MESSAGE.seat, { team: 0, slot: 1, character: first?.id });
+    friend.send(MESSAGE.seat, { team: 1, slot: 1, character: second?.id });
+    host.send(MESSAGE.start, {});
+    await sleep(300);
+
+    const dropped = new Promise<void>((resolve) => friend.onDrop(() => resolve()));
+    const back = new Promise<void>((resolve) => friend.onReconnect(() => resolve()));
+    const before = friendSees.snapshots.length;
+    void friend.leave(false);
+    await dropped;
+    await back;
+    await sleep(300);
+
+    expect(hostSees.lobbies.at(-1)?.members.map((member) => member.nickname)).toEqual(['Host', 'Friend']);
+    expect(hostSees.lobbies.at(-1)?.seats.find((seat) => seat.team === 1 && seat.slot === 1)?.kind).toBe('human');
+    expect(friendSees.snapshots.length).toBeGreaterThan(before);
+
+    friend.reconnection.enabled = false;
+    void friend.leave(false);
+    await sleep(3000);
+    expect(hostSees.lobbies.at(-1)?.members.map((member) => member.nickname)).toEqual(['Host']);
+    expect(hostSees.lobbies.at(-1)?.seats.find((seat) => seat.team === 1 && seat.slot === 1)?.kind).toBe('bot');
+    await host.leave();
+  }, 15_000);
 
   it('turns away a client that does not match the server', async () => {
     const host = await client.create(ROOM_NAME, options('Host'));

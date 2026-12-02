@@ -53,6 +53,8 @@ interface OnlineState {
   readonly lobby: LobbyState | null;
   /** This player's id in the room. */
   readonly clientId: string | null;
+  /** The connection dropped and the page is trying to get back into the room. */
+  readonly reconnecting: boolean;
 }
 
 interface GameStore {
@@ -95,7 +97,7 @@ const INITIAL_HUD: HudState = {
   effects: [],
 };
 
-export const OFFLINE: OnlineState = { connecting: false, error: null, lobby: null, clientId: null };
+export const OFFLINE: OnlineState = { connecting: false, error: null, lobby: null, clientId: null, reconnecting: false };
 
 /** UI state. The game pushes into it a few times per second; React never re-renders per frame. */
 export const useGame = create<GameStore>((set) => ({

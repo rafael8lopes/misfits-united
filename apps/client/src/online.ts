@@ -110,9 +110,14 @@ export class Online {
   private attach(room: Room): void {
     this.room = room;
     room.onMessage(MESSAGE.lobby, (lobby: LobbyState) => this.onLobby(lobby));
-    room.onMessage(MESSAGE.matchStart, (message: MatchStartMessage) => (this.starting = message));
+    room.onMessage(MESSAGE.matchStart, (message: MatchStartMessage) => {
+      // After a reconnect the server repeats the match start for the match already on screen.
+      if (!this.match) this.starting = message;
+    });
     room.onMessage(MESSAGE.snapshot, (bytes: Uint8Array) => this.onSnapshot(bytes));
     room.onMessage(MESSAGE.error, (error: ErrorMessage) => useGame.getState().setOnline({ error: error.message }));
+    room.onDrop(() => useGame.getState().setOnline({ reconnecting: true }));
+    room.onReconnect(() => useGame.getState().setOnline({ reconnecting: false }));
     room.onLeave(() => this.onClosed());
   }
 
@@ -140,7 +145,10 @@ export class Online {
       if (!this.starting) return;
 
       // The first snapshot is what the match is drawn from, so the match begins when it arrives.
-      const match = new RemoteMatch(this.starting, (packet) => this.room?.sendBytes(MESSAGE.input, packet));
+      const match = new RemoteMatch(this.starting, (packet) => {
+        // Inputs sent while the connection is down would be queued and replayed late, so they are dropped.
+        if (!useGame.getState().online.reconnecting) this.room?.sendBytes(MESSAGE.input, packet);
+      });
       match.ingest(snapshot);
       this.match = match;
       this.starting = null;

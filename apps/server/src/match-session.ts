@@ -22,13 +22,15 @@ export interface MatchSetup {
 interface Human {
   readonly index: number;
   readonly team: TeamId;
-  readonly queue: InputQueue;
   readonly nickname: string;
+  queue: InputQueue;
+  /** Connection lost: the bots play the seat until the human is back or gives it up. */
+  away: boolean;
 }
 
 /**
  * The authoritative match. It runs the same simulation and bots as offline play and feeds each human seat from its
- * input queue. When a human leaves, the bots take that character over from the next tick.
+ * input queue. When a human leaves, or drops and has not come back, the bots take that character over from the next tick.
  */
 export class MatchSession {
   readonly simulation: Simulation;
@@ -43,7 +45,7 @@ export class MatchSession {
     this.bots = new BotDriver(setup.seed);
     for (const seat of setup.seats) {
       const index = playerIndex(this.simulation, seat.team, seat.slot);
-      this.humans.set(seat.clientId, { index, team: seat.team, queue: new InputQueue(), nickname: seat.nickname });
+      this.humans.set(seat.clientId, { index, team: seat.team, queue: new InputQueue(), nickname: seat.nickname, away: false });
     }
   }
 
@@ -51,7 +53,7 @@ export class MatchSession {
     return this.simulation.phase === 'ended';
   }
 
-  /** How many humans are still playing. */
+  /** How many humans still hold a seat, including any who are away and may come back. */
   get playing(): number {
     return this.humans.size;
   }
@@ -73,7 +75,8 @@ export class MatchSession {
   }
 
   receive(clientId: string, input: InputMessage): void {
-    this.humans.get(clientId)?.queue.push(input);
+    const human = this.humans.get(clientId);
+    if (human && !human.away) human.queue.push(input);
   }
 
   /** The seat goes back to the bots. */
@@ -81,12 +84,32 @@ export class MatchSession {
     this.humans.delete(clientId);
   }
 
+  /** The connection is lost. The bots play the seat from the next tick and the commands waiting are thrown away. */
+  setAway(clientId: string): void {
+    const human = this.humans.get(clientId);
+    if (!human) return;
+    human.away = true;
+    human.queue = new InputQueue();
+  }
+
+  /** The human is back. Their commands drive the character again once the jitter buffer has refilled. */
+  setBack(clientId: string): void {
+    const human = this.humans.get(clientId);
+    if (human) human.away = false;
+  }
+
   tick(): void {
     const commands = new Map<number, PlayerCommand>();
-    for (const human of this.humans.values()) commands.set(human.index, human.queue.next());
+    for (const human of this.humans.values()) if (!human.away) commands.set(human.index, human.queue.next());
 
     this.lastCommands = this.bots.commands(this.simulation, commands);
     this.events.push(...this.simulation.step(this.lastCommands));
+  }
+
+  /** The current picture for one client, without taking the events the others are still owed. */
+  snapshotFor(clientId: string): Uint8Array {
+    const human = this.humans.get(clientId);
+    return encodeSnapshot(buildSnapshot(this.simulation, [], human ?? { team: 0, index: 0 }));
   }
 
   /** One snapshot for each recipient, all holding the events since the last call. Spectators watch as the first team. */

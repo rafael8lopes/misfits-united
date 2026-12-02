@@ -217,6 +217,37 @@ describe('a match over the network', () => {
     expect(last<LobbyState>(room.network.clients.get('a') as FakeClient, MESSAGE.lobby).status).toBe('ended');
   });
 
+  it('lets a bot play for a dropped player and gives the character back when they reconnect', () => {
+    const room = startTwoPlayerMatch(PERFECT);
+    const dropAt = 600;
+    const backAt = 1200;
+    const recorded = room.play(1500, (tick) => {
+      if (tick === dropAt) room.core.disconnect('b');
+      if (tick === backAt) room.core.reconnect('b');
+    });
+    const sent = (room.network.clients.get('b') as FakeClient).sent;
+    const human = (tick: number): string => JSON.stringify(sent[tick - 2] && quantiseCommand(sent[tick - 2] as PlayerCommand));
+    const applied = (tick: number): string => JSON.stringify(recorded[tick]?.[5 + 2]);
+    const same = (from: number, to: number): number => Array.from({ length: to - from }, (_, at) => from + at).filter((tick) => applied(tick) === human(tick)).length;
+
+    expect(same(300, dropAt)).toBeGreaterThan(290);
+    expect(same(dropAt + 10, backAt)).toBeLessThan(60);
+    expect(same(backAt + 20, 1500)).toBeGreaterThan(270);
+    expect(room.core.match?.playing).toBe(2);
+
+    const client = room.network.clients.get('b') as FakeClient;
+    expect(client.messages.filter((message) => message.type === MESSAGE.matchStart)).toHaveLength(2);
+    expect(last<LobbyState>(client, MESSAGE.lobby).you).toEqual({ team: 1, slot: 2 });
+  });
+
+  it('keeps a dropped player out of the match for good when the grace period ends', () => {
+    const room = startTwoPlayerMatch(PERFECT);
+    room.play(300);
+    room.core.disconnect('b');
+    room.core.leave('b');
+    expect(room.core.match?.playing).toBe(1);
+  });
+
   it('hands a leaver to the bots and carries on', () => {
     const room = startTwoPlayerMatch(PERFECT);
     const recorded = room.play(40_000, (tick) => {

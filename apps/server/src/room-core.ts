@@ -74,6 +74,21 @@ export class RoomCore {
     return joined;
   }
 
+  /** The connection is lost but the member may come back: the seat stays theirs and a bot plays it meanwhile. */
+  disconnect(clientId: string): void {
+    this.session?.setAway(clientId);
+  }
+
+  /** A member whose connection dropped is back. They get the match start and the current picture again. */
+  reconnect(clientId: string): void {
+    if (!this.lobby.has(clientId)) return;
+    this.session?.setBack(clientId);
+    this.options.outbox.json(clientId, MESSAGE.lobby, this.lobby.state(clientId));
+    if (!this.session) return;
+    this.sendMatchStart(clientId);
+    this.options.outbox.bytes(clientId, MESSAGE.snapshot, this.session.snapshotFor(clientId));
+  }
+
   leave(clientId: string): void {
     this.session?.drop(clientId);
     this.lobby.leave(clientId);

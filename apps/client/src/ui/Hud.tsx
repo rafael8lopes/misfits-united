@@ -28,7 +28,8 @@ function Bar({ id, value, className }: { id: string; value: number; className?: 
 export function Hud() {
   const hud = useGame((state) => state.hud);
   const online = useGame((state) => state.online.lobby !== null);
-  const message = banner(hud.phase, hud.countdown, hud.down, hud.frozen);
+  const reconnecting = useGame((state) => state.online.reconnecting);
+  const message = reconnecting ? 'Connection lost. Reconnecting…' : banner(hud.phase, hud.countdown, hud.down, hud.frozen);
 
   return (
     <div className="hud">
