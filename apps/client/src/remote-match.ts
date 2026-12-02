@@ -1,10 +1,9 @@
 import { findCharacter } from '@spf/content';
 import { encodeInput, MAX_INPUT_COMMANDS, type MatchStartMessage, type Snapshot } from '@spf/protocol';
-import { OUTFIELD_SLOTS, type PlayerCommand, type SimEvent, type TeamId, type ViewState } from '@spf/sim';
+import type { PlayerCommand, PlayerLook, SimEvent, TeamId, ViewState } from '@spf/sim';
 import { blendViews } from './blend';
 import { buildHud } from './hud';
 import type { MatchResult, MatchSource } from './match-source';
-import type { PlayerLook } from './match-view';
 import type { HudState } from './store';
 
 /**
@@ -39,7 +38,7 @@ export class RemoteMatch implements MatchSource {
   ) {
     this.looks = start.looks;
     this.controlled = start.controlled;
-    this.team = (start.controlled === null ? 0 : (start.looks[start.controlled]?.team ?? 0)) as TeamId;
+    this.team = start.controlled === null ? 0 : (start.looks[start.controlled]?.team ?? 0);
   }
 
   /** A snapshot arrived from the server. */
@@ -87,10 +86,10 @@ export class RemoteMatch implements MatchSource {
     const character = me ? findCharacter(me.characterId) : undefined;
     return buildHud(shown.status, shown.self, {
       team: this.team,
-      slot: this.controlled === null ? 0 : this.controlled % (OUTFIELD_SLOTS + 1),
+      slot: me?.slot ?? 0,
       characterId: me?.characterId ?? '',
       signatureId: character?.signature ?? null,
-      star: this.controlled === null ? false : (shown.view.players[this.controlled]?.star ?? false),
+      star: this.controlled !== null && (shown.view.players[this.controlled]?.star ?? false),
       spectating: this.controlled === null,
     });
   }
@@ -111,10 +110,9 @@ export class RemoteMatch implements MatchSource {
   /** Moves the drawn moment forward one tick, steering gently toward `INTERPOLATION_TICKS` behind the newest snapshot. */
   private advance(newest: Snapshot): void {
     // After the final whistle nothing more is coming, so the picture plays out to the last snapshot.
+    if (this.renderTick === null) return;
     const target = newest.status.phase === 'ended' ? newest.tick : newest.tick - INTERPOLATION_TICKS;
     const first = this.snapshots[0]?.tick ?? target;
-
-    if (this.renderTick === null) return;
 
     const next = this.renderTick + 1;
     const gap = target - next;
@@ -130,10 +128,7 @@ export class RemoteMatch implements MatchSource {
 
   /** Index of the last snapshot at or before `tick`, or -1. */
   private indexAt(tick: number): number {
-    let found = -1;
-    this.snapshots.forEach((snapshot, index) => {
-      if (snapshot.tick <= tick) found = index;
-    });
-    return found;
+    for (let at = this.snapshots.length - 1; at >= 0; at--) if ((this.snapshots[at]?.tick ?? Infinity) <= tick) return at;
+    return -1;
   }
 }

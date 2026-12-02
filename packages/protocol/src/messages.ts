@@ -1,6 +1,9 @@
 import { CHARACTERS } from '@spf/content';
-import { OUTFIELD_SLOTS, type TeamId } from '@spf/sim';
+import { OUTFIELD_SLOTS, type PlayerLook, type TeamId } from '@spf/sim';
 import { z } from 'zod';
+
+/** The port a game server listens on unless told otherwise. */
+export const DEFAULT_SERVER_PORT = 2567;
 
 /** The name the server registers its room under. */
 export const ROOM_NAME = 'match';
@@ -89,7 +92,7 @@ export interface MatchStartMessage {
   /** Index of the character this client controls, or null for a spectator. */
   readonly controlled: number | null;
   readonly matchSeconds: number;
-  readonly looks: readonly { readonly team: TeamId; readonly keeper: boolean; readonly characterId: string }[];
+  readonly looks: readonly PlayerLook[];
 }
 
 export type ErrorCode = 'version' | 'content' | 'roomFull' | 'seatTaken' | 'characterTaken' | 'notHost' | 'invalid' | 'notInLobby';

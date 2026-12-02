@@ -71,6 +71,27 @@ export interface ViewState {
   readonly decoys: readonly DecoyView[];
 }
 
+/** What a character looks like and where it plays. It does not change during a match, so it is sent once. */
+export interface PlayerLook {
+  readonly team: TeamId;
+  /** Formation slot: 0 is the goalkeeper, 1 to 4 the outfield players. */
+  readonly slot: number;
+  readonly keeper: boolean;
+  /** Id of the character in `@spf/content`. */
+  readonly characterId: string;
+}
+
+export function captureLooks(sim: Simulation): PlayerLook[] {
+  return sim.players.map((p) => ({ team: p.team, slot: p.slot, keeper: p.role === 'keeper', characterId: p.characterId }));
+}
+
+/** Index of the player in a formation slot, as `view.players` and commands number them. */
+export function playerIndex(sim: Simulation, team: TeamId, slot: number): number {
+  const index = sim.players.findIndex((p) => p.team === team && p.slot === slot);
+  if (index < 0) throw new Error(`No player in slot ${slot} of team ${team}`);
+  return index;
+}
+
 /** Ticks of a fresh kick during which the kicking leg is drawn mid-swing. */
 const KICK_POSE_TICKS = 8;
 /** Pickups blink for this long before they expire. */

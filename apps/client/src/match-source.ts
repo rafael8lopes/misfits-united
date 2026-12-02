@@ -1,5 +1,4 @@
-import type { PlayerCommand, SimEvent, TeamId, ViewState } from '@spf/sim';
-import type { PlayerLook } from './match-view';
+import type { PlayerCommand, PlayerLook, SimEvent, TeamId, ViewState } from '@spf/sim';
 import type { HudState, PositionChoice } from './store';
 
 export interface MatchConfig {

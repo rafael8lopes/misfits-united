@@ -18,7 +18,7 @@ import { chooseServer, type ServerChoice } from './server-url';
 import { OFFLINE, useGame } from './store';
 
 /** Whatever the player sees go wrong, in words. */
-function describe(error: unknown): string {
+function errorText(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   return 'Could not reach the game server.';
 }
@@ -103,7 +103,7 @@ export class Online {
       store.setOnline({ connecting: false, clientId: room.sessionId });
       store.setScreen('lobby');
     } catch (error) {
-      store.setOnline({ connecting: false, error: describe(error) });
+      store.setOnline({ connecting: false, error: errorText(error) });
     }
   }
 

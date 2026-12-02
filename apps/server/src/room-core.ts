@@ -16,7 +16,7 @@ import { Lobby, type LobbyResult } from './lobby';
 import { MatchSession } from './match-session';
 
 /** Snapshots go out at 30 Hz while the simulation runs at 60 Hz. */
-export const SNAPSHOT_EVERY_TICKS = TICK_RATE / 30;
+const SNAPSHOT_EVERY_TICKS = TICK_RATE / 30;
 
 /** How the room reaches its clients. Colyseus implements it in production and tests implement it with a fake network. */
 export interface Outbox {

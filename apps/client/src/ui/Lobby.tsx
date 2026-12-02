@@ -4,7 +4,7 @@ import { OUTFIELD_SLOTS, SLOT_NAMES, type TeamId } from '@spf/sim';
 import { useState } from 'react';
 import type { Online } from '../online';
 import { shareLink } from '../server-url';
-import { useGame } from '../store';
+import { isHost, useGame } from '../store';
 import { ChoiceGroup } from './ChoiceGroup';
 
 const TEAM_NAMES = ['Home', 'Away'] as const;
@@ -29,11 +29,12 @@ function Seat({ seat, mine, character, online }: { seat: SeatInfo; mine: boolean
 
 /** Everyone in the room, who sits where, and the host's controls. */
 export function Lobby({ online }: { online: Online }) {
-  const { lobby, clientId, error } = useGame((state) => state.online);
+  const connection = useGame((state) => state.online);
+  const { lobby, error } = connection;
   const [character, setCharacter] = useState(CHARACTERS[0]?.id ?? '');
   if (!lobby) return null;
 
-  const host = lobby.members.some((member) => member.host && member.clientId === clientId);
+  const host = isHost(connection);
   const { url } = online.server();
   const link = url === null ? null : shareLink(window.location, url, lobby.code);
   const anyoneSeated = lobby.seats.some((seat) => seat.kind === 'human');

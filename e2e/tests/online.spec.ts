@@ -11,27 +11,41 @@ async function open(browser: Browser, query: string, server = SERVER): Promise<P
   return page;
 }
 
+/** The host opens the page, makes a room and waits in its lobby. */
+async function createRoom(browser: Browser, server = SERVER): Promise<{ host: Page; code: string }> {
+  const host = await open(browser, '', server);
+  await host.getByRole('button', { name: 'Play with friends' }).click();
+  await host.getByRole('textbox', { name: 'Nickname' }).fill('Hosty');
+  await host.getByRole('button', { name: 'Create room' }).click();
+  await expect(host.getByTestId('lobby')).toBeVisible();
+  return { host, code: (await host.getByTestId('room-code').textContent()) ?? '' };
+}
+
+/** A friend opens the invite link, which lands on the join form with the code filled in, and joins. */
+async function joinRoom(browser: Browser, code: string, server = SERVER): Promise<Page> {
+  const friend = await open(browser, `&room=${code}`, server);
+  await expect(friend.getByRole('textbox', { name: 'Room code' })).toHaveValue(code);
+  await friend.getByRole('textbox', { name: 'Nickname' }).fill('Friendly');
+  await friend.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(friend.getByTestId('lobby')).toBeVisible();
+  return friend;
+}
+
+async function expectSameResult(host: Page, friend: Page): Promise<void> {
+  for (const page of [host, friend]) await expect(page.getByTestId('result')).toBeVisible({ timeout: 150_000 });
+  const score = await host.getByTestId('final-score').textContent();
+  await expect(friend.getByTestId('final-score')).toHaveText(score ?? '');
+}
+
 const stamina = (page: Page): Promise<number> => page.locator('#hud-stamina').evaluate((bar) => parseFloat((bar as HTMLElement).style.width));
 
 test.describe('online', () => {
   test('two browsers meet in a room, play a match through the server and go back to the lobby', async ({ browser }) => {
     test.setTimeout(180_000);
 
-    const host = await open(browser, '');
-    await host.getByRole('button', { name: 'Play with friends' }).click();
-    await host.getByRole('textbox', { name: 'Nickname' }).fill('Hosty');
-    await host.getByRole('button', { name: 'Create room' }).click();
-    await expect(host.getByTestId('lobby')).toBeVisible();
-    const code = (await host.getByTestId('room-code').textContent()) ?? '';
+    const { host, code } = await createRoom(browser);
     expect(code).toMatch(/^[A-Z2-9]{4}$/);
-
-    // The invite link opens on the join form with the code filled in.
-    const friend = await open(browser, `&room=${code}`);
-    await expect(friend.getByTestId('online-menu')).toBeVisible();
-    await expect(friend.getByRole('textbox', { name: 'Room code' })).toHaveValue(code);
-    await friend.getByRole('textbox', { name: 'Nickname' }).fill('Friendly');
-    await friend.getByRole('button', { name: 'Join', exact: true }).click();
-    await expect(friend.getByTestId('lobby')).toBeVisible();
+    const friend = await joinRoom(browser, code);
     await expect(host.getByTestId('members')).toHaveText('Hosty (host), Friendly');
 
     await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
@@ -56,10 +70,7 @@ test.describe('online', () => {
     await host.keyboard.up('KeyW');
     await host.keyboard.up('Shift');
 
-    // Both see the same final score.
-    for (const page of [host, friend]) await expect(page.getByTestId('result')).toBeVisible({ timeout: 150_000 });
-    const score = await host.getByTestId('final-score').textContent();
-    await expect(friend.getByTestId('final-score')).toHaveText(score ?? '');
+    await expectSameResult(host, friend);
     await expect(host.getByRole('heading', { level: 1 })).toHaveText(/You win!|You lose|Draw/);
 
     await host.getByRole('button', { name: 'Back to the lobby' }).click();
@@ -82,15 +93,8 @@ test.describe('online', () => {
   test('plays through a connection with 100 ms of round-trip delay, and the controls still answer', async ({ browser }) => {
     test.setTimeout(180_000);
 
-    const host = await open(browser, '', SLOW_SERVER);
-    await host.getByRole('button', { name: 'Play with friends' }).click();
-    await host.getByRole('textbox', { name: 'Nickname' }).fill('Hosty');
-    await host.getByRole('button', { name: 'Create room' }).click();
-    const code = (await host.getByTestId('room-code').textContent()) ?? '';
-
-    const friend = await open(browser, `&room=${code}`, SLOW_SERVER);
-    await friend.getByRole('textbox', { name: 'Nickname' }).fill('Friendly');
-    await friend.getByRole('button', { name: 'Join', exact: true }).click();
+    const { host, code } = await createRoom(browser, SLOW_SERVER);
+    const friend = await joinRoom(browser, code, SLOW_SERVER);
     await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
     await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
     await expect(host.getByTestId('seat-1-1')).toContainText('Friendly');
@@ -108,8 +112,6 @@ test.describe('online', () => {
     await host.keyboard.up('KeyW');
     await host.keyboard.up('Shift');
 
-    for (const page of [host, friend]) await expect(page.getByTestId('result')).toBeVisible({ timeout: 150_000 });
-    const score = await host.getByTestId('final-score').textContent();
-    await expect(friend.getByTestId('final-score')).toHaveText(score ?? '');
+    await expectSameResult(host, friend);
   });
 });

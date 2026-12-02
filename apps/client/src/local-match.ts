@@ -1,29 +1,26 @@
 import {
   BotDriver,
+  captureLooks,
   captureSelf,
   captureStatus,
   captureView,
   lineupsFor,
   OUTFIELD_SLOTS,
+  playerIndex,
   Simulation,
   type PlayerCommand,
+  type PlayerLook,
   type SimEvent,
   type ViewState,
 } from '@spf/sim';
 import { buildHud } from './hud';
 import type { MatchConfig, MatchResult, MatchSource } from './match-source';
-import type { PlayerLook } from './match-view';
 import type { HudState } from './store';
 
 export const HUMAN_TEAM = 0;
 
-/** Index of the player the human controls. A random position is derived from the seed, so it is repeatable. */
-function controlledIndex(sim: Simulation, config: MatchConfig): number {
-  const slot = config.position === 'random' ? 1 + (config.seed % OUTFIELD_SLOTS) : config.position;
-  const index = sim.players.findIndex((p) => p.team === HUMAN_TEAM && p.slot === slot);
-  if (index < 0) throw new Error(`No player in slot ${slot} for the human team`);
-  return index;
-}
+/** The human's slot. A random position is derived from the seed, so it is repeatable. */
+const humanSlot = (config: MatchConfig): number => (config.position === 'random' ? 1 + (config.seed % OUTFIELD_SLOTS) : config.position);
 
 /** A match played entirely in the browser: the simulation, its bots, and one human. */
 export class LocalMatch implements MatchSource {
@@ -41,8 +38,8 @@ export class LocalMatch implements MatchSource {
       lineups: lineupsFor(config.seed, config.team),
     });
     this.bots = new BotDriver(config.seed);
-    this.controlled = controlledIndex(this.sim, config);
-    this.looks = this.sim.players.map((p) => ({ team: p.team, keeper: p.role === 'keeper', characterId: p.characterId }));
+    this.controlled = playerIndex(this.sim, HUMAN_TEAM, humanSlot(config));
+    this.looks = captureLooks(this.sim);
   }
 
   /** The running simulation, exposed so end-to-end tests can read it. */

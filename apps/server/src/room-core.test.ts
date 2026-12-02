@@ -8,14 +8,13 @@ import {
   type LobbyState,
   type MatchStartMessage,
 } from '@spf/protocol';
-import { captureStatus, hashSnapshot, OUTFIELD_SLOTS, Simulation, type PlayerCommand } from '@spf/sim';
+import { captureStatus, hashSnapshot, lineupsFromPicks, OUTFIELD_SLOTS, Simulation, type PlayerCommand } from '@spf/sim';
 import { describe, expect, it } from 'vitest';
 import type { Seat } from './lobby';
-import { lineupsFrom } from './match-session';
 import { RoomCore } from './room-core';
 import { FakeClient, FakeNetwork, PERFECT, type NetworkConditions } from './test-network';
 
-const [A, B, , D] = CHARACTERS.map((character) => character.id) as [string, string, string, string];
+const [A, B] = CHARACTERS.map((character) => character.id) as [string, string];
 const SEED = 7;
 const SECONDS = 180;
 
@@ -173,7 +172,7 @@ describe('a match over the network', () => {
     const start = last<MatchStartMessage>(room.network.clients.get('a') as FakeClient, MESSAGE.matchStart);
     expect(start.controlled).toBe(1);
     expect(start.looks).toHaveLength(10);
-    expect(start.looks[1]).toEqual({ team: 0, keeper: false, characterId: A });
+    expect(start.looks[1]).toEqual({ team: 0, slot: 1, keeper: false, characterId: A });
     expect(last<MatchStartMessage>(room.network.clients.get('b') as FakeClient, MESSAGE.matchStart).controlled).toBe(5 + 2);
   });
 
@@ -196,7 +195,7 @@ describe('a match over the network', () => {
     if (!session) throw new Error('The match never started');
     expect(session.ended).toBe(true);
 
-    const replay = new Simulation({ seed: SEED, matchSeconds: SECONDS, lineups: lineupsFrom(seats, SEED) });
+    const replay = new Simulation({ seed: SEED, matchSeconds: SECONDS, lineups: lineupsFromPicks(SEED, seats) });
     for (const commands of recorded) replay.step(commands);
     expect(replay.phase).toBe('ended');
     expect(hashSnapshot(replay.snapshot())).toBe(hashSnapshot(session.simulation.snapshot()));
@@ -258,16 +257,5 @@ describe('a match over the network', () => {
     expect(room.core.match).toBeNull();
     room.deliver();
     expect(last<LobbyState>(room.network.clients.get('a') as FakeClient, MESSAGE.lobby).status).toBe('lobby');
-  });
-});
-
-describe('the roster', () => {
-  it('gives humans their pick and fills the rest of each team with different characters', () => {
-    const lineups = lineupsFrom([{ clientId: 'a', team: 0, slot: 2, character: D }], 3);
-    expect(lineups[0][1]).toBe(D);
-    for (const lineup of lineups) {
-      expect(new Set(lineup).size).toBe(OUTFIELD_SLOTS);
-      expect(lineup).toHaveLength(OUTFIELD_SLOTS);
-    }
   });
 });

@@ -1,5 +1,5 @@
 import { buildSnapshot, decodeInput, decodeSnapshot, encodeSnapshot, type MatchStartMessage, type Snapshot } from '@spf/protocol';
-import { BotDriver, captureView, NEUTRAL_COMMAND, randomLineup, Rng, Simulation, type SimEvent, type ViewState } from '@spf/sim';
+import { BotDriver, captureLooks, captureView, NEUTRAL_COMMAND, randomLineup, Rng, Simulation, type SimEvent, type ViewState } from '@spf/sim';
 import { describe, expect, it } from 'vitest';
 import { blendViews } from './blend';
 import { INTERPOLATION_TICKS, RemoteMatch } from './remote-match';
@@ -31,8 +31,7 @@ function record(seconds: number, seed = 4): Recording {
       events = [];
     }
   }
-  const looks = sim.players.map((p) => ({ team: p.team, keeper: p.role === 'keeper', characterId: p.characterId }));
-  return { snapshots, views, start: { controlled: CONTROLLED, matchSeconds: seconds, looks } };
+  return { snapshots, views, start: { controlled: CONTROLLED, matchSeconds: seconds, looks: captureLooks(sim) } };
 }
 
 const recording = record(10);

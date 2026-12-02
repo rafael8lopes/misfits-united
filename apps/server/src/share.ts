@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
-import { createGameServer } from './server';
+import { createGameServer, serverPort } from './server';
 import { findTunnelUrl, hostLink } from './tunnel';
 
-const PORT = Number(process.env['PORT'] ?? 2567);
+const PORT = serverPort();
 const PAGE = process.env['SPF_PAGE_URL'] ?? 'https://super-power-football.pages.dev/';
 const CLOUDFLARED = process.env['SPF_CLOUDFLARED'] ?? 'cloudflared';
 

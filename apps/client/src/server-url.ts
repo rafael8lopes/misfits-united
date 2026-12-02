@@ -1,6 +1,6 @@
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
+import { DEFAULT_SERVER_PORT, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
 
-const LOCAL_SERVER = 'ws://localhost:2567';
+const LOCAL_SERVER = `ws://localhost:${DEFAULT_SERVER_PORT}`;
 const TUNNEL_SUFFIX = '.trycloudflare.com';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 

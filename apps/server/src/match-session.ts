@@ -1,12 +1,12 @@
-import { CHARACTERS } from '@spf/content';
 import { buildSnapshot, encodeSnapshot, type InputMessage } from '@spf/protocol';
 import {
   BotDriver,
-  OUTFIELD_SLOTS,
-  Rng,
+  captureLooks,
+  lineupsFromPicks,
+  playerIndex,
   Simulation,
-  type Lineups,
   type PlayerCommand,
+  type PlayerLook,
   type SimEvent,
   type TeamId,
 } from '@spf/sim';
@@ -17,24 +17,6 @@ export interface MatchSetup {
   readonly seed: number;
   readonly matchSeconds: number;
   readonly seats: readonly Seat[];
-}
-
-/** Players are numbered team by team, five to a team, goalkeeper first. */
-const playerIndex = (team: TeamId, slot: number): number => team * (OUTFIELD_SLOTS + 1) + slot;
-
-/** Humans keep the characters they picked. Bots get the rest of the roster in a seed-dependent order. */
-export function lineupsFrom(seats: readonly Seat[], seed: number): Lineups {
-  const rng = new Rng(seed ^ 0x51ed270b);
-  const lineup = (team: TeamId): string[] => {
-    const chosen = seats.filter((seat) => seat.team === team);
-    const spare = CHARACTERS.map((character) => character.id).filter((id) => !chosen.some((seat) => seat.character === id));
-    for (let i = spare.length - 1; i > 0; i--) {
-      const j = Math.floor(rng.next() * (i + 1));
-      [spare[i], spare[j]] = [spare[j] as string, spare[i] as string];
-    }
-    return Array.from({ length: OUTFIELD_SLOTS }, (_, at) => chosen.find((seat) => seat.slot === at + 1)?.character ?? (spare.pop() as string));
-  };
-  return [lineup(0), lineup(1)];
 }
 
 interface Human {
@@ -56,10 +38,10 @@ export class MatchSession {
   private events: SimEvent[] = [];
 
   constructor(setup: MatchSetup) {
-    this.simulation = new Simulation({ seed: setup.seed, matchSeconds: setup.matchSeconds, lineups: lineupsFrom(setup.seats, setup.seed) });
+    this.simulation = new Simulation({ seed: setup.seed, matchSeconds: setup.matchSeconds, lineups: lineupsFromPicks(setup.seed, setup.seats) });
     this.bots = new BotDriver(setup.seed);
     for (const seat of setup.seats) {
-      this.humans.set(seat.clientId, { index: playerIndex(seat.team, seat.slot), team: seat.team, queue: new InputQueue() });
+      this.humans.set(seat.clientId, { index: playerIndex(this.simulation, seat.team, seat.slot), team: seat.team, queue: new InputQueue() });
     }
   }
 
@@ -77,8 +59,8 @@ export class MatchSession {
     return this.humans.get(clientId)?.index ?? null;
   }
 
-  looks(): { team: TeamId; keeper: boolean; characterId: string }[] {
-    return this.simulation.players.map((player) => ({ team: player.team, keeper: player.role === 'keeper', characterId: player.characterId }));
+  looks(): PlayerLook[] {
+    return captureLooks(this.simulation);
   }
 
   receive(clientId: string, input: InputMessage): void {

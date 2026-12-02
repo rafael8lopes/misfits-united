@@ -1,8 +1,5 @@
-import { createGameServer } from './server';
+import { createGameServer, serverPort } from './server';
 
-const DEFAULT_PORT = 2567;
-
-const port = Number(process.env['PORT'] ?? DEFAULT_PORT);
-
+const port = serverPort();
 await createGameServer().listen(port);
 console.log(`Super Power Football server listening on ws://localhost:${port}`);

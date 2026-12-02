@@ -3,7 +3,7 @@ import type { Phase, TeamId } from '@spf/sim';
 import { create } from 'zustand';
 import type { MatchResult } from './match-source';
 
-export type Screen = 'menu' | 'online' | 'lobby' | 'playing' | 'paused' | 'result';
+type Screen = 'menu' | 'online' | 'lobby' | 'playing' | 'paused' | 'result';
 
 /** The human's formation slot (1 to 4), or random. The keeper is always a bot. */
 export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
@@ -43,7 +43,7 @@ export interface HudState {
 }
 
 /** The connection to a friends' room, from the menu to the end of the last match. */
-export interface OnlineState {
+interface OnlineState {
   readonly connecting: boolean;
   /** Something to tell the player, such as why a room could not be joined. */
   readonly error: string | null;
@@ -110,3 +110,7 @@ export const useGame = create<GameStore>((set) => ({
   setNotice: (notice) => set({ notice }),
 }));
 
+
+/** Whether this player hosts the room they are in. */
+export const isHost = ({ lobby, clientId }: OnlineState): boolean =>
+  lobby?.members.some((member) => member.host && member.clientId === clientId) ?? false;

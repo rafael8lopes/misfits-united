@@ -1,6 +1,6 @@
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { ROOM_NAME } from '@spf/protocol';
+import { DEFAULT_SERVER_PORT, ROOM_NAME } from '@spf/protocol';
 import { GameRoom } from './game-room';
 
 export function createGameServer(): Server {
@@ -8,3 +8,6 @@ export function createGameServer(): Server {
   server.define(ROOM_NAME, GameRoom);
   return server;
 }
+
+/** The port from `PORT`, or the default one the page expects in development. */
+export const serverPort = (): number => Number(process.env['PORT'] ?? DEFAULT_SERVER_PORT);

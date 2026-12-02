@@ -1,6 +1,6 @@
 import type { Game } from '../game';
 import type { Online } from '../online';
-import { useGame } from '../store';
+import { isHost, useGame } from '../store';
 
 export function PauseOverlay({ game }: { game: Game }) {
   return (
@@ -23,11 +23,11 @@ function headline(winner: number | null, team: number, spectating: boolean): str
 export function ResultScreen({ game, online }: { game: Game; online: Online }) {
   const result = useGame((state) => state.result);
   const { team, spectating } = useGame((state) => state.hud);
-  const lobby = useGame((state) => state.online.lobby);
-  const clientId = useGame((state) => state.online.clientId);
+  const connection = useGame((state) => state.online);
   if (!result) return null;
 
-  const host = lobby?.members.some((member) => member.host && member.clientId === clientId) ?? false;
+  const { lobby } = connection;
+  const host = isHost(connection);
   return (
     <div className="screen overlay" data-testid="result">
       <h1>{headline(result.winner, team, spectating)}</h1>
