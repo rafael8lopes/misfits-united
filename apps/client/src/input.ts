@@ -20,22 +20,30 @@ const HANDLED = new Set<string>([...Object.values(MOVE_KEYS).flat(), ...SPRINT_K
 
 /** Turns held keys into the simulation's per-tick command. Keys are fixed for now; rebinding arrives in M7. */
 export class KeyboardInput {
+  private enabled = false;
   private readonly held = new Set<string>();
   /** Keys pressed since the last read, so a tap shorter than one simulation tick still counts. */
   private readonly tapped = new Set<string>();
 
   constructor(target: Window) {
     target.addEventListener('keydown', (event) => {
-      if (!HANDLED.has(event.code)) return;
+      if (!this.enabled || !HANDLED.has(event.code)) return;
       event.preventDefault();
       this.held.add(event.code);
       this.tapped.add(event.code);
     });
     target.addEventListener('keyup', (event) => this.held.delete(event.code));
-    target.addEventListener('blur', () => {
-      this.held.clear();
-      this.tapped.clear();
-    });
+    target.addEventListener('blur', () => this.clear());
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) this.clear();
+  }
+
+  private clear(): void {
+    this.held.clear();
+    this.tapped.clear();
   }
 
   read(): PlayerCommand {

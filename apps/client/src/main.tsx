@@ -1,5 +1,5 @@
 import type { Scene } from '@babylonjs/core';
-import { DEFAULT_ARENA } from '@spf/sim';
+import { DEFAULT_STADIUM } from '@spf/content';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createCamera } from './camera';
@@ -30,9 +30,12 @@ async function boot(): Promise<void> {
   const preferWebGPU = new URLSearchParams(window.location.search).get('renderer') === 'webgpu';
   const { engine, renderer } = await createEngine(canvas, preferWebGPU);
 
-  const scene = buildPitchScene(engine, DEFAULT_ARENA);
+  const scene = buildPitchScene(engine, DEFAULT_STADIUM);
   const camera = createCamera(scene);
   const input = new KeyboardInput(window);
+  useGame.subscribe((state, previous) => {
+    if (state.screen !== previous.screen) input.setEnabled(state.screen === 'playing');
+  });
   const game = new Game(engine, scene, camera, input);
   const online = new Online(game);
   // A friend's invite link opens straight on the join form.

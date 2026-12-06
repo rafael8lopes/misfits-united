@@ -5,6 +5,8 @@ const SERVER = 'ws://localhost:2568';
 const SLOW_SERVER = 'ws://localhost:2569';
 /** As long as a nickname may be. */
 const HOST = 'Hosty McHostface 123';
+const READY_BACKGROUND = 'rgb(27, 88, 62)';
+const UNREADY_BACKGROUND = 'rgb(113, 45, 56)';
 
 async function open(browser: Browser, query: string, server = SERVER): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -17,7 +19,9 @@ async function open(browser: Browser, query: string, server = SERVER): Promise<P
 async function createRoom(browser: Browser, server = SERVER): Promise<{ host: Page; code: string }> {
   const host = await open(browser, '', server);
   await host.getByRole('button', { name: 'Play with friends' }).click();
-  await host.getByRole('textbox', { name: 'Nickname' }).fill(HOST);
+  const nickname = host.getByRole('textbox', { name: 'Nickname' });
+  await nickname.pressSequentially(HOST);
+  await expect(nickname).toHaveValue(HOST);
   await host.getByRole('button', { name: 'Create room' }).click();
   await expect(host.getByTestId('lobby')).toBeVisible();
   return { host, code: (await host.getByTestId('room-code').textContent()) ?? '' };
@@ -54,17 +58,43 @@ test.describe('online', () => {
     const { host, code } = await createRoom(browser);
     expect(code).toMatch(/^[A-Z2-9]{4}$/);
     const friend = await joinRoom(browser, code);
-    await expect(host.getByTestId('members')).toHaveText(`${HOST} (host), Friendly`);
+    const members = host.getByTestId('members');
+    const unseatedHost = members.getByRole('listitem').filter({ hasText: HOST });
+    const unseatedFriend = members.getByRole('listitem').filter({ hasText: 'Friendly' });
+    const homeSeat = host.getByTestId('seat-0-1');
+    const awaySeat = host.getByTestId('seat-1-1');
+    const kickoff = host.getByRole('button', { name: 'Kick off' });
+    const ready = friend.getByRole('button', { name: 'Ready', exact: true });
 
-    await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
+    await expect(unseatedHost).toContainText(`${HOST} (host)`);
+    await expect(unseatedHost).toHaveCSS('background-color', READY_BACKGROUND);
+    await expect(unseatedFriend).toContainText('Not ready');
+    await expect(unseatedFriend).toHaveCSS('background-color', UNREADY_BACKGROUND);
+
+    await homeSeat.getByRole('button', { name: 'Sit here' }).click();
     await expect(friend.getByTestId('seat-0-1')).toContainText(HOST);
+    await expect(unseatedHost).toHaveCount(0);
+    await expect(homeSeat).toHaveCSS('background-color', READY_BACKGROUND);
     // Two players cannot take one seat.
     await expect(friend.getByTestId('seat-0-1').getByRole('button')).toHaveCount(0);
-    await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
-    await expect(host.getByTestId('seat-1-1')).toContainText('Friendly');
-    await expect(friend.getByRole('button', { name: 'Kick off' })).toHaveCount(0);
+    await expect(kickoff).toBeDisabled();
+    await ready.click();
+    await expect(unseatedFriend).toContainText('Ready');
+    await expect(unseatedFriend).toHaveCSS('background-color', READY_BACKGROUND);
 
-    await host.getByRole('button', { name: 'Kick off' }).click();
+    await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
+    await expect(awaySeat).toContainText('Friendly');
+    await expect(awaySeat).toHaveCSS('background-color', READY_BACKGROUND);
+    await expect(members).toHaveCount(0);
+
+    await expect(friend.getByRole('button', { name: 'Kick off' })).toHaveCount(0);
+    await expect(kickoff).toBeEnabled();
+    await friend.getByRole('button', { name: 'Unready' }).click();
+    await expect(awaySeat).toContainText('Not ready');
+    await expect(awaySeat).toHaveCSS('background-color', UNREADY_BACKGROUND);
+    await expect(kickoff).toBeDisabled();
+    await ready.click();
+    await kickoff.click();
     for (const page of [host, friend]) {
       await expect(page.getByTestId('scoreboard')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('scoreboard')).toContainText('(you)');
@@ -87,10 +117,17 @@ test.describe('online', () => {
     await expect(host.getByTestId('lobby')).toBeVisible();
     await expect(friend.getByTestId('lobby')).toBeVisible();
     await expect(friend.getByTestId('seat-1-1')).toContainText('Friendly');
+    await expect(kickoff).toBeDisabled();
+    await expect(ready).toBeVisible();
+    await expect(awaySeat).toHaveCSS('background-color', UNREADY_BACKGROUND);
 
+    await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Stand up' }).click();
+    await expect(unseatedFriend).toHaveCSS('background-color', UNREADY_BACKGROUND);
+    await expect(awaySeat).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await friend.getByRole('button', { name: 'Leave room' }).click();
-    await expect(friend.getByRole('button', { name: 'Kick off' })).toBeVisible();
-    await expect(host.getByTestId('members')).toHaveText(`${HOST} (host)`);
+    await expect(friend.getByRole('button', { name: 'Play with friends' })).toBeVisible();
+    await expect(members).toHaveCount(0);
+    await expect(kickoff).toBeEnabled();
   });
 
   test('refuses a server the link names that is not a Cloudflare tunnel', async ({ page }) => {
@@ -108,6 +145,7 @@ test.describe('online', () => {
     await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
     await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
     await expect(host.getByTestId('seat-1-1')).toContainText('Friendly');
+    await friend.getByRole('button', { name: 'Ready', exact: true }).click();
     await host.getByRole('button', { name: 'Kick off' }).click();
 
     await expect(host.getByTestId('scoreboard')).toBeVisible({ timeout: 15_000 });

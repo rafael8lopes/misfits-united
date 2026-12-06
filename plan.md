@@ -2,7 +2,7 @@
 
 A fast, arcade-style 5v5 browser football game with stylized characters, super powers and online play. Inspired by the feel of arcade football games such as Mario Strikers, with entirely original characters, branding and assets.
 
-Status: **M0–M4 are built and have been played with a friend.** M4f (prediction) is skipped. v1 is M0–M4 plus the finish line in 5.5; M5–M8 (art, stadiums, accounts, launch) have not started. What was built and the choices made while building it are in [docs/status.md](docs/status.md).
+Status: **M0–M4 are built and have been played with a friend.** M4f (prediction) is skipped. v1 is M0–M4 plus the finish line in 5.5; M6 has a default stadium preset. The remaining M5–M8 work covers art, stadiums, accounts and launch. What was built and the choices made while building it are in [docs/status.md](docs/status.md).
 
 ## 1. Goals and non-goals
 
@@ -143,6 +143,10 @@ A stadium is a validated data file, not code. Customizable fields:
 - Theme: skybox, lighting, time of day, weather, crowd and banner colours.
 - Pickup spawn rates.
 
+Club Ground is the default preset. Its arena dimensions drive both physics and rendering, and its stand colour is part of the preset.
+
+- [ ] **M6 — Stadium selection.** Add two more presets and a pre-match picker for local players and online hosts. Carry the selected stadium ID into the match, share it with guests and reuse it for rematches.
+
 Three preset stadiums ship with M6. A stadium editor screen lets players save their own presets. Because accounts come after stadiums (M7), M6 saves presets in the browser and the host's chosen stadium travels with the room; M7 adds saving them to an account.
 
 ### 3.8 Camera
@@ -271,7 +275,7 @@ Each milestone ends with something playable. Art runs as a parallel track, so ga
 | M4 | Online multiplayer | Private rooms for friends, server-run match, bots filling empty slots, simple snapshot netcode (see 5.4). | Friends join from a link and finish a full match, with two browsers also tested at 100 ms simulated latency. | XL | Built (M4f skipped, M4g in 5.5) |
 | — | v1 finish line | Reconnect, a small polish list, the R5 spike, measuring the targets, the friends playtest (see 5.5). | The playtest criteria in 5.5 are met. | M | Not started |
 | M5 | Art, audio and polish | Final characters and animations, toon shading, effects, crowd, music and sound, menus, onboarding, settings. | No placeholder assets remain and a new player can finish the tutorial unaided. | XL | Not started |
-| M6 | Stadiums | Stadium schema, three presets, editor screen, presets saved in the browser, the host's stadium sent with the room, surface effects. | A player can create a stadium, save it and host a match in it. | M | Not started |
+| M6 | Stadiums | Stadium schema, three presets, editor screen, presets saved in the browser, the host's stadium sent with the room, surface effects. | A player can create a stadium, save it and host a match in it. | M | Default preset built | |
 | M7 | Accounts and rankings | Supabase auth, profiles, match history, ratings, leaderboard, ranked queue, saving stadium presets to an account. | A ranked result appears in both players' history and on the leaderboard. | M | Not started |
 | M8 | Beta and launch | Load and soak testing, balance pass, performance pass, error reporting, production deploy. | Performance and stability targets in section 7 are met. | M | Not started |
 

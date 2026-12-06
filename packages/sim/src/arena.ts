@@ -1,24 +1,12 @@
+import { DEFAULT_STADIUM, type StadiumDef } from '@spf/content';
+
 /**
  * Arena geometry in metres. X runs across the pitch, Z along it and Y is up.
  * Team 0 defends the -Z goal and attacks +Z; team 1 is the opposite.
  */
-export interface ArenaConfig {
-  readonly halfWidth: number;
-  readonly halfLength: number;
-  readonly goalHalfWidth: number;
-  readonly goalHeight: number;
-  readonly goalDepth: number;
-  readonly ceilingHeight: number;
-}
+export type ArenaConfig = Readonly<StadiumDef['arena']>;
 
-export const DEFAULT_ARENA: ArenaConfig = {
-  halfWidth: 20,
-  halfLength: 32,
-  goalHalfWidth: 4,
-  goalHeight: 2.6,
-  goalDepth: 2.5,
-  ceilingHeight: 14,
-};
+export const DEFAULT_ARENA: ArenaConfig = DEFAULT_STADIUM.arena;
 
 /** Axis-aligned static box. */
 export interface Box {

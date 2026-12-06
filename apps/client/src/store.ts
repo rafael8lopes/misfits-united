@@ -31,7 +31,7 @@ export interface HudState {
   readonly health: number;
   readonly charge: number;
   readonly down: boolean;
-  /** Frozen after a missed tackle. */
+  /** Frozen after a missed slide. */
   readonly frozen: boolean;
   /** Formation slot the human plays, for the label. */
   readonly slot: number;

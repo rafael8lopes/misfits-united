@@ -6,6 +6,7 @@ import {
   MESSAGE,
   PROTOCOL_VERSION,
   ProtocolError,
+  ReadySchema,
   SeatSchema,
   SettingsSchema,
   type ErrorMessage,
@@ -77,6 +78,7 @@ export class RoomCore {
   /** The connection is lost but the member may come back: the seat stays theirs and a bot plays it meanwhile. */
   disconnect(clientId: string): void {
     this.session?.setAway(clientId);
+    if (this.lobby.clearReady(clientId) && this.lobby.status === 'lobby') this.broadcastLobby();
   }
 
   /** A member whose connection dropped is back. They get the match start and the current picture again. */
@@ -95,7 +97,7 @@ export class RoomCore {
 
     if (this.session && this.lobby.status === 'playing' && this.session.playing === 0) {
       this.session = null;
-      this.lobby.abandon();
+      this.lobby.returnToLobby();
     }
     this.broadcastLobby();
   }
@@ -147,6 +149,10 @@ export class RoomCore {
       case MESSAGE.settings: {
         const settings = SettingsSchema.safeParse(payload);
         return settings.success ? this.lobby.setMatchSeconds(clientId, settings.data) : INVALID;
+      }
+      case MESSAGE.ready: {
+        const ready = ReadySchema.safeParse(payload);
+        return ready.success ? this.lobby.setReady(clientId, ready.data.ready) : INVALID;
       }
       case MESSAGE.start: {
         const started = this.lobby.start(clientId);

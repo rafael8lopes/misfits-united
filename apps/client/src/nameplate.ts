@@ -26,8 +26,6 @@ export class Nameplate {
     this.texture.hasAlpha = true;
     const context = this.texture.getContext();
     context.clearRect(0, 0, width, TEXTURE_HEIGHT);
-    context.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    context.fillRect(0, 0, width, TEXTURE_HEIGHT);
     context.font = FONT;
     context.lineWidth = 8;
     context.strokeStyle = 'black';

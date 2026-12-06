@@ -5,13 +5,18 @@ import {
   DirectionalLight,
   DynamicTexture,
   HemisphericLight,
+  Matrix,
   MeshBuilder,
+  Quaternion,
   Scene,
   type StandardMaterial,
   Vector3,
+  VertexBuffer,
 } from '@babylonjs/core';
+import type { StadiumDef } from '@spf/content';
 import { KEEPER, type ArenaConfig } from '@spf/sim';
 import { Materials } from './materials';
+import { buildStadium } from './stadium';
 
 const LINE_HEIGHT = 0.02;
 const BOARD_HEIGHT = 1.2;
@@ -27,13 +32,74 @@ function circlePoints(radius: number, segments: number): Vector3[] {
 }
 
 function stripedGrass(arena: ArenaConfig, scene: Scene, materials: Materials): StandardMaterial {
-  const stripes = Math.ceil((arena.halfLength * 2) / STRIPE_LENGTH);
-  const texture = new DynamicTexture('grass-stripes', { width: 8, height: stripes * 8 }, scene, false);
-  const context = texture.getContext();
-  for (let i = 0; i < stripes; i++) {
-    context.fillStyle = i % 2 === 0 ? '#2f8f43' : '#38a04d';
-    context.fillRect(0, i * 8, 8, 8);
+  const size = 1024;
+  const texture = new DynamicTexture('pitch-turf', size, scene, true);
+  const ctx = texture.getContext();
+  let seed = 7391;
+  function random(): number {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
   }
+
+  // Blend neighbouring mower passes through a narrow feathered edge.
+  const passes = Math.max(1, Math.round((2 * arena.halfLength) / STRIPE_LENGTH));
+  const grass = ctx.createLinearGradient(0, 0, 0, size);
+  for (let pass = 0; pass < passes; pass++) {
+    const tone = pass % 2 === 0 ? '#3d8145' : '#488e4c';
+    grass.addColorStop((pass + 0.035) / passes, tone);
+    grass.addColorStop((pass + 0.965) / passes, tone);
+  }
+  ctx.fillStyle = grass;
+  ctx.fillRect(0, 0, size, size);
+
+  // Paint in pitch metres so the patches and individual blades keep their proportions.
+  ctx.save();
+  ctx.translate(size / 2, size / 2);
+  ctx.scale(size / (2 * arena.halfWidth), size / (2 * arena.halfLength));
+  function patch(x: number, z: number, radiusX: number, radiusZ: number, tint: string): void {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(radiusX, radiusZ);
+    const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fade.addColorStop(0, tint);
+    fade.addColorStop(1, 'transparent');
+    ctx.fillStyle = fade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
+  for (let i = 0; i < 850; i++) {
+    const x = (random() * 2 - 1) * arena.halfWidth;
+    const z = (random() * 2 - 1) * arena.halfLength;
+    patch(x, z, 0.4 + random() * 2.4, 0.6 + random() * 2.2,
+      i % 2 ? 'rgba(144,155,68,0.22)' : 'rgba(21,83,56,0.22)');
+  }
+
+  // Keep the most visible wear where keepers plant their feet and at kick-off.
+  for (const z of [-arena.halfLength, 0, arena.halfLength]) {
+    const spread = z === 0 ? 1.15 : arena.goalHalfWidth * 0.75;
+    for (let i = 0; i < 40; i++) {
+      patch(z === 0 ? (random() - 0.5) * spread : (random() * 2 - 1) * spread,
+        z - Math.sign(z) * random() * 1.4 + (random() - 0.5) * 0.6,
+        0.2 + random() * 0.9, 0.18 + random() * 0.55, 'rgba(165,141,83,0.19)');
+    }
+  }
+
+  for (const tint of ['rgba(195,201,118,0.28)', 'rgba(12,66,42,0.24)']) {
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = 0.035;
+    for (let batch = 0; batch < 24; batch++) {
+      ctx.beginPath();
+      for (let blade = 0; blade < 1000; blade++) {
+        const x = (random() * 2 - 1) * arena.halfWidth;
+        const z = (random() * 2 - 1) * arena.halfLength;
+        ctx.moveTo(x, z);
+        ctx.lineTo(x + (random() - 0.5) * 0.10, z + 0.05 + random() * 0.10);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
   texture.update();
 
   return materials.create('grass', (m) => {
@@ -91,38 +157,87 @@ function buildBoards(arena: ArenaConfig, scene: Scene, materials: Materials): vo
   }
 }
 
-function buildGoals(arena: ArenaConfig, scene: Scene, materials: Materials): void {
+function buildGoals(arena: ArenaConfig, scene: Scene, materials: Materials, turf: StandardMaterial): void {
   const { halfLength: l, goalHalfWidth: gw, goalHeight: gh, goalDepth: gd } = arena;
   const frame = materials.flat('goal-frame', Color3.White());
-  const net = materials.create('goal-net', (m) => {
-    m.diffuseColor = Color3.White();
-    m.emissiveColor = new Color3(0.6, 0.6, 0.6);
-    m.wireframe = true;
-  });
+  const steel = materials.flat('goal-hardware', Color3.FromHexString('#8496a5'));
+  const hardware: number[] = [];
+  function tube(start: Vector3, end: Vector3, diameter: number): void {
+    const axis = end.subtract(start);
+    const rotation = Quaternion.Identity();
+    Quaternion.FromUnitVectorsToRef(Vector3.Up(), axis.normalizeToNew(), rotation);
+    const scale = new Vector3(diameter, axis.length(), diameter);
+    hardware.push(...Matrix.Compose(scale, rotation, Vector3.Center(start, end)).asArray());
+  }
 
-  const post = (name: string, x: number, z: number): void => {
-    const mesh = MeshBuilder.CreateCylinder(name, { diameter: 0.18, height: gh }, scene);
-    mesh.position.set(x, gh / 2, z);
-    mesh.material = frame;
-  };
-
+  // Match the collision box, leaving the mouth open. Only the interior cords sag.
+  const across = Math.max(2, Math.round((gw * 2) / 0.24));
+  const rows = Math.max(2, Math.round(gh / 0.24));
+  const deep = Math.max(2, Math.round(gd / 0.24));
   for (const side of [-1, 1]) {
-    const z = side * l;
-    post(`post-${side}-l`, -gw, z);
-    post(`post-${side}-r`, gw, z);
+    const point = (x: number, y: number, depth: number) => new Vector3(x, y, side * (l + depth));
+    const lines: Vector3[][] = [];
+    const grass = MeshBuilder.CreateGround(`goal-turf-${side}`, { width: gw * 2, height: gd }, scene);
+    grass.position.copyFrom(point(0, 0, gd / 2));
+    // Mirror the adjacent strip of grass over the goal line to continue its wear pattern.
+    const u = gw / (2 * arena.halfWidth);
+    const v = gd / (2 * l);
+    const back = side > 0 ? 1 - v : 0;
+    const front = side > 0 ? 1 : v;
+    grass.setVerticesData(VertexBuffer.UVKind, [0.5 - u, back, 0.5 + u, back, 0.5 - u, front, 0.5 + u, front]);
+    grass.material = turf;
 
+    for (const x of [-gw, gw]) {
+      const post = MeshBuilder.CreateCylinder(`post-${side}-${x < 0 ? 'l' : 'r'}`, { diameter: 0.18, height: gh }, scene);
+      post.position.copyFrom(point(x, gh / 2, 0));
+      post.material = frame;
+      tube(point(x, 0, 0), point(x, 0.13, 0), 0.23);
+      tube(point(x, 0.04, 0), point(x, 0.04, gd), 0.08);
+      tube(point(x, 0, gd), point(x, gh, gd), 0.065);
+      tube(point(x, gh, 0), point(x, gh, gd), 0.065);
+      tube(point(x, gh * 0.76, gd), point(x, gh, gd * 0.76), 0.05);
+      tube(point(x, 0, gd), point(x, 0.09, gd), 0.25);
+      for (let row = 1; row < rows; row++) {
+        const y = gh * row / rows;
+        lines.push([point(x, y, 0), point(x, y, gd)]);
+      }
+    }
     const bar = MeshBuilder.CreateCylinder(`bar-${side}`, { diameter: 0.18, height: gw * 2 }, scene);
     bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, gh, z);
+    bar.position.copyFrom(point(0, gh, 0));
     bar.material = frame;
+    for (const y of [0.04, gh]) tube(point(-gw, y, gd), point(gw, y, gd), 0.065);
 
-    const netMesh = MeshBuilder.CreateBox(`net-${side}`, { width: gw * 2, height: gh, depth: gd }, scene);
-    netMesh.position.set(0, gh / 2, side * (l + gd / 2));
-    netMesh.material = net;
+    const roof: Vector3[][] = [];
+    for (let i = 0; i <= deep; i++) {
+      const depth = gd * i / deep;
+      const sag = 0.12 * Math.sin(Math.PI * i / deep);
+      const strand = Array.from({ length: across + 1 }, (_, j) =>
+        point(gw * (2 * j / across - 1), gh - sag * Math.sin(Math.PI * j / across), depth));
+      roof.push(strand);
+      if (i > 0 && i < deep) lines.push([point(-gw, 0, depth), ...strand, point(gw, 0, depth)]);
+    }
+    for (let j = 1; j < across; j++) {
+      const x = gw * (2 * j / across - 1);
+      lines.push([...roof.map(strand => strand[j]!), point(x, 0, gd)]);
+    }
+    for (let row = 1; row < rows; row++) {
+      const y = gh * row / rows;
+      lines.push([point(-gw, y, gd), point(gw, y, gd)]);
+    }
+    const net = MeshBuilder.CreateLineSystem(`net-${side}`, { lines, useVertexAlpha: true }, scene);
+    net.color = new Color3(0.88, 0.93, 0.95);
+    net.alpha = 0.55;
+    net.isPickable = false;
   }
+  const supports = MeshBuilder.CreateCylinder('goal-supports', { diameter: 1, height: 1, tessellation: 12 }, scene);
+  supports.material = steel;
+  supports.thinInstanceSetBuffer('matrix', new Float32Array(hardware), 16, true);
+  supports.isPickable = false;
 }
 
-export function buildPitchScene(engine: AbstractEngine, arena: ArenaConfig): Scene {
+export function buildPitchScene(engine: AbstractEngine, stadium: StadiumDef): Scene {
+  const arena = stadium.arena;
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.04, 0.06, 0.1, 1);
 
@@ -134,10 +249,12 @@ export function buildPitchScene(engine: AbstractEngine, arena: ArenaConfig): Sce
   const ground = MeshBuilder.CreateGround('pitch', { width: arena.halfWidth * 2, height: arena.halfLength * 2 }, scene);
   // The pitch lives as long as the scene, so these materials are never disposed separately.
   const materials = new Materials(scene);
-  ground.material = stripedGrass(arena, scene, materials);
+  const turf = stripedGrass(arena, scene, materials);
+  ground.material = turf;
 
   buildMarkings(arena, scene);
   buildBoards(arena, scene, materials);
-  buildGoals(arena, scene, materials);
+  buildGoals(arena, scene, materials, turf);
+  buildStadium(stadium, scene, materials);
   return scene;
 }

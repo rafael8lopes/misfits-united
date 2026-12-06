@@ -24,6 +24,7 @@ export interface Palette {
 export interface CharacterLook {
   readonly palette: Palette;
   readonly crest: Crest;
+  readonly keeper?: boolean;
   /** 1 is average. Wider for strong and tough characters. */
   readonly bulk: number;
   /** 1 is average. Taller for fast characters. */
@@ -104,32 +105,49 @@ export class CharacterModel {
     this.body = new TransformNode(`${name}-body`, scene);
     this.body.parent = this.root;
 
-    const sock = this.materials.flat('sock', Color3.White());
-    const boot = this.materials.flat('boot', new Color3(0.12, 0.12, 0.14));
-
+    const tank = look.crest === 'flat';
+    const defender = look.crest === 'beanie';
     const leg = (side: -1 | 1): TransformNode => {
-      const pivot = this.pivot(`${name}-leg`, side * 0.2 * bulk, HIP_HEIGHT);
-      this.box(`${name}-shin`, pivot, [0.26, 0.7, 0.28], [0, -0.35, 0], sock);
-      this.box(`${name}-boot`, pivot, [0.3, 0.16, 0.44], [0, -0.77, 0.07], boot);
+      const pivot = this.pivot(`${name}-leg`, side * (defender ? 0.25 : 0.21) * bulk, HIP_HEIGHT);
+      this.round('thigh', pivot, [0.31 * bulk, 0.43, 0.35], [0, -0.1, 0], palette.shorts);
+      this.round('sock', pivot, [0.25, 0.56, 0.26], [0, -0.47, 0], palette.kit);
+      if (defender) this.box('ice-guard', pivot, [0.24, 0.34, 0.09], [0, -0.48, 0.1], palette.hair);
+      this.round('cleat', pivot, [0.33, 0.22, 0.53], [0, -0.74, 0.09], palette.shorts);
       return pivot;
     };
     const arm = (side: -1 | 1): TransformNode => {
-      const pivot = this.pivot(`${name}-arm`, side * 0.52 * bulk, SHOULDER_HEIGHT);
-      this.box(`${name}-sleeve`, pivot, [0.22, 0.65, 0.22], [0, -0.32, 0], palette.kit);
+      const pivot = this.pivot(`${name}-arm`, side * 0.46 * bulk, SHOULDER_HEIGHT);
+      const girth = tank ? 0.39 : 0.27;
+      this.round('sleeve', pivot, [girth + 0.06, 0.38, girth + 0.04], [0, -0.07, 0], palette.kit);
+      this.round('forearm', pivot, [girth, 0.47, girth], [0, -0.36, 0.045], palette.head);
+      if (tank || look.keeper) {
+        this.round('wrist-wrap', pivot, [girth + 0.04, 0.25, girth + 0.04], [0, -0.49, 0.06], palette.hair);
+      }
+      this.round('hand', pivot, [girth, look.keeper ? 0.32 : 0.24, girth], [0, -0.58, 0.11], look.keeper ? palette.shorts : palette.head);
       return pivot;
     };
     this.legs = [leg(-1), leg(1)];
     this.arms = [arm(-1), arm(1)];
 
-    this.box(`${name}-shorts`, this.body, [0.8 * bulk, 0.34, 0.5], [0, 0.95, 0], palette.shorts);
-    this.box(`${name}-torso`, this.body, [0.86 * bulk, 0.72, 0.52], [0, 1.28, 0], palette.kit);
-
-    const head = MeshBuilder.CreateSphere(`${name}-head`, { diameter: 0.7, segments: 12 }, scene);
-    head.parent = this.body;
-    head.position.set(0, 1.95, 0);
-    head.material = palette.head;
-    this.outline(head);
-    this.box(`${name}-nose`, head, [0.14, 0.14, 0.14], [0, -0.02, 0.35], palette.head);
+    this.round('shorts', this.body, [0.84 * bulk, 0.48, 0.55], [0, 0.94, 0], palette.shorts);
+    const jersey = MeshBuilder.CreateCylinder(`${name}-jersey`, {
+      diameterTop: 1.02 * bulk, diameterBottom: 0.72 * bulk, height: 0.67, tessellation: 8,
+    }, scene);
+    jersey.scaling.z = 0.64;
+    jersey.parent = this.body;
+    jersey.position.y = 1.32;
+    jersey.material = palette.kit;
+    this.outline(jersey);
+    for (const side of [-1, 1]) {
+      const stripe = this.box('jersey-sash', this.body, [0.17, 0.65, 0.08], [0, 1.32, side * 0.26 * bulk], palette.hair);
+      stripe.rotation.set(side * 0.13, 0, -0.53);
+    }
+    const head = this.round(`${name}-head`, this.body, [0.71, 0.75, 0.69], [0, 1.94, 0], palette.head);
+    this.round('nose', head, [0.13, 0.13, 0.17], [0, -0.035, 0.32], palette.head);
+    for (const side of [-1, 1]) {
+      const brow = this.box('brow', head, [0.13, 0.048, 0.06], [side * 0.14, 0.065, 0.303], palette.shorts);
+      brow.rotation.z = side * 0.22;
+    }
     this.addCrest(scene, head, look.crest, palette.hair, name);
 
     this.shieldBubble = MeshBuilder.CreateSphere(`${name}-shield`, { diameter: 2.6, segments: 16 }, scene);
@@ -311,6 +329,20 @@ export class CharacterModel {
     return node;
   }
 
+  private round(
+    name: string, parent: TransformNode, size: readonly [number, number, number],
+    position: readonly [number, number, number], material: StandardMaterial,
+  ): Mesh {
+    const mesh = MeshBuilder.CreateSphere(name, {
+      diameterX: size[0], diameterY: size[1], diameterZ: size[2], segments: 6,
+    }, this.root.getScene());
+    mesh.parent = parent;
+    mesh.position.set(...position);
+    mesh.material = material;
+    this.outline(mesh);
+    return mesh;
+  }
+
   private box(
     name: string,
     parent: TransformNode | Mesh,
@@ -343,26 +375,38 @@ export class CharacterModel {
       this.outline(mesh);
     };
 
+    // Tapered locks project beyond the skull so the cut reads from the overhead camera.
+    const lock = (x: number, y: number, z: number, length: number, pitch: number, roll: number): void => {
+      add(MeshBuilder.CreateCylinder(`${name}-lock`, {
+        diameterTop: 0, diameterBottom: 0.33, height: length, tessellation: 4,
+      }, scene), x, y, z, pitch, roll);
+    };
     switch (crest) {
       case 'spikes':
-        for (const x of [-0.17, 0, 0.17]) {
-          add(MeshBuilder.CreateCylinder(`${name}-spike`, { diameterTop: 0, diameterBottom: 0.2, height: 0.42, tessellation: 6 }, scene), x, 0.42, 0, 0, -x);
-        }
+        this.round('flame-crown', head, [0.75, 0.46, 0.78], [0, 0.17, -0.07], material);
+        for (const side of [-1, 1]) lock(side * 0.28, 0.08, -0.28, 0.82, -2.05, side * 0.55);
+        lock(0, 0.29, -0.34, 0.76, -1.32, 0);
         break;
       case 'bolt':
-        add(MeshBuilder.CreateCylinder(`${name}-bolt`, { diameterTop: 0, diameterBottom: 0.34, height: 0.7, tessellation: 5 }, scene), 0, 0.38, -0.25, -1.1);
+        this.round('swept-fringe', head, [0.73, 0.38, 0.71], [0, 0.21, 0], material);
+        lock(0.13, 0.42, -0.16, 0.74, -0.86, -0.56);
+        lock(-0.15, 0.31, -0.26, 0.68, -1.18, 0.46);
         break;
       case 'flat':
-        add(MeshBuilder.CreateBox(`${name}-flat`, { width: 0.5, height: 0.16, depth: 0.5 }, scene), 0, 0.36, 0);
+        add(MeshBuilder.CreateCylinder(`${name}-flat-top`, {
+          diameterTop: 0.93, diameterBottom: 0.76, height: 0.29, tessellation: 4,
+        }, scene), 0, 0.26, 0);
         break;
       case 'halo':
-        add(MeshBuilder.CreateTorus(`${name}-halo`, { diameter: 0.6, thickness: 0.07, tessellation: 24 }, scene), 0, 0.6, 0);
+        this.round('bob', head, [0.83, 0.72, 0.66], [0, 0.05, -0.13], material);
+        this.round('side-fringe', head, [0.29, 0.54, 0.36], [-0.28, 0.02, 0.12], material);
+        add(MeshBuilder.CreateTorus(`${name}-halo`, { diameter: 0.91, thickness: 0.085, tessellation: 24 }, scene), 0, 0.57, 0, 0.14, -0.16);
         break;
-      case 'beanie': {
-        add(MeshBuilder.CreateSphere(`${name}-beanie`, { diameter: 0.76, segments: 10, slice: 0.5 }, scene), 0, 0.08, 0);
-        add(MeshBuilder.CreateSphere(`${name}-pom`, { diameter: 0.2, segments: 8 }, scene), 0, 0.46, 0);
+      case 'beanie':
+        this.round('knit-cap', head, [0.76, 0.59, 0.76], [0, 0.17, 0], material);
+        add(MeshBuilder.CreateCylinder(`${name}-cuff`, { diameter: 0.78, height: 0.14, tessellation: 12 }, scene), 0, 0.14, 0);
+        this.round('pom', head, [0.29, 0.29, 0.29], [0, 0.50, -0.06], material);
         break;
-      }
       case 'none':
         break;
     }

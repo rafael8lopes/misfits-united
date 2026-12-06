@@ -13,6 +13,7 @@ export const MESSAGE = {
   seat: 'seat',
   leaveSeat: 'leaveSeat',
   settings: 'settings',
+  ready: 'ready',
   start: 'start',
   rematch: 'rematch',
   input: 'input',
@@ -49,11 +50,14 @@ export type SeatChoice = z.infer<typeof SeatSchema>;
 export const SettingsSchema = z.object({ matchSeconds: z.literal(MATCH_SECONDS) });
 export type Settings = z.infer<typeof SettingsSchema>;
 
+export const ReadySchema = z.object({ ready: z.boolean() });
+
 /** Messages a client may send, by name, with the shape the server accepts. */
 export const CLIENT_MESSAGES = {
   [MESSAGE.seat]: SeatSchema,
   [MESSAGE.leaveSeat]: z.object({}),
   [MESSAGE.settings]: SettingsSchema,
+  [MESSAGE.ready]: ReadySchema,
   [MESSAGE.start]: z.object({}),
   [MESSAGE.rematch]: z.object({}),
 } as const;
@@ -63,6 +67,7 @@ export interface SeatInfo {
   readonly slot: number;
   /** A human holds the seat, or a bot plays it. */
   readonly kind: 'human' | 'bot';
+  readonly clientId: string | null;
   readonly nickname: string | null;
   readonly character: string | null;
 }
@@ -71,6 +76,7 @@ export interface MemberInfo {
   readonly clientId: string;
   readonly nickname: string;
   readonly host: boolean;
+  readonly ready: boolean;
 }
 
 export type RoomStatus = 'lobby' | 'playing' | 'ended';
@@ -97,7 +103,7 @@ export interface MatchStartMessage {
   readonly nicknames: readonly (string | null)[];
 }
 
-export type ErrorCode = 'version' | 'content' | 'roomFull' | 'seatTaken' | 'characterTaken' | 'notHost' | 'invalid' | 'notInLobby';
+export type ErrorCode = 'version' | 'content' | 'roomFull' | 'seatTaken' | 'characterTaken' | 'notHost' | 'notReady' | 'invalid' | 'notInLobby';
 
 export interface ErrorMessage {
   readonly code: ErrorCode;

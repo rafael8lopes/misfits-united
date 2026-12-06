@@ -11,6 +11,10 @@ import { syncById } from './sync';
 const TELEPORT_DISTANCE = 4;
 const OUTLINE_WIDTH = 0.02;
 
+const SKIN_TONES: Readonly<Record<string, string>> = {
+  volt: '#a9653d', brick: '#73432e', ember: '#ce8965', mist: '#d99b82', tundra: '#edb89a',
+};
+
 const OUTFIELD_COLOURS = [new Color3(1, 0.55, 0.1), new Color3(0.2, 0.55, 1)] as const;
 const KEEPER_COLOURS = [new Color3(0.25, 0.85, 0.35), new Color3(0.75, 0.35, 0.95)] as const;
 /** How visible a player's own team sees them while invisible. Opponents see nothing. */
@@ -142,12 +146,12 @@ export class MatchView {
     };
     const palette = (team: TeamId, keeper: boolean, character: CharacterDef | typeof KEEPER_CHARACTER): Palette => {
       const colour = (keeper ? KEEPER_COLOURS : OUTFIELD_COLOURS)[team];
-      const head = Color3.FromHexString(character.color);
+      const skin = Color3.FromHexString(SKIN_TONES[character.id] ?? '#bd896a');
       return {
         kit: shared(`kit-${team}-${keeper}`, () => materials.flat(`kit-${team}-${keeper}`, colour)),
-        shorts: shared(`shorts-${team}-${keeper}`, () => materials.flat(`shorts-${team}-${keeper}`, colour.scale(0.55))),
-        head: shared(`head-${character.id}`, () => materials.flat(`head-${character.id}`, head)),
-        hair: shared(`hair-${character.id}`, () => materials.flat(`hair-${character.id}`, head.scale(0.6))),
+        shorts: shared(`shorts-${team}-${keeper}`, () => materials.flat(`shorts-${team}-${keeper}`, Color3.FromHexString('#243639'))),
+        head: shared(`head-${character.id}`, () => materials.flat(`head-${character.id}`, skin)),
+        hair: shared(`hair-${character.id}`, () => materials.flat(`hair-${character.id}`, Color3.FromHexString(character.color))),
       };
     };
 
@@ -159,6 +163,7 @@ export class MatchView {
         materials,
         {
           palette: palette(look.team, look.keeper, character),
+          keeper: look.keeper,
           crest: CREST_BY_CHARACTER[character.id] ?? 'none',
           bulk: 1 + (strength + health - 10) * 0.035,
           height: 1 + (speed - 5) * 0.02,

@@ -5,6 +5,12 @@ import type { ContentDef } from './schema';
  * never an engine change (A16). `index.ts` validates this against the schema when the package loads.
  */
 export const RAW_CONTENT: ContentDef = {
+  stadiums: [{
+    id: 'clubGround',
+    name: 'Club Ground',
+    arena: { halfWidth: 20, halfLength: 32, goalHalfWidth: 4, goalHeight: 2.6, goalDepth: 2.5, ceilingHeight: 14 },
+    standColor: '#416d98',
+  }],
   characters: [
     {
       id: 'volt',

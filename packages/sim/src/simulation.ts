@@ -529,12 +529,11 @@ export class Simulation {
 
     player.actionTicks--;
     if (hit || player.actionTicks <= 0) {
-      const attack = kind === 'standing' || kind === 'slide' || kind === 'shoulder';
       player.actionTicks = 0;
       player.action = 'none';
-      const whiffed = attack && !hit;
-      player.recovery = whiffed ? Math.round(spec.recovery * COMBAT.whiffRecoveryFactor) : spec.recovery;
-      player.whiffTicks = whiffed ? player.recovery : 0;
+      const missedSlide = kind === 'slide' && !hit;
+      player.recovery = missedSlide ? Math.round(spec.recovery * COMBAT.whiffRecoveryFactor) : spec.recovery;
+      player.whiffTicks = missedSlide ? player.recovery : 0;
     }
   }
 

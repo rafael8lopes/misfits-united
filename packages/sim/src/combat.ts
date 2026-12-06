@@ -119,7 +119,7 @@ export function knockDown(ctx: CombatContext, player: PlayerState, ticks?: numbe
 
 /**
  * Checks what a tackle or shoulder charge touches this tick. The ball is tested first: reaching it steals it
- * with no damage. Otherwise a body contact hurts both players and the weaker side goes down.
+ * with no damage. Otherwise a body contact hurts both players and can knock down the weaker side.
  * Returns true when the action hit something and should end.
  */
 export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: ActionKind): boolean {
@@ -167,10 +167,10 @@ function bodyHit(ctx: CombatContext, tackler: PlayerState, target: PlayerState, 
   const loser = attack >= defence ? target : tackler;
   const winner = loser === target ? tackler : target;
 
-  knockDown(ctx, loser);
+  if (kind !== 'standing' || loser === tackler || loser.health <= 0) knockDown(ctx, loser);
   if (winner.health <= 0) {
     knockDown(ctx, winner);
-  } else {
+  } else if (kind !== 'standing' || winner === tackler) {
     winner.stumble = COMBAT.stumbleTicks;
   }
   ctx.events.push({ type: 'tackle', tacklerId: tackler.id, targetId: target.id, loserId: loser.id });

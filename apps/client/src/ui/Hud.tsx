@@ -13,7 +13,7 @@ function banner(phase: Phase, countdown: number, down: boolean, frozen: boolean)
   if (phase === 'goal') return 'GOAL!';
   if (phase === 'ended') return 'FULL TIME';
   if (down) return 'Knocked down!';
-  return frozen ? 'Missed tackle! Frozen' : null;
+  return frozen ? 'Missed slide! Frozen' : null;
 }
 
 function Bar({ id, value, className }: { id: string; value: number; className?: string }) {

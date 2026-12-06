@@ -76,7 +76,7 @@ export const COMBAT = {
   rollRange: 0.6,
   /** Closest two players may stand before they push each other apart. */
   separationDistance: 1.0,
-  /** A tackle or shoulder charge that touches nothing leaves the player exposed for this many times its normal recovery. */
+  /** A slide that touches nothing leaves the player exposed for this many times its normal recovery. */
   whiffRecoveryFactor: 1.75,
   stumbleSpeedFactor: 0.35,
   recoverySpeedFactor: 0.3,

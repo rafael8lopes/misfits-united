@@ -56,24 +56,31 @@ describe('tackles', () => {
     expect(events).toContainEqual({ type: 'steal', playerId: 0, fromId: 1 });
   });
 
-  it('hits the body from behind: both lose health and the loser is knocked down and drops the ball', () => {
+  it.each(['shoot', 'lob'] as const)('damages both players on body contact but only a slide knocks down the defender (%s)', (button) => {
     const sim = scenario([
       { team: 0, slot: 1, x: 0, z: 6 },
       { team: 1, slot: 1, x: 0, z: 1.5 },
     ]);
     runAll(sim, [still, { ...still, moveZ: -1 }], 8);
-    const events = tackleWhenClose(sim, 'shoot', 2.3);
+    patchPlayer(sim, 0, { stats: { ...player(sim, 0).stats, strength: 10 } });
+    const events = tackleWhenClose(sim, button, 2.3);
 
     const hit = events.find((e) => e.type === 'tackle');
     if (hit?.type !== 'tackle') throw new Error('expected a body contact');
-    expect(player(sim, 0).health).toBe(COMBAT.maxHealth - ACTIONS.standing.damage);
-    expect(player(sim, 1).health).toBe(COMBAT.maxHealth - ACTIONS.standing.damage);
-
-    const loser = player(sim, hit.loserId);
-    const winner = player(sim, hit.loserId === 0 ? 1 : 0);
-    expect(loser.down).toBeGreaterThan(0);
-    expect(loser.carriedBallId).toBeNull();
-    expect(winner.down).toBe(0);
+    expect(hit.loserId).toBe(1);
+    const action = button === 'shoot' ? ACTIONS.standing : ACTIONS.slide;
+    expect(player(sim, 0).health).toBe(COMBAT.maxHealth - action.damage);
+    const defender = player(sim, 1);
+    expect(defender.health).toBe(COMBAT.maxHealth - action.damage);
+    expect(player(sim, 0).down).toBe(0);
+    if (button === 'lob') {
+      expect(defender.down).toBeGreaterThan(0);
+      expect(defender.carriedBallId).toBeNull();
+    } else {
+      expect(defender.down).toBe(0);
+      expect(defender.stumble).toBe(0);
+      expect(defender.carriedBallId).not.toBeNull();
+    }
   });
 
   it('passes through a player who is immune from a dribble trick', () => {
@@ -299,16 +306,21 @@ describe('goalkeeper', () => {
 });
 
 describe('missed tackles', () => {
-  it('leave the tackler frozen for longer than a tackle that connects, and say so for the view', () => {
+  it.each([
+    ['standing', 'shoot', false],
+    ['shoulder', 'trick', false],
+    ['slide', 'lob', true],
+  ] as const)('only freezes the tackler after a missed slide (%s)', (kind, button, freezes) => {
     const sim = scenario([{ team: 0, slot: 1, x: 0, z: -6 }]);
     placeBall(sim, 20, 0.35, 20);
-    runAll(sim, [{ ...still, shoot: true }], 1);
-    runAll(sim, [still], ACTIONS.standing.ticks);
+    const spec = ACTIONS[kind];
+    runAll(sim, [{ ...still, [button]: true }], 1);
+    runAll(sim, [still], spec.ticks - 1);
 
-    const frozen = Math.round(ACTIONS.standing.recovery * COMBAT.whiffRecoveryFactor);
+    const recovery = freezes ? Math.round(spec.recovery * COMBAT.whiffRecoveryFactor) : spec.recovery;
     expect(player(sim, 0).action).toBe('none');
-    expect(player(sim, 0).recovery).toBeGreaterThan(ACTIONS.standing.recovery);
-    expect(player(sim, 0).whiffTicks).toBe(frozen);
+    expect(player(sim, 0).recovery).toBe(recovery);
+    expect(player(sim, 0).whiffTicks).toBe(freezes ? recovery : 0);
 
     runAll(sim, [still], player(sim, 0).recovery);
     expect(player(sim, 0).recovery).toBe(0);

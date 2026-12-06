@@ -1,12 +1,9 @@
 import { ErrorCode, Room, ServerError, type Client } from '@colyseus/core';
-import { MESSAGE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
+import { CLIENT_MESSAGES, MESSAGE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
 import { TICK_RATE } from '@spf/sim';
 import { randomInt } from 'node:crypto';
 import { MAX_MEMBERS } from './lobby';
 import { RoomCore, type Outbox } from './room-core';
-
-/** Messages that change the lobby. Inputs and snapshots are binary and handled separately. */
-const LOBBY_MESSAGES = [MESSAGE.seat, MESSAGE.leaveSeat, MESSAGE.settings, MESSAGE.start, MESSAGE.rematch];
 
 /** A player sends 60 inputs a second. This leaves room for the lobby messages and keeps a flood out. */
 const MAX_MESSAGES_PER_SECOND = 200;
@@ -43,7 +40,7 @@ export class GameRoom extends Room {
     const core = new RoomCore({ code: this.roomId, outbox, ...(testSeconds > 0 ? { matchSeconds: testSeconds } : {}) });
     this.core = core;
 
-    for (const type of LOBBY_MESSAGES) this.onMessage(type, (client, payload) => core.message(client.sessionId, type, payload));
+    for (const type of Object.keys(CLIENT_MESSAGES)) this.onMessage(type, (client, payload) => core.message(client.sessionId, type, payload));
     this.onMessageBytes(MESSAGE.input, (client, bytes: Uint8Array) => core.input(client.sessionId, bytes));
     this.setFixedTimestep(() => core.step(), TICK_RATE);
   }

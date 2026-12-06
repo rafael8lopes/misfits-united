@@ -63,6 +63,10 @@ export class Online {
     this.command(MESSAGE.settings, settings);
   }
 
+  setReady(ready: boolean): void {
+    this.command(MESSAGE.ready, { ready });
+  }
+
   start(): void {
     this.command(MESSAGE.start, {});
   }

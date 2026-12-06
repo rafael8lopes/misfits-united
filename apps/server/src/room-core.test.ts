@@ -94,7 +94,7 @@ describe('joining', () => {
 
     room.core.leave('a');
     room.deliver();
-    expect(last<LobbyState>(b, MESSAGE.lobby).members).toEqual([{ clientId: 'b', nickname: 'b', host: true }]);
+    expect(last<LobbyState>(b, MESSAGE.lobby).members).toEqual([{ clientId: 'b', nickname: 'b', host: true, ready: true }]);
   });
 });
 
@@ -116,15 +116,15 @@ describe('the lobby', () => {
     const lobby = last<LobbyState>(a, MESSAGE.lobby);
     expect(lobby.you).toEqual({ team: 0, slot: 3 });
     expect(lobby.seats).toHaveLength(2 * OUTFIELD_SLOTS);
-    expect(lobby.seats.filter((seat) => seat.kind === 'human').map((seat) => [seat.team, seat.slot, seat.nickname])).toEqual([
-      [0, 3, 'a'],
-      [1, 2, 'b'],
+    expect(lobby.seats.filter((seat) => seat.kind === 'human').map((seat) => [seat.team, seat.slot, seat.clientId, seat.nickname])).toEqual([
+      [0, 3, a.id, 'a'],
+      [1, 2, b.id, 'b'],
     ]);
   });
 
-  it('lets only the host change the length or start, and needs someone sitting', () => {
+  it('lets only the host start, and requires a seat and readiness from each guest', () => {
     const room = new Room();
-    room.join('a');
+    const a = room.join('a');
     const b = room.join('b');
 
     room.send('b', MESSAGE.settings, { matchSeconds: 300 });
@@ -132,12 +132,30 @@ describe('the lobby', () => {
     room.send('b', MESSAGE.start);
     expect(last<ErrorMessage>(b, MESSAGE.error).code).toBe('notHost');
     room.send('a', MESSAGE.start);
+    expect(last<ErrorMessage>(a, MESSAGE.error).message).toBe('Take a seat first');
     expect(room.core.match).toBeNull();
 
     room.send('a', MESSAGE.settings, { matchSeconds: 123 });
-    expect(last<ErrorMessage>(room.network.clients.get('a') as FakeClient, MESSAGE.error).code).toBe('invalid');
+    expect(last<ErrorMessage>(a, MESSAGE.error).code).toBe('invalid');
     room.send('a', MESSAGE.settings, { matchSeconds: 300 });
     room.sit('a', 0, 1, A);
+
+    room.send('b', MESSAGE.ready, { ready: 'true' });
+    expect(last<ErrorMessage>(b, MESSAGE.error).code).toBe('invalid');
+    room.send('a', MESSAGE.start);
+    expect(last<ErrorMessage>(a, MESSAGE.error).code).toBe('notReady');
+    expect(room.core.match).toBeNull();
+
+    room.send('b', MESSAGE.ready, { ready: true });
+    expect(last<LobbyState>(a, MESSAGE.lobby).members[1]?.ready).toBe(true);
+    room.send('b', MESSAGE.ready, { ready: false });
+    expect(last<LobbyState>(a, MESSAGE.lobby).members[1]?.ready).toBe(false);
+    room.send('b', MESSAGE.ready, { ready: true });
+    room.core.disconnect('b');
+    room.core.reconnect('b');
+    room.deliver();
+    expect(last<LobbyState>(b, MESSAGE.lobby).members[1]?.ready).toBe(false);
+    room.send('b', MESSAGE.ready, { ready: true });
     room.send('a', MESSAGE.start);
     expect(room.core.match?.simulation.phase).toBe('countdown');
   });
@@ -162,6 +180,7 @@ describe('a match over the network', () => {
     room.join('a');
     room.join('b');
     for (const seat of seats) room.sit(seat.clientId, seat.team, seat.slot, seat.character);
+    room.send('b', MESSAGE.ready, { ready: true });
     room.send('a', MESSAGE.start);
     return room;
   }
@@ -291,6 +310,8 @@ describe('a match over the network', () => {
     room.send('a', MESSAGE.rematch);
     expect(room.core.match).toBeNull();
     room.deliver();
-    expect(last<LobbyState>(room.network.clients.get('a') as FakeClient, MESSAGE.lobby).status).toBe('lobby');
+    const lobby = last<LobbyState>(room.network.clients.get('a') as FakeClient, MESSAGE.lobby);
+    expect(lobby.status).toBe('lobby');
+    expect(lobby.members[1]?.ready).toBe(false);
   });
 });

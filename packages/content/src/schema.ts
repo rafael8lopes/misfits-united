@@ -104,8 +104,28 @@ export const PickupSchema = z.object({
 });
 export type PickupSettings = z.infer<typeof PickupSchema>;
 
+const dimension = z.number().positive();
+export const StadiumSchema = z.object({
+  id,
+  name: label,
+  arena: z.object({
+    halfWidth: dimension,
+    halfLength: dimension,
+    goalHalfWidth: dimension,
+    goalHeight: dimension,
+    goalDepth: dimension,
+    ceilingHeight: dimension,
+  }).refine((a) => a.goalHalfWidth < a.halfWidth && a.goalHeight < a.ceilingHeight, {
+    message: 'the goal must fit inside the arena',
+  }),
+  standColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+});
+export type StadiumDef = z.infer<typeof StadiumSchema>;
+
 export const ContentSchema = z
   .object({
+    /** The first preset is the default stadium. */
+    stadiums: z.tuple([StadiumSchema]).rest(StadiumSchema),
     characters: z.array(CharacterSchema).min(4),
     /** The generic bot goalkeeper (A9). Not part of the roster. */
     keeper: KeeperSchema,
@@ -125,6 +145,7 @@ export const ContentSchema = z
       }
     };
 
+    unique('stadium', content.stadiums.map((s) => s.id));
     unique('character', [...content.characters, content.keeper].map((c) => c.id));
     unique('power-up', content.powerUps.map((p) => p.id));
     unique('signature', content.signatures.map((s) => s.id));

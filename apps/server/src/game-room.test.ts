@@ -66,6 +66,8 @@ describe('the Colyseus room', () => {
     const [first, second] = CHARACTERS;
     host.send(MESSAGE.seat, { team: 0, slot: 1, character: first?.id });
     friend.send(MESSAGE.seat, { team: 1, slot: 1, character: second?.id });
+    friend.send(MESSAGE.ready, { ready: true });
+    await expect.poll(() => hostSees.lobbies.at(-1)?.members[1]?.ready).toBe(true);
     host.send(MESSAGE.start, {});
     await sleep(100);
     expect(friendSees.lobbies.at(-1)?.status).toBe('playing');
@@ -101,6 +103,8 @@ describe('the Colyseus room', () => {
     const [first, second] = CHARACTERS;
     host.send(MESSAGE.seat, { team: 0, slot: 1, character: first?.id });
     friend.send(MESSAGE.seat, { team: 1, slot: 1, character: second?.id });
+    friend.send(MESSAGE.ready, { ready: true });
+    await expect.poll(() => hostSees.lobbies.at(-1)?.members[1]?.ready).toBe(true);
     host.send(MESSAGE.start, {});
     await sleep(300);
 

@@ -27,6 +27,7 @@ const seatKey = (team: TeamId, slot: number): string => `${team}:${slot}`;
 interface Member {
   readonly clientId: string;
   readonly nickname: string;
+  ready: boolean;
 }
 
 /**
@@ -59,7 +60,7 @@ export class Lobby {
 
   join(clientId: string, nickname: string): LobbyResult {
     if (this.members.length >= MAX_MEMBERS) return fail('roomFull', 'The room is full');
-    this.members.push({ clientId, nickname });
+    this.members.push({ clientId, nickname, ready: false });
     return OK;
   }
 
@@ -109,11 +110,27 @@ export class Lobby {
     return OK;
   }
 
-  /** Moves to `playing`. Someone has to be sitting, or there would be nobody to watch. */
+  setReady(clientId: string, ready: boolean): LobbyResult {
+    if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    const member = this.members.find((member) => member.clientId === clientId);
+    if (!member || this.isHost(clientId)) return fail('invalid', 'Only guests need to ready up');
+    member.ready = ready;
+    return OK;
+  }
+
+  clearReady(clientId: string): boolean {
+    const member = this.members.find((member) => member.clientId === clientId);
+    if (!member?.ready) return false;
+    member.ready = false;
+    return true;
+  }
+
+  /** Moves to `playing` once someone is seated and every guest is ready. */
   start(clientId: string): LobbyResult {
     if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
     if (!this.isHost(clientId)) return fail('notHost', 'Only the host can start the match');
     if (this.seatsByKey.size === 0) return fail('invalid', 'Take a seat first');
+    if (this.members.some((member, at) => at > 0 && !member.ready)) return fail('notReady', 'Wait for every guest to ready up');
     this.status = 'playing';
     return OK;
   }
@@ -126,24 +143,29 @@ export class Lobby {
   rematch(clientId: string): LobbyResult {
     if (this.status !== 'ended') return fail('invalid', 'The match is not over');
     if (!this.isHost(clientId)) return fail('notHost', 'Only the host can start another match');
-    this.status = 'lobby';
+    this.returnToLobby();
     return OK;
   }
 
-  /** Back to the lobby because every player left before the end. */
-  abandon(): void {
+  /** Resets readiness for the next match. */
+  returnToLobby(): void {
     this.status = 'lobby';
+    for (const member of this.members) member.ready = false;
   }
 
   state(clientId: string): LobbyState {
-    const members: MemberInfo[] = this.members.map((member, at) => ({ clientId: member.clientId, nickname: member.nickname, host: at === 0 }));
+    const members: MemberInfo[] = this.members.map((member, at) => ({
+      ...member,
+      host: at === 0,
+      ready: at === 0 || member.ready,
+    }));
     const seats: SeatInfo[] = ([0, 1] as const).flatMap((team) =>
       Array.from({ length: OUTFIELD_SLOTS }, (_, at): SeatInfo => {
         const slot = at + 1;
         const seat = this.seatsByKey.get(seatKey(team, slot));
         return seat
-          ? { team, slot, kind: 'human', nickname: seat.nickname, character: seat.character }
-          : { team, slot, kind: 'bot', nickname: null, character: null };
+          ? { team, slot, kind: 'human', clientId: seat.clientId, nickname: seat.nickname, character: seat.character }
+          : { team, slot, kind: 'bot', clientId: null, nickname: null, character: null };
       }),
     );
     const mine = this.seatOf(clientId);

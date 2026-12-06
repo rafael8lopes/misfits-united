@@ -2,6 +2,8 @@ import { CHARACTERS, ATTRIBUTE_MAX, findSignature, type Attributes, type Charact
 import { OUTFIELD_SLOTS as TEAM_SIZE, SLOT_NAMES } from '@spf/sim';
 import { useGame } from '../store';
 
+const portraits = import.meta.glob<string>('./portraits/*.jpg', { eager: true, import: 'default' });
+
 const ATTRIBUTE_LABELS: readonly (readonly [keyof Attributes, string])[] = [
   ['strength', 'Strength'],
   ['speed', 'Speed'],
@@ -13,6 +15,7 @@ const ATTRIBUTE_LABELS: readonly (readonly [keyof Attributes, string])[] = [
 function Card({ character, slot, full, onToggle }: { character: CharacterDef; slot: number | undefined; full: boolean; onToggle: () => void }) {
   const picked = slot !== undefined;
   const signature = findSignature(character.signature);
+  const portrait = portraits[`./portraits/${character.id}.jpg`];
 
   return (
     <button
@@ -24,10 +27,13 @@ function Card({ character, slot, full, onToggle }: { character: CharacterDef; sl
       style={{ borderColor: character.color }}
       onClick={onToggle}
     >
-      <span className="card-name" style={{ color: character.color }}>
-        {character.name}
+      <span className="card-identity">
+        {portrait && <img className="card-portrait" src={portrait} width="60" height="60" alt="" />}
+        <span>
+          <span className="card-name" style={{ color: character.color }}>{character.name}</span>
+          <span className="card-archetype">{character.archetype}</span>
+        </span>
       </span>
-      <span className="card-archetype">{character.archetype}</span>
       {picked && <span className="card-slot">{SLOT_NAMES[slot + 1]}</span>}
 
       <span className="card-stats">
