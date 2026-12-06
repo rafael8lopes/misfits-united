@@ -27,6 +27,7 @@ function Bar({ id, value, className }: { id: string; value: number; className?: 
 
 export function Hud() {
   const hud = useGame((state) => state.hud);
+  const pickupMessage = useGame((state) => state.pickupMessage);
   const online = useGame((state) => state.online.lobby !== null);
   const reconnecting = useGame((state) => state.online.reconnecting);
   const message = reconnecting ? 'Connection lost. Reconnecting…' : banner(hud.phase, hud.countdown, hud.down, hud.frozen);
@@ -43,6 +44,11 @@ export function Hud() {
           {hud.goldenGoal ? 'Golden goal ' : ''}
           {formatClock(hud.clockSeconds)}
         </div>
+        {!hud.spectating && (
+          <div className="pickup-message" role="status" data-testid="pickup-message">
+            {pickupMessage && <span>{pickupMessage}</span>}
+          </div>
+        )}
       </div>
 
       {message && (

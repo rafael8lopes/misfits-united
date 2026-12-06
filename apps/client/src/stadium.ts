@@ -10,6 +10,7 @@ import {
   type StandardMaterial,
 } from "@babylonjs/core";
 import type { StadiumDef } from "@spf/content";
+import { buildNeighbourhood } from "./neighbourhood";
 import { buildConcourse } from "./concourse";
 import { buildPitchside } from "./pitchside";
 import { Materials } from "./materials";
@@ -71,6 +72,7 @@ export function buildStadium(
 
   const endApron = goalDepth + 3;
   buildConcourse(stadium.arena, scene, materials);
+  buildNeighbourhood(stadium.arena, scene, materials, box);
 
   // Work along each stand in local metres. Positive distance points away from the grass.
   for (const touchline of [true, false]) {
@@ -144,13 +146,54 @@ export function buildStadium(
 
       // Cover the far grandstand. The camera-side terraces stay open.
       if (touchline && side === -1) {
+        const seam = materials.flat("roof-seams", Color3.FromHexString("#345779"));
+        const glass = materials.flat("roof-glazing", Color3.FromHexString("#97cddd"));
+        const slope = 0.1;
+        const roofY = (out: number) => 8.25 - (out - 0.5) * slope;
+        // The sheet metal falls towards the rear gutter. All ribs follow its pitch.
+        function panel(mat: StandardMaterial, along: number, out: number, length: number, depth: number, lift: number, thickness: number) {
+          box(mat, -front - out, roofY(out) + lift, along, depth * Math.hypot(1, slope), thickness, length, Math.atan(slope));
+        }
+        panel(blue, 0, 4.5, span + 1, 8, 0, 0.18);
+        const sheets = Math.ceil(span / 1.25);
+        for (let i = 0; i <= sheets; i++) {
+          panel(seam, (i / sheets - 0.5) * span, 4.5, 0.075, 8, 0.13, 0.1);
+        }
+        for (const end of [-1, 1]) {
+          panel(steel, end * (span / 2 + 0.43), 4.5, 0.16, 8, -0.06, 0.42);
+        }
+        fixture(steel, 0, 0.5, 8.02, span + 1, 0.22, 0.63);
+        fixture(trim, 0, 0.47, 7.8, span + 1, 0.29, 0.14);
+        fixture(steel, 0, 8.62, 7.29, span + 1, 0.36, 0.24);
+        fixture(concrete, 0, 8.78, 7.44, span + 1, 0.08, 0.15);
+
         for (let post = 0; post <= blocks; post++) {
           const along = -span / 2 + post * bay;
-          fixture(steel, along, 7.5, 3.8, 0.28, 0.38, 7.6);
-          fixture(steel, along, 4.5, 7.45, 0.26, 7.6, 0.35);
+          fixture(steel, along, 7.5, 3.72, 0.3, 0.38, 7.44);
+          fixture(concrete, along, 8.62, 3.6, 0.16, 0.16, 7.2);
+          panel(steel, along, 4.5, 0.24, 8, -0.2, 0.23);
+          panel(steel, along, 4.5, 0.19, 8, -1.05, 0.16);
+          for (let strut = 0; strut < 8; strut++) {
+            const out = 1 + strut;
+            const rise = slope + (strut % 2 ? -0.85 : 0.85);
+            box(steel, -front - out, roofY(out) - 0.625, along, Math.hypot(1, rise), 0.12, 0.14, Math.atan(rise));
+          }
         }
-        fixture(blue, 0, 4.5, 7.8, span + 1, 8, 0.3);
-        fixture(trim, 0, 0.5, 7.68, span + 1, 0.2, 0.4);
+
+        for (let section = 0; section < blocks; section++) {
+          const centre = -span / 2 + (section + 0.5) * bay;
+          const length = bay * 0.62;
+          panel(steel, centre, 5.5, length + 0.24, 1.85, 0.21, 0.18);
+          panel(glass, centre, 5.5, length, 1.62, 0.31, 0.06);
+          for (let pane = 1; pane < 6; pane++) {
+            panel(seam, centre + length * (pane / 6 - 0.5), 5.5, 0.09, 1.7, 0.36, 0.06);
+          }
+          for (const offset of [-0.22, 0.22]) {
+            const along = centre + bay * offset;
+            fixture(steel, along, 1.1, 7.55, 3.2, 0.42, 0.34);
+            fixture(lamps, along, 0.87, 7.53, 2.95, 0.06, 0.16);
+          }
+        }
       }
     }
   }
@@ -219,7 +262,7 @@ export function buildStadium(
     { width: 13, height: 1.62, sideOrientation: Mesh.DOUBLESIDE },
     scene,
   );
-  sign.position.set(-w - 4.35, 7.55, 0);
+  sign.position.set(-w - 4.28, 7.55, 0);
   sign.rotation.y = -Math.PI / 2;
   sign.material = materials.create("grandstand-sign", (m) => {
     m.diffuseTexture = fascia;

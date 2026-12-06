@@ -23,8 +23,8 @@ export function buildPitchside({ arena }: StadiumDef, scene: Scene, materials: M
   const charcoal = flat('press-equipment', '#292a35');
   const metal = flat('dugout-aluminium', '#bccad5');
   const white = flat('kit-white', '#f4f1dc');
-  const orange = flat('home-bibs', '#ff7632');
-  const aqua = flat('away-bibs', '#24b7cd');
+  const homeBibs = flat('home-bibs', '#22d36b');
+  const awayBibs = flat('away-bibs', '#ff4545');
   const lime = flat('ball-crew', '#b9df35');
   const plum = flat('media-vest', '#a35498');
   const skins = ['#d99c74', '#945e43', '#edbf96'].map((c, i) => flat('technical-area-skin-' + i, c));
@@ -110,7 +110,7 @@ export function buildPitchside({ arena }: StadiumDef, scene: Scene, materials: M
 
   for (const side of [-1, 1]) {
     const benchZ = side * l * 0.32;
-    const kit = side < 0 ? orange : aqua;
+    const kit = side < 0 ? homeBibs : awayBibs;
     const { piece, rod } = station(-w - 2.8, benchZ, Math.PI / 2);
     piece('box', navy, [0, 0.47, 0], [6.8, 0.18, 0.65]);
     piece('box', kit, [0, 0.78, -0.29], [6.8, 0.62, 0.13]);

@@ -1,6 +1,6 @@
 :root {
-  --home: #ff8c1a;
-  --away: #3399ff;
+  --home: #22d36b;
+  --away: #ff4545;
   --panel: rgba(8, 14, 28, 0.86);
   --accent: #ffb224;
 }
@@ -189,6 +189,25 @@ button:focus-visible {
   grid-column: 1 / -1;
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
+}
+
+.pickup-message {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+
+.pickup-message span {
+  display: block;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .banner {

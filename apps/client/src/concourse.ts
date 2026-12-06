@@ -2,11 +2,14 @@ import { Color3, DynamicTexture, MeshBuilder, type Scene } from '@babylonjs/core
 import type { ArenaConfig } from '@spf/sim';
 import { Materials } from './materials';
 
+export function concourseBounds(arena: ArenaConfig) {
+  return { outerX: arena.halfWidth + 16, outerZ: arena.halfLength + arena.goalDepth + 15 };
+}
+
 /** Bake the paving, ironwork and paint into one surface at stadium scale. */
 export function buildConcourse(arena: ArenaConfig, scene: Scene, materials: Materials): void {
   const { halfWidth: w, halfLength: l, goalDepth } = arena;
-  const outerX = w + 16;
-  const outerZ = l + goalDepth + 15;
+  const { outerX, outerZ } = concourseBounds(arena);
   const texture = new DynamicTexture('concourse-surface', 2048, scene, true);
   const ctx = texture.getContext();
   ctx.translate(1024, 1024);
@@ -36,10 +39,91 @@ export function buildConcourse(arena: ArenaConfig, scene: Scene, materials: Mate
     ctx.fillRect((random() * 2 - 1) * outerX, (random() * 2 - 1) * outerZ, 0.06, 0.04);
   }
 
+  // Lay rubber panels in local coordinates, moving outwards from each board.
+  function apron(length: number, depth: number, behindGoal: boolean): void {
+    const count = Math.ceil(length / 2.5);
+    const panel = length / count;
+    for (let i = 0; i < count; i++) {
+      const start = i * panel - length / 2;
+      const grey = 87 + Math.floor(random() * 10);
+      ctx.fillStyle = `rgb(${grey},${grey + 7},${grey + 16})`;
+      ctx.fillRect(start, 0, panel, depth);
+      ctx.fillStyle = '#434b55';
+      ctx.fillRect(start, 0, 0.048, depth);
+      ctx.fillStyle = '#77808a';
+      ctx.fillRect(start + 0.05, 0, 0.035, depth);
+      for (let fleck = 0; fleck < 430; fleck++) {
+        ctx.fillStyle = fleck % 2 ? 'rgba(220,221,205,0.19)' : 'rgba(20,25,35,0.22)';
+        ctx.fillRect(start + random() * panel, random() * depth, 0.045, 0.04);
+      }
+      // Short, paired scuffs left by equipment wheels.
+      ctx.save();
+      ctx.translate(start + panel / 2, 1.4 + random() * 1.3);
+      ctx.rotate((random() - 0.5) * 0.7);
+      ctx.fillStyle = 'rgba(29,34,42,0.20)';
+      ctx.fillRect(-0.4, 0, 0.75, 0.045);
+      ctx.fillRect(-0.28, 0.11, 0.55, 0.055);
+      ctx.restore();
+    }
+
+    const shade = ctx.createLinearGradient(0, 0.5, 0, 1.1);
+    shade.addColorStop(0, 'rgba(15,25,36,0.48)');
+    shade.addColorStop(1, 'rgba(15,25,36,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-length / 2, 0.5, length, 0.6);
+    ctx.fillStyle = '#d4b263';
+    ctx.fillRect(-length / 2, depth - 0.14, length, 0.08);
+
+    if (!behindGoal) {
+      ctx.fillStyle = '#303943';
+      ctx.fillRect(-length / 2, 0.62, length, 0.22);
+      ctx.fillStyle = '#808891';
+      for (let x = -length / 2; x < length / 2; x += 0.19) ctx.fillRect(x, 0.65, 0.07, 0.16);
+      return;
+    }
+    // Faded corner brackets frame each photographer's working area.
+    for (const flank of [-1, 1]) {
+      const centre = flank * (arena.goalHalfWidth + 3);
+      ctx.fillStyle = '#404c59';
+      ctx.fillRect(centre - 1.32, 1.35, 2.64, 2.15);
+      ctx.fillStyle = '#63717b';
+      for (let x = -1.2; x <= 1.2; x += 0.15) ctx.fillRect(centre + x, 1.46, 0.04, 1.93);
+      ctx.fillStyle = '#ddd9c2';
+      for (const edge of [-1, 1]) {
+        const x = centre + edge * 1.32;
+        ctx.fillRect(x, 1.35, -edge * 0.48, 0.09);
+        ctx.fillRect(x, 3.41, -edge * 0.48, 0.09);
+        ctx.fillRect(x, 1.35, -edge * 0.09, 0.44);
+        ctx.fillRect(x, 3.5, -edge * 0.09, -0.44);
+      }
+    }
+  }
+
   for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(0, side * l);
+    ctx.scale(1, side);
+    apron(2 * w, goalDepth + 2.3, true);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(side * w, 0);
+    ctx.rotate(-side * Math.PI / 2);
+    apron(2 * l, 3.8, false);
+    ctx.restore();
+
+
     const benchZ = side * l * 0.32;
     ctx.fillStyle = '#424b55';
     ctx.fillRect(-w - 3.85, benchZ - 4.9, 3.05, 9.8);
+    // Recessed strips beneath the seats and a clear lane for the coach.
+    ctx.fillStyle = '#343f49';
+    ctx.fillRect(-w - 3.56, benchZ - 3.65, 1.63, 7.3);
+    ctx.fillStyle = '#505d66';
+    for (let offset = -3.55; offset < 3.6; offset += 0.17) {
+      ctx.fillRect(-w - 3.49, benchZ + offset, 1.49, 0.055);
+    }
+    ctx.fillStyle = side > 0 ? '#dc894f' : '#55b4bc';
+    ctx.fillRect(-w - 1.94, benchZ - 3.65, 0.1, 7.3);
     ctx.strokeStyle = '#cecfc6';
     ctx.lineWidth = 0.09;
     ctx.setLineDash([0.6, 0.32]);

@@ -153,7 +153,7 @@ test.describe('a match', () => {
     await expect.poll(arrow).toBe(false);
   });
 
-  test('collecting an orb fills the E slot and E uses it', async ({ page }) => {
+  test('announces orb and star pickups and lets the player use the orb', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
     await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
@@ -175,11 +175,27 @@ test.describe('a match', () => {
       });
       sim.world.pickups.push({ id: 9999, kind: 'orb', x: 0, z: -10, ticksLeft: 600 });
     });
-    await expect(page.getByTestId('orb-slot')).not.toContainText('No power-up');
+    const orb = page.getByTestId('orb-slot');
+    const notice = page.getByTestId('pickup-message');
+    await expect(orb).not.toContainText('No power-up');
+    const powerName = await orb.locator('span').innerText();
+    await expect(notice).toHaveText(`Orb collected! ${powerName} · Press E`);
 
     await page.keyboard.press('KeyE');
-    await expect(page.getByTestId('orb-slot')).toContainText('No power-up');
+    await expect(orb).toContainText('No power-up');
     await expect(page.locator('.slot.effect')).toHaveCount(1);
+
+    await page.evaluate(() => {
+      const { simulation } = (window as unknown as DevWindow).__spf.game;
+      const me = simulation.players.find((p) => p.team === 0 && p.slot === 4);
+      if (!me) throw new Error('player not found');
+      simulation.world.pickups.push({ id: 10000, kind: 'star', x: me.x, z: me.z, ticksLeft: 600 });
+    });
+    const signature = page.getByTestId('signature-slot');
+    await expect(signature).toContainText('READY');
+    const specialName = await signature.locator('span').innerText();
+    await expect(notice).toHaveText(`${specialName} ready! Press F`);
+    await expect(notice).toBeEmpty();
   });
 
   test('counts down, then plays with the clock running and the human holding the ball at kick-off', async ({ page }) => {

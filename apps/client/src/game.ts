@@ -1,4 +1,5 @@
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
+import { findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
 import { CameraFx } from './camera-fx';
@@ -12,6 +13,7 @@ import { useGame } from './store';
 const SIM_STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;
 const HUD_INTERVAL_MS = 100;
+const PICKUP_NOTICE_MS = 3000;
 /** Pause after full time before the result screen, so the final moments are visible. */
 const RESULT_DELAY_MS = 1500;
 /** Shots at least this fast, close to a fully charged one, shake the camera. */
@@ -25,6 +27,7 @@ export class Game {
   private current: ViewState | undefined;
   private lastConfig: MatchConfig | undefined;
   private lastHudMs = 0;
+  private pickupNotice: { message: string; expiresAt: number } | null = null;
   private endedAtMs: number | undefined;
   private snapCamera = true;
   private readonly loop: FixedStepLoop;
@@ -79,6 +82,7 @@ export class Game {
     this.snapCamera = true;
     this.fx.reset(this.camera);
     this.endedAtMs = undefined;
+    this.pickupNotice = null;
 
     const store = useGame.getState();
     store.setResult(null);
@@ -129,7 +133,7 @@ export class Game {
     this.current = source.view();
     if (events.length > 0) {
       this.shakeFor(events);
-      this.pushHud(performance.now(), true);
+      this.pushHud(performance.now(), true, events);
     }
   }
 
@@ -173,10 +177,25 @@ export class Game {
     store.setScreen('result');
   }
 
-  private pushHud(now: number, force: boolean): void {
-    if (!this.source) return;
+  private pushHud(now: number, force: boolean, events: readonly SimEvent[] = []): void {
+    const { source } = this;
+    if (!source) return;
     if (!force && now - this.lastHudMs < HUD_INTERVAL_MS) return;
     this.lastHudMs = now;
-    useGame.getState().setHud(this.source.hud());
+
+    const hud = source.hud();
+    const messages: string[] = [];
+    for (const event of events) {
+      if (event.type !== 'pickupTaken' || event.playerId !== source.controlled) continue;
+      if (event.kind === 'star') {
+        messages.push(`${hud.signature?.name || 'Special'} ready! Press F`);
+      } else {
+        const power = event.powerUp === null ? undefined : findPowerUp(event.powerUp);
+        messages.push(power ? `Orb collected! ${power.name} · Press E` : 'Orb collected!');
+      }
+    }
+    if (messages.length > 0) this.pickupNotice = { message: messages.join('  /  '), expiresAt: now + PICKUP_NOTICE_MS };
+    if (this.pickupNotice && now >= this.pickupNotice.expiresAt) this.pickupNotice = null;
+    useGame.getState().setHud(hud, this.pickupNotice?.message ?? null);
   }
 }

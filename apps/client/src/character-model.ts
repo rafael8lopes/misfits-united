@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from '@babylonjs/core';
+import { Color3, DynamicTexture, Vector3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from '@babylonjs/core';
 import type { ActionKind } from '@spf/sim';
 import type { Materials } from './materials';
 import { createStarMesh } from './props';
@@ -25,6 +25,7 @@ export interface CharacterLook {
   readonly palette: Palette;
   readonly crest: Crest;
   readonly keeper?: boolean;
+  readonly shirtNumber?: number;
   /** 1 is average. Wider for strong and tough characters. */
   readonly bulk: number;
   /** 1 is average. Taller for fast characters. */
@@ -50,8 +51,8 @@ export interface Pose {
   readonly presence: number;
 }
 
-const HIP_HEIGHT = 0.85;
-const SHOULDER_HEIGHT = 1.5;
+const HIP_HEIGHT = 1.04;
+const SHOULDER_HEIGHT = 1.72;
 const OUTLINE_WIDTH = 0.025;
 const STRIDE_RATE = 1.5;
 const SPIN_RATE = 20;
@@ -69,15 +70,14 @@ const ICE_HEIGHT = 1.5;
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 
-/**
- * A stylised character built from boxes and spheres and posed in code: legs and arms swing with speed, and tackles,
- * kicks and knockdowns have their own poses. Flat colours with a black outline give the toon look. A skinned model
- * from the art track replaces this behind the same `update` call.
- */
+/** Procedural footballer with articulated limbs and roster-specific accessories. */
 export class CharacterModel {
+  private readonly shirtTexture?: DynamicTexture;
   private readonly root: TransformNode;
   private readonly body: TransformNode;
   private readonly legs: readonly [TransformNode, TransformNode];
+  private readonly knees: TransformNode[] = [];
+  private readonly elbows: TransformNode[] = [];
   private readonly arms: readonly [TransformNode, TransformNode];
   private readonly shieldBubble: Mesh;
   private readonly starMarker: Mesh;
@@ -106,47 +106,73 @@ export class CharacterModel {
     this.body.parent = this.root;
 
     const tank = look.crest === 'flat';
-    const defender = look.crest === 'beanie';
+    // Cross sections run from bottom to top. Radius is measured across the body.
+    const shape = (part: string, parent: TransformNode, material: StandardMaterial,
+      depth: number, rings: [number, number][]): Mesh => {
+      const mesh = MeshBuilder.CreateLathe(part, {
+        shape: rings.map(([y, radius]) => new Vector3(radius, y, 0)), tessellation: 16, invertUV: true,
+      }, scene);
+      mesh.parent = parent;
+      mesh.scaling.z = depth;
+      mesh.material = material;
+      this.register(mesh);
+      return mesh;
+    };
     const leg = (side: -1 | 1): TransformNode => {
-      const pivot = this.pivot(`${name}-leg`, side * (defender ? 0.25 : 0.21) * bulk, HIP_HEIGHT);
-      this.round('thigh', pivot, [0.31 * bulk, 0.43, 0.35], [0, -0.1, 0], palette.shorts);
-      this.round('sock', pivot, [0.25, 0.56, 0.26], [0, -0.47, 0], palette.kit);
-      if (defender) this.box('ice-guard', pivot, [0.24, 0.34, 0.09], [0, -0.48, 0.1], palette.hair);
-      this.round('cleat', pivot, [0.33, 0.22, 0.53], [0, -0.74, 0.09], palette.shorts);
-      return pivot;
+      const hip = this.pivot(name + '-leg', side * 0.14 * bulk, HIP_HEIGHT);
+      shape('shorts-leg', hip, palette.shorts, 1.14,
+        [[-0.29, 0], [-0.29, 0.145], [-0.08, 0.16], [0.08, 0.12]]).scaling.x = bulk;
+      this.round('thigh', hip, [0.236 * bulk, 0.46, 0.26], [0, -0.31, 0], palette.head);
+      const knee = this.pivot('knee', 0, -0.47);
+      knee.parent = hip;
+      this.knees.push(knee);
+      this.round('kneecap', knee, [0.18, 0.2, 0.19], [0, 0, 0], palette.head);
+      shape('sock', knee, palette.kit, 1.12,
+        [[-0.49, 0.065], [-0.36, 0.067], [-0.19, 0.1], [-0.08, 0.09], [-0.08, 0]]);
+      this.round('cleat', knee, [0.19, 0.155, 0.37], [0, -0.485, 0.075], palette.shorts);
+      this.round('sole', knee, [0.19, 0.055, 0.38], [0, -0.542, 0.075], palette.hair);
+      return hip;
     };
     const arm = (side: -1 | 1): TransformNode => {
-      const pivot = this.pivot(`${name}-arm`, side * 0.46 * bulk, SHOULDER_HEIGHT);
-      const girth = tank ? 0.39 : 0.27;
-      this.round('sleeve', pivot, [girth + 0.06, 0.38, girth + 0.04], [0, -0.07, 0], palette.kit);
-      this.round('forearm', pivot, [girth, 0.47, girth], [0, -0.36, 0.045], palette.head);
-      if (tank || look.keeper) {
-        this.round('wrist-wrap', pivot, [girth + 0.04, 0.25, girth + 0.04], [0, -0.49, 0.06], palette.hair);
-      }
-      this.round('hand', pivot, [girth, look.keeper ? 0.32 : 0.24, girth], [0, -0.58, 0.11], look.keeper ? palette.shorts : palette.head);
-      return pivot;
+      const shoulder = this.pivot(name + '-arm', side * 0.32 * bulk, SHOULDER_HEIGHT);
+      const r = tank ? 0.115 : 0.09;
+      shape('sleeve', shoulder, palette.kit, 1.1,
+        [[-0.22, 0], [-0.22, r + 0.02], [-0.04, r + 0.04], [0.055, r], [0.09, 0]]);
+      this.round('upper-arm', shoulder, [2 * r, 0.36, 2 * r], [0, -0.265, 0], palette.head);
+      const elbow = this.pivot('elbow', 0, -0.38);
+      elbow.parent = shoulder;
+      this.elbows.push(elbow);
+      shape('forearm', elbow, palette.head, 1,
+        [[-0.32, 0.055], [-0.13, r], [0, r * 0.83], [0.055, 0]]);
+      if (tank || look.keeper) this.round('wrist-wrap', elbow, [0.16, 0.14, 0.16], [0, -0.28, 0], palette.hair);
+      this.round('hand', elbow, look.keeper ? [0.2, 0.25, 0.21] : [0.13, 0.19, 0.15],
+        [0, -0.385, 0.015], look.keeper ? palette.shorts : palette.head);
+      return shoulder;
     };
     this.legs = [leg(-1), leg(1)];
     this.arms = [arm(-1), arm(1)];
 
-    this.round('shorts', this.body, [0.84 * bulk, 0.48, 0.55], [0, 0.94, 0], palette.shorts);
-    const jersey = MeshBuilder.CreateCylinder(`${name}-jersey`, {
-      diameterTop: 1.02 * bulk, diameterBottom: 0.72 * bulk, height: 0.67, tessellation: 8,
-    }, scene);
-    jersey.scaling.z = 0.64;
-    jersey.parent = this.body;
-    jersey.position.y = 1.32;
-    jersey.material = palette.kit;
-    this.outline(jersey);
-    for (const side of [-1, 1]) {
-      const stripe = this.box('jersey-sash', this.body, [0.17, 0.65, 0.08], [0, 1.32, side * 0.26 * bulk], palette.hair);
-      stripe.rotation.set(side * 0.13, 0, -0.53);
+    this.round('shorts', this.body, [0.59 * bulk, 0.36, 0.41], [0, 1.05, 0], palette.shorts);
+    const jersey = shape('jersey', this.body, palette.kit, 0.68, [
+      [1.12, 0], [1.12, 0.298], [1.19, 0.28], [1.28, 0.27], [1.57, 0.345],
+      [1.7, 0.36], [1.77, 0.295], [1.82, 0.14], [1.82, 0],
+    ]);
+    jersey.scaling.x = bulk;
+    if (look.shirtNumber !== undefined) {
+      this.shirtTexture = this.printNumber(jersey, look.shirtNumber, palette.kit);
     }
-    const head = this.round(`${name}-head`, this.body, [0.71, 0.75, 0.69], [0, 1.94, 0], palette.head);
-    this.round('nose', head, [0.13, 0.13, 0.17], [0, -0.035, 0.32], palette.head);
+    this.round('collar', this.body, [0.34, 0.09, 0.29], [0, 1.8, 0], palette.shorts);
+    this.round('neck', this.body, [0.215, 0.32, 0.22], [0, 1.87, 0], palette.head);
+    const head = this.round(name + '-head', this.body, [0.71, 0.75, 0.69], [0, 2.07, 0.02], palette.head);
+    head.scaling.set(0.49, 0.57, 0.56);
+    this.round('jaw', head, [0.54, 0.42, 0.53], [0, -0.17, 0.06], palette.head);
+    this.round('nose', head, [0.1, 0.15, 0.13], [0, -0.065, 0.33], palette.head);
+    const features = materials.flat(name + '-features', new Color3(0.065, 0.04, 0.035));
+    this.round('mouth', head, [0.165, 0.023, 0.035], [0, -0.206, 0.318], features);
     for (const side of [-1, 1]) {
-      const brow = this.box('brow', head, [0.13, 0.048, 0.06], [side * 0.14, 0.065, 0.303], palette.shorts);
-      brow.rotation.z = side * 0.22;
+      this.round('ear', head, [0.115, 0.19, 0.12], [side * 0.337, -0.045, 0], palette.head);
+      this.round('eye', head, [0.075, 0.052, 0.045], [side * 0.135, 0, 0.319], features);
+      this.round('brow', head, [0.15, 0.035, 0.05], [side * 0.135, 0.065, 0.31], features).rotation.z = side * 0.15;
     }
     this.addCrest(scene, head, look.crest, palette.hair, name);
 
@@ -252,6 +278,16 @@ export class CharacterModel {
 
     this.root.rotation.y = yaw + this.spin;
     this.poseFall(pose, dtSeconds, lean, drop, [legL, legR], [armL, armR]);
+    const running = pose.action === 'none' || pose.action === 'dash';
+    const stride = running ? amplitude * (1 - this.fallen) : 0;
+    for (const [i, knee] of this.knees.entries()) {
+      // The trailing foot folds up during recovery, then extends before landing.
+      const recovery = Math.max(0, Math.cos(this.phase) * (i === 0 ? -1 : 1));
+      knee.rotation.x = i === 1 && (pose.kicking || pose.charging)
+        ? (pose.charging ? 0.85 : 0) : stride * recovery * 1.25;
+      const elbow = this.elbows[i];
+      if (elbow) elbow.rotation.x = (pose.calling && i === 1 ? -0.1 : -0.22 - stride) * (1 - this.fallen);
+    }
     this.poseFrozen(pose.frozen);
 
     this.shieldBubble.setEnabled(pose.shield);
@@ -291,8 +327,8 @@ export class CharacterModel {
     this.legs[1].rotation.z = 0.35 * t;
     this.arms[0].rotation.x = arms[0] * (1 - t) - 2.2 * t;
     this.arms[1].rotation.x = arms[1] * (1 - t) - 2.2 * t;
-    this.arms[0].rotation.z = 0.5 * t;
-    this.arms[1].rotation.z = -0.5 * t;
+    this.arms[0].rotation.z = -0.115 + 0.615 * t;
+    this.arms[1].rotation.z = 0.115 - 0.615 * t;
 
     this.dizzy.setEnabled(pose.down);
     if (!pose.down) return;
@@ -311,8 +347,42 @@ export class CharacterModel {
   }
 
   dispose(): void {
+    this.shirtTexture?.dispose();
     this.root.dispose();
     this.meshes.length = 0;
+  }
+
+  private printNumber(jersey: Mesh, number: number, kit: StandardMaterial): DynamicTexture {
+    // The lathe wraps U around the torso. Map V by height so the print stays clear of the collar and hem.
+    const uv = jersey.getVerticesData('uv');
+    const positions = jersey.getVerticesData('position');
+    if (!uv || !positions) throw new Error('Missing jersey geometry');
+    for (let i = 0; i < positions.length / 3; i++) {
+      uv[2 * i + 1] = (positions[3 * i + 1]! - 1.12) / 0.7;
+    }
+    jersey.setVerticesData('uv', uv);
+
+    const texture = new DynamicTexture('shirt-' + number, { width: 1024, height: 512 }, jersey.getScene(), true);
+    const ctx = texture.getContext();
+    ctx.fillStyle = kit.diffuseColor.toHexString();
+    ctx.fillRect(0, 0, 1024, 512);
+    ctx.strokeStyle = '#172337';
+    ctx.fillStyle = '#ffffff';
+    const digits = String(number);
+    // Front at a quarter turn, back at three quarters.
+    for (const [x, size] of [[256, 186], [768, 348]] as const) {
+      ctx.font = '900 ' + size + 'px Arial, sans-serif';
+      ctx.lineWidth = size * 0.085;
+      const width = Math.min(ctx.measureText(digits).width, size * 0.76);
+      const baseline = 240 + size * 0.35;
+      ctx.strokeText(digits, x - width / 2, baseline, width);
+      ctx.fillText(digits, x - width / 2, baseline, width);
+    }
+    texture.update();
+    jersey.material = this.materials.flat('shirt-' + number, Color3.White(), (material) => {
+      material.diffuseTexture = texture;
+    });
+    return texture;
   }
 
   private setPresence(presence: number): void {
@@ -339,7 +409,7 @@ export class CharacterModel {
     mesh.parent = parent;
     mesh.position.set(...position);
     mesh.material = material;
-    this.outline(mesh);
+    this.register(mesh);
     return mesh;
   }
 
@@ -354,14 +424,11 @@ export class CharacterModel {
     mesh.parent = parent;
     mesh.position.set(...position);
     mesh.material = material;
-    this.outline(mesh);
+    this.register(mesh);
     return mesh;
   }
 
-  private outline(mesh: Mesh): void {
-    mesh.renderOutline = true;
-    mesh.outlineColor = Color3.Black();
-    mesh.outlineWidth = OUTLINE_WIDTH;
+  private register(mesh: Mesh): void {
     mesh.isPickable = false;
     this.meshes.push(mesh);
   }
@@ -372,7 +439,7 @@ export class CharacterModel {
       mesh.position.set(x, y, z);
       mesh.rotation.set(rotX, 0, rotZ);
       mesh.material = material;
-      this.outline(mesh);
+      this.register(mesh);
     };
 
     // Tapered locks project beyond the skull so the cut reads from the overhead camera.

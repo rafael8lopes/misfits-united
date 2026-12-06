@@ -239,7 +239,11 @@ function buildGoals(arena: ArenaConfig, scene: Scene, materials: Materials, turf
 export function buildPitchScene(engine: AbstractEngine, stadium: StadiumDef): Scene {
   const arena = stadium.arena;
   const scene = new Scene(engine);
-  scene.clearColor = new Color4(0.04, 0.06, 0.1, 1);
+  scene.fogColor = Color3.FromHexString('#bdd2db');
+  scene.clearColor = Color4.FromColor3(scene.fogColor, 1);
+  scene.fogMode = Scene.FOGMODE_LINEAR;
+  scene.fogStart = 104;
+  scene.fogEnd = 178;
 
   const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
   ambient.intensity = 0.75;

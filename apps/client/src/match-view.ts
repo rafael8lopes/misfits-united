@@ -1,7 +1,8 @@
-import { Color3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
+import { Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
 import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
 import { BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
+import { createFootballTexture } from './football-texture';
 import type { MatchSource } from './match-source';
 import { Materials } from './materials';
 import { Nameplate } from './nameplate';
@@ -15,16 +16,15 @@ const SKIN_TONES: Readonly<Record<string, string>> = {
   volt: '#a9653d', brick: '#73432e', ember: '#ce8965', mist: '#d99b82', tundra: '#edb89a',
 };
 
-const OUTFIELD_COLOURS = [new Color3(1, 0.55, 0.1), new Color3(0.2, 0.55, 1)] as const;
-const KEEPER_COLOURS = [new Color3(0.25, 0.85, 0.35), new Color3(0.75, 0.35, 0.95)] as const;
+const OUTFIELD_COLOURS = [Color3.FromHexString('#22d36b'), Color3.FromHexString('#ff4545')] as const;
+const KEEPER_COLOURS = [Color3.FromHexString('#ffd233'), new Color3(0.75, 0.35, 0.95)] as const;
 /** How visible a player's own team sees them while invisible. Opponents see nothing. */
 const OWN_INVISIBLE_PRESENCE = 0.3;
-/** The ring under the human's player and the aim arrow share this colour. */
+/** The selection ring under the human's player. */
 const MARKER_COLOUR = Color3.Yellow();
 
 /** The aim arrow starts just past the carried ball and lies flat on the grass, above the shadows and the ring. */
 const AIM_START = PLAYER.carryDistance + BALL.radius + 0.1;
-const AIM_LENGTH = 0.9;
 const AIM_HEIGHT = 0.06;
 
 /** Nameplate heights, raised to clear the star and the pass-call markers above a character. */
@@ -54,32 +54,33 @@ function blobShadow(scene: Scene, radius: number, material: StandardMaterial): M
   return shadow;
 }
 
-/** A flat arrow on the ground pointing along local +Z, starting just past the carried ball. */
-function aimArrow(scene: Scene, material: StandardMaterial): TransformNode {
-  const shaftHalf = 0.06;
-  const headHalf = 0.22;
-  const headLength = 0.35;
-  const shaftEnd = AIM_START + AIM_LENGTH - headLength;
-  const tip = AIM_START + AIM_LENGTH;
-  // prettier-ignore
-  const positions = [
-    -shaftHalf, 0, AIM_START, shaftHalf, 0, AIM_START, shaftHalf, 0, shaftEnd, -shaftHalf, 0, shaftEnd,
-    -headHalf, 0, shaftEnd, headHalf, 0, shaftEnd, 0, 0, tip,
-  ];
-  const data = new VertexData();
-  data.positions = positions;
-  data.indices = [0, 2, 1, 0, 3, 2, 4, 6, 5];
-  const normals: number[] = [];
-  VertexData.ComputeNormals(positions, data.indices, normals);
-  data.normals = normals;
-
-  const mesh = new Mesh('aim-arrow', scene);
-  data.applyToMesh(mesh);
-  mesh.material = material;
-  mesh.isPickable = false;
-
+/** A ground marker pointing along local +Z, with a dark rim and a two-tone face. */
+function aimArrow(scene: Scene, materials: Materials): TransformNode {
   const pivot = new TransformNode('aim-pivot', scene);
-  mesh.parent = pivot;
+  const arrowTriangles = [0, 1, 2, 0, 2, 4, 2, 3, 4, 0, 4, 6, 0, 6, 7, 6, 4, 5];
+  const layer = (name: string, colour: Color3, height: number, points: [number, number][], indices: number[]): void => {
+    const data = new VertexData();
+    data.positions = points.flatMap(([x, z]) => [x, height, AIM_START + z]);
+    data.indices = indices;
+    const mesh = new Mesh(name, scene);
+    data.applyToMesh(mesh);
+    mesh.material = materials.glow(name, colour);
+    mesh.material.backFaceCulling = false;
+    mesh.isPickable = false;
+    mesh.parent = pivot;
+  };
+
+  // Both outlines run from the tip around the swept shoulders and the notched tail.
+  layer('aim-arrow', Color3.FromHexString('#282018'), 0, [
+    [0, 1.32], [0.43, 0.51], [0.18, 0.59], [0.11, 0], [0, 0.12], [-0.11, 0], [-0.18, 0.59], [-0.43, 0.51],
+  ], arrowTriangles);
+  layer('aim-arrow-face', Color3.FromHexString('#ffc52f'), 0.012, [
+    [0, 1.18], [0.33, 0.60], [0.13, 0.67], [0.07, 0.12], [0, 0.19], [-0.07, 0.12], [-0.13, 0.67], [-0.33, 0.60],
+  ], arrowTriangles);
+  layer('aim-arrow-highlight', Color3.FromHexString('#fff3a0'), 0.024, [
+    [0, 1.18], [0.33, 0.60], [0, 0.72],
+  ], [0, 1, 2]);
+
   pivot.setEnabled(false);
   return pivot;
 }
@@ -96,6 +97,7 @@ interface PlayerMeshes {
 }
 
 interface BallMeshes {
+  placed: boolean;
   readonly mesh: Mesh;
   readonly shadow: Mesh;
 }
@@ -110,6 +112,7 @@ export class MatchView {
   private readonly balls = new Map<number, BallMeshes>();
   private readonly materials: Materials;
   private readonly props: PropsView;
+  private readonly ballTexture: DynamicTexture;
   private readonly ballMaterial: StandardMaterial;
   private readonly meteorMaterial: StandardMaterial;
   private readonly shadowMaterial: StandardMaterial;
@@ -122,7 +125,12 @@ export class MatchView {
     private readonly viewerTeam: TeamId,
   ) {
     const materials = (this.materials = new Materials(scene));
-    this.ballMaterial = materials.flat('ball', Color3.White());
+    this.ballTexture = createFootballTexture(scene);
+    this.ballMaterial = materials.create('ball', (material) => {
+      material.diffuseTexture = this.ballTexture;
+      material.specularColor = new Color3(0.25, 0.25, 0.25);
+      material.specularPower = 28;
+    });
     this.meteorMaterial = materials.glow('meteor', new Color3(1, 0.45, 0.1));
     this.shadowMaterial = materials.create('shadow', (m) => {
       m.diffuseColor = Color3.Black();
@@ -132,11 +140,6 @@ export class MatchView {
       m.disableLighting = true;
     });
     const ringMaterial = materials.glow('ring', MARKER_COLOUR);
-    const aimMaterial = materials.create('aim', (m) => {
-      m.emissiveColor = MARKER_COLOUR;
-      m.disableLighting = true;
-      m.backFaceCulling = false;
-    });
 
     const cache = new Map<string, StandardMaterial>();
     const shared = (key: string, make: () => StandardMaterial): StandardMaterial => {
@@ -164,6 +167,7 @@ export class MatchView {
         {
           palette: palette(look.team, look.keeper, character),
           keeper: look.keeper,
+          shirtNumber: index + 1,
           crest: CREST_BY_CHARACTER[character.id] ?? 'none',
           bulk: 1 + (strength + health - 10) * 0.035,
           height: 1 + (speed - 5) * 0.02,
@@ -176,7 +180,7 @@ export class MatchView {
       if (index === controlled) {
         ring = MeshBuilder.CreateTorus(`ring-${index}`, { diameter: PLAYER.radius * 2.6, thickness: 0.12, tessellation: 32 }, scene);
         ring.material = ringMaterial;
-        aim = aimArrow(scene, aimMaterial);
+        aim = aimArrow(scene, materials);
       }
       const nickname = nicknames[index];
       const nameplate = nickname ? new Nameplate(scene, materials, nickname, OUTFIELD_COLOURS[look.team]) : undefined;
@@ -222,6 +226,13 @@ export class MatchView {
         const y = lerp(before.y, ball.y, t);
         const z = lerp(before.z, ball.z, t);
 
+        const dx = x - entry.mesh.position.x;
+        const dz = z - entry.mesh.position.z;
+        const travel = Math.hypot(dx, dz);
+        if (entry.placed && travel > 0 && travel < TELEPORT_DISTANCE) {
+          entry.mesh.rotate(new Vector3(dz / travel, 0, -dx / travel), travel / BALL.radius, Space.WORLD);
+        }
+        entry.placed = true;
         entry.mesh.position.set(x, y, z);
         entry.mesh.material = ball.meteor ? this.meteorMaterial : this.ballMaterial;
         entry.shadow.position.set(x, 0.04, z);
@@ -250,6 +261,7 @@ export class MatchView {
       entry.shadow.dispose();
     }
     this.props.dispose();
+    this.ballTexture.dispose();
     this.materials.dispose();
     this.balls.clear();
     this.players.length = 0;
@@ -266,11 +278,11 @@ export class MatchView {
   }
 
   private createBall(id: number): BallMeshes {
-    const mesh = MeshBuilder.CreateSphere(`ball-${id}`, { diameter: BALL.radius * 2, segments: 16 }, this.scene);
+    const mesh = MeshBuilder.CreateSphere(`ball-${id}`, { diameter: BALL.radius * 2, segments: 24 }, this.scene);
     mesh.material = this.ballMaterial;
     mesh.renderOutline = true;
     mesh.outlineColor = Color3.Black();
     mesh.outlineWidth = OUTLINE_WIDTH;
-    return { mesh, shadow: blobShadow(this.scene, BALL.radius, this.shadowMaterial) };
+    return { mesh, shadow: blobShadow(this.scene, BALL.radius, this.shadowMaterial), placed: false };
   }
 }

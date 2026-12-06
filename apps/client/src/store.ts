@@ -61,13 +61,14 @@ interface GameStore {
   screen: Screen;
   settings: MatchSettings;
   hud: HudState;
+  pickupMessage: string | null;
   result: MatchResult | null;
   online: OnlineState;
   /** A message on the main menu, such as a lost connection. */
   notice: string | null;
   setScreen: (screen: Screen) => void;
   setSettings: (settings: Partial<MatchSettings>) => void;
-  setHud: (hud: HudState) => void;
+  setHud: (hud: HudState, pickupMessage: string | null) => void;
   setResult: (result: MatchResult | null) => void;
   setOnline: (online: Partial<OnlineState>) => void;
   setNotice: (notice: string | null) => void;
@@ -104,12 +105,13 @@ export const useGame = create<GameStore>((set) => ({
   screen: 'menu',
   settings: { minutes: 3, position: 4, team: DEFAULT_TEAM },
   hud: INITIAL_HUD,
+  pickupMessage: null,
   result: null,
   online: OFFLINE,
   notice: null,
   setScreen: (screen) => set({ screen }),
   setSettings: (settings) => set((state) => ({ settings: { ...state.settings, ...settings } })),
-  setHud: (hud) => set({ hud }),
+  setHud: (hud, pickupMessage) => set({ hud, pickupMessage }),
   setResult: (result) => set({ result }),
   setOnline: (online) => set((state) => ({ online: { ...state.online, ...online } })),
   setNotice: (notice) => set({ notice }),
