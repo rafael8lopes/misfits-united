@@ -45,7 +45,6 @@ const SHOT_LANE_WIDTH = 1.3;
 const PASS_MIN = 4;
 const PASS_MAX = 20;
 const KEEPER_HOLD_TICKS = 40;
-const KEEPER_LOB_DISTANCE = 14;
 const SPRINT_STAMINA = 35;
 /** Bots detour to a pickup this close when they are not busy with the ball. */
 const PICKUP_RANGE = 16;
@@ -259,7 +258,7 @@ export class BotDriver {
     if (ready && carrier.role !== 'keeper' && gap <= this.settings.tackleRange && this.shouldDecide(view, player) && this.rng.next() < this.settings.tackleChance) {
       memory.tackleCooldown = this.settings.tackleCooldownTicks;
       const slide = gap > 2.2 && player.stamina >= ACTIONS.slide.stamina && this.rng.next() < 0.35;
-      return slide ? { ...move, lob: true } : { ...move, shoot: true };
+      return slide ? { ...move, shoot: true } : { ...move, pass: true };
     }
     return move;
   }
@@ -300,11 +299,6 @@ export class BotDriver {
           const aim = this.noisy(direction(player, mate));
           return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, pass: true };
         }
-        if (nearestOpponent && player.stamina >= ACTIONS.dash.stamina && this.rng.next() < 0.4) {
-          const away = direction(nearestOpponent, player);
-          const side = rotate(away.x, away.z, (this.rng.next() < 0.5 ? 1 : -1) * (Math.PI / 2));
-          return { ...NEUTRAL_COMMAND, moveX: side.x, moveZ: side.z, trick: true };
-        }
       }
     }
 
@@ -328,9 +322,7 @@ export class BotDriver {
     if (memory.ignoringCall || !this.shouldDecide(view, player)) return undefined;
 
     const aim = this.noisy(direction(player, caller));
-    const blocked = !this.laneClear(view, player, caller);
-    const far = distance(player, caller) > PASS_MAX;
-    return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, pass: !(blocked || far), lob: blocked || far };
+    return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, pass: true };
   }
 
   private dribble(view: View, player: PlayerState, goal: Point): PlayerCommand {
@@ -456,7 +448,6 @@ export class BotDriver {
     const fallback = { x: 0, z: sign * 10 };
     const target = best ?? fallback;
     const aim = this.noisy(direction(player, target));
-    const far = distance(player, target) > KEEPER_LOB_DISTANCE;
-    return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, pass: !far, lob: far };
+    return { ...NEUTRAL_COMMAND, moveX: aim.x, moveZ: aim.z, pass: true };
   }
 }

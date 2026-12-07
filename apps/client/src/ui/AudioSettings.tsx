@@ -9,7 +9,7 @@ export function AudioSettings() {
     audio.configure(value);
   }
   return (
-    <div className="audio-control">
+    <>
       <button onClick={() => dialog.current?.showModal()}>Sound{settings.muted ? ' · Off' : ''}</button>
       <dialog ref={dialog} aria-label="Sound settings">
         <h2>Sound</h2>
@@ -48,6 +48,6 @@ export function AudioSettings() {
           Done
         </button>
       </dialog>
-    </div>
+    </>
   );
 }

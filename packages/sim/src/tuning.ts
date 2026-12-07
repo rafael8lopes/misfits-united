@@ -82,7 +82,11 @@ export const COMBAT = {
   recoverySpeedFactor: 0.3,
 } as const;
 
-export const LOB = { speed: 13, loft: 0.6 } as const;
+export const PASS = {
+  minAlignment: Math.cos(Math.PI / 6),
+  minFlightSeconds: 1.15,
+  maxFlightSeconds: 1.6,
+} as const;
 
 export interface ActionSpec {
   /** Ticks the action drives movement. */
@@ -102,11 +106,8 @@ export interface ActionSpec {
 export const ACTIONS = {
   standing: { ticks: 8, speed: 8, reach: 1.1, recovery: 20, stamina: 6, damage: 8, strengthBonus: 0, immunity: 0 },
   slide: { ticks: 20, speed: 12, reach: 1.3, recovery: 45, stamina: 12, damage: 14, strengthBonus: 0.3, immunity: 0 },
-  shoulder: { ticks: 8, speed: 11, reach: 1.0, recovery: 24, stamina: 10, damage: 10, strengthBonus: 0.15, immunity: 0 },
   // Ticks and speed come from the Lightning Dash signature data when it is used.
   lightning: { ticks: 0, speed: 0, reach: 0, recovery: 10, stamina: 0, damage: 0, strengthBonus: 0, immunity: 36 },
-  dash: { ticks: 10, speed: 12, reach: 0, recovery: 6, stamina: 15, damage: 0, strengthBonus: 0, immunity: 18 },
-  spin: { ticks: 14, speed: 0, reach: 0, recovery: 6, stamina: 15, damage: 0, strengthBonus: 0, immunity: 22 },
 } as const satisfies Record<string, ActionSpec>;
 
 export type ActionKind = keyof typeof ACTIONS;

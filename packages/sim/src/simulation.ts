@@ -7,6 +7,7 @@ import {
   giveBall,
   isGuardedFrom,
   kickBall,
+  passBall,
   knockDown,
   resolveContact,
   startAction,
@@ -45,14 +46,12 @@ import {
   COMBAT,
   KEEPER,
   KICK,
-  LOB,
   MATCH,
   PLAYER,
   POWERS,
   TICK_RATE,
   TICK_SECONDS,
   ticksOf,
-  type ActionKind,
 } from './tuning';
 
 export interface PlayerSpawn {
@@ -97,8 +96,6 @@ export interface MatchSnapshot {
 interface Edges {
   readonly pass: boolean;
   readonly shoot: boolean;
-  readonly lob: boolean;
-  readonly trick: boolean;
   readonly shootReleased: boolean;
   readonly power: boolean;
   readonly signature: boolean;
@@ -279,8 +276,13 @@ export class Simulation {
   private stepPlaying(commands: readonly PlayerCommand[], events: SimEvent[]): void {
     const ctx = this.context(events);
 
+    // Resolve controls before an earlier player can release or steal the ball this tick.
+    const attacking = [false, false];
+    for (const p of this.playerList) {
+      if (p.carriedBallId !== null) attacking[p.team] = true;
+    }
     this.playerList.forEach((player, index) => {
-      this.updatePlayer(ctx, player, commands[index] ?? NEUTRAL_COMMAND);
+      this.updatePlayer(ctx, player, commands[index] ?? NEUTRAL_COMMAND, !!attacking[player.team]);
     });
     this.separatePlayers(ctx);
 
@@ -371,8 +373,6 @@ export class Simulation {
       shootCharge: 0,
       passHeld: false,
       shootHeld: false,
-      lobHeld: false,
-      trickHeld: false,
       calling: false,
       kickLockout: 0,
       carriedBallId: null,
@@ -428,7 +428,7 @@ export class Simulation {
     return players;
   }
 
-  private updatePlayer(ctx: CombatContext, player: PlayerState, command: PlayerCommand): void {
+  private updatePlayer(ctx: CombatContext, player: PlayerState, command: PlayerCommand, attacking: boolean): void {
     if (player.kickLockout > 0) player.kickLockout--;
     if (player.immunity > 0) player.immunity--;
     tickEffects(player);
@@ -436,16 +436,12 @@ export class Simulation {
     const edges: Edges = {
       pass: command.pass && !player.passHeld,
       shoot: command.shoot && !player.shootHeld,
-      lob: command.lob && !player.lobHeld,
-      trick: command.trick && !player.trickHeld,
       shootReleased: !command.shoot && player.shootHeld,
       power: command.power && !player.powerHeld,
       signature: command.signature && !player.signatureHeld,
     };
     player.passHeld = command.pass;
     player.shootHeld = command.shoot;
-    player.lobHeld = command.lob;
-    player.trickHeld = command.trick;
     player.powerHeld = command.power;
     player.signatureHeld = command.signature;
 
@@ -466,12 +462,16 @@ export class Simulation {
       player.facingX = command.moveX / inputLength;
       player.facingZ = command.moveZ / inputLength;
     }
-    player.calling = player.carriedBallId === null && command.pass;
+    const carrying = player.carriedBallId !== null;
+    player.calling = attacking && !carrying && command.pass;
 
     if (edges.power) usePowerUp(ctx, player);
     if (edges.signature) useSignature(ctx, player);
     // A signature power may have just started an action, so check again rather than reuse `free`.
-    if (player.actionTicks === 0 && player.recovery === 0) this.tryStartAction(ctx, player, edges, moving);
+    if (!attacking && player.role !== 'keeper' && player.actionTicks === 0 && player.recovery === 0) {
+      const kind = edges.pass ? 'standing' : edges.shoot ? 'slide' : undefined;
+      if (kind && canAfford(player, kind)) startAction(ctx, player, kind, player.facingX, player.facingZ);
+    }
 
     if (player.actionTicks > 0) {
       this.driveAction(ctx, player);
@@ -480,7 +480,7 @@ export class Simulation {
     }
     this.clampToPitch(player);
 
-    if (player.down === 0 && player.actionTicks === 0 && player.recovery === 0) {
+    if (carrying && player.down === 0 && player.actionTicks === 0 && player.recovery === 0) {
       this.handleKicks(ctx, player, command, edges);
     } else if (player.carriedBallId === null) {
       player.shootCharge = 0;
@@ -494,23 +494,6 @@ export class Simulation {
     if (--player.down > 0) return;
     if (player.health <= 0) player.health = player.stats.maxHealth * COMBAT.healthAfterKnockdown;
     player.immunity = COMBAT.recoveryImmunityTicks;
-  }
-
-  private tryStartAction(ctx: CombatContext, player: PlayerState, edges: Edges, moving: boolean): void {
-    const carrying = player.carriedBallId !== null;
-    let kind: ActionKind | undefined;
-
-    if (!carrying) {
-      if (player.role === 'keeper') return;
-      if (edges.shoot) kind = 'standing';
-      else if (edges.lob) kind = 'slide';
-      else if (edges.trick) kind = 'shoulder';
-    } else if (edges.trick) {
-      kind = moving ? 'dash' : 'spin';
-    }
-
-    if (!kind || !canAfford(player, kind)) return;
-    startAction(ctx, player, kind, player.facingX, player.facingZ);
   }
 
   private driveAction(ctx: CombatContext, player: PlayerState): void {
@@ -569,9 +552,7 @@ export class Simulation {
     }
 
     if (edges.pass) {
-      kickBall(ctx, player, ballId, KICK.passSpeed, KICK.passLoft, 'pass');
-    } else if (edges.lob) {
-      kickBall(ctx, player, ballId, LOB.speed, LOB.loft, 'lob');
+      passBall(ctx, player, ballId);
     } else if (command.shoot) {
       player.shootCharge = Math.min(player.stats.fullChargeTicks, player.shootCharge + 1);
     } else if (edges.shootReleased && player.shootCharge > 0) {

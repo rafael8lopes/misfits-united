@@ -136,7 +136,7 @@ export class MatchAudio {
           this.nextFoot = now + 195;
         }
         if (p.calling && !prev.calling && looks[i]?.team === team) voice(i, "Here!|I'm open!|Pass!|Over here!", i === id ? 2 : 1);
-        if (p.action !== prev.action && ['slide', 'standing', 'shoulder'].includes(p.action)) fx(p.action === 'slide' ? 'skid' : 'rush');
+        if (p.action !== prev.action && ['slide', 'standing'].includes(p.action)) fx(p.action === 'slide' ? 'skid' : 'rush');
         if (p.frozen && !prev.frozen) fx('spin');
         if (prev.down && !p.down) {
           fx('breath');
@@ -241,10 +241,6 @@ export class MatchAudio {
           audio.play('boom', 'Gameplay', 0.8, pos);
           crowd('gasp', 0.65);
           voice(e.playerId, 'Oof!|Ow!|Whoa!');
-          break;
-        case 'trick':
-          audio.play(e.kind === 'spin' ? 'spin' : 'rush', 'Gameplay', 1, pos);
-          if (e.playerId === id) voice(e.playerId, 'Too slow!|See ya!');
           break;
         case 'pickupSpawn':
           audio.play(e.kind, 'Powers', 0.55);

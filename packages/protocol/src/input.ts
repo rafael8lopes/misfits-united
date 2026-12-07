@@ -12,7 +12,7 @@ export interface InputMessage {
   readonly commands: readonly PlayerCommand[];
 }
 
-const BUTTONS = ['sprint', 'pass', 'shoot', 'lob', 'trick', 'power', 'signature'] as const;
+const BUTTONS = ['sprint', 'pass', 'shoot', 'power', 'signature'] as const;
 
 const axis = (value: number): number => Math.round(Math.min(1, Math.max(-1, value)) * 127);
 

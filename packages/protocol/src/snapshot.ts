@@ -286,7 +286,6 @@ const EVENT_CODES = {
   steal: 3,
   tackle: 4,
   knockdown: 5,
-  trick: 6,
   pickupSpawn: 7,
   pickupTaken: 8,
   powerUp: 9,
@@ -321,9 +320,6 @@ function writeEvent(w: ByteWriter, event: SimEvent): void {
       break;
     case 'knockdown':
       w.u8(event.playerId);
-      break;
-    case 'trick':
-      w.u8(event.playerId).u8(index(ACTION_CODES, event.kind, 'action'));
       break;
     case 'pickupSpawn':
       w.u8(index(PICKUP_KINDS, event.kind, 'pickup'));
@@ -374,12 +370,6 @@ function readEvent(r: ByteReader): SimEvent {
       return { type: 'tackle', tacklerId: r.u8(), targetId: r.u8(), loserId: r.u8() };
     case EVENT_CODES.knockdown:
       return { type: 'knockdown', playerId: r.u8() };
-    case EVENT_CODES.trick: {
-      const playerId = r.u8();
-      const kind = fromIndex(ACTION_CODES, r.u8(), 'action');
-      if (kind === 'none') throw new ProtocolError('A trick needs an action');
-      return { type: 'trick', playerId, kind };
-    }
     case EVENT_CODES.pickupSpawn:
       return { type: 'pickupSpawn', kind: fromIndex(PICKUP_KINDS, r.u8(), 'pickup') };
     case EVENT_CODES.pickupTaken:

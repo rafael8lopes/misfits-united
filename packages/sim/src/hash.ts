@@ -52,8 +52,6 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
       player.shootCharge,
       player.passHeld ? 1 : 0,
       player.shootHeld ? 1 : 0,
-      player.lobHeld ? 1 : 0,
-      player.trickHeld ? 1 : 0,
       player.calling ? 1 : 0,
       player.kickLockout,
       player.carriedBallId ?? -1,

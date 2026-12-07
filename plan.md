@@ -42,7 +42,7 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 | A10 | Physics | A custom deterministic solver behind the `PhysicsWorld` interface is the default. Havok is added only if there is a clear need. M1 spike verdict: keep the custom solver (Havok cannot restore state from a snapshot; details in [docs/status.md](docs/status.md)). |
 | A11 | Renderer | WebGL 2 is the supported and tested path through v1. WebGPU stays in the code as opt-in (`?renderer=webgpu`), is not tested in CI, and becomes the default only after a dedicated pass. |
 | A12 | First release | v1 is M0–M4 plus the finish line (5.5): offline against bots, five characters, five orb power-ups, five signature powers, online friends rooms, placeholder or free art. M0–M3 shipped first as the offline friends build. |
-| A13 | Ball possession | Sticky possession. A character that touches a loose ball takes it automatically and holds it, attached in front of them, until they pass, shoot, perform a trick that gives it up, or an opponent tackles it away. A loose ball has no owner. |
+| A13 | Ball possession | Sticky possession. A character that touches a loose ball takes it automatically and holds it, attached in front of them, until they pass, shoot, or an opponent tackles it away. A loose ball has no owner. |
 | A14 | Bots | Each bot is a role-based state machine (hold formation zone, chase the ball if the closest teammate, carry and pass or shoot, press and tackle by range) with seeded noise. **One difficulty in v1.** Easy and hard are post-v1 and only change reaction delay and aim error. Utility scoring can replace the state machine behind the same command interface. |
 | A15 | Power-up holding | One orb slot (E) and one star slot (F) per character. A second orb replaces the held one. Timed effects of the same type refresh and never stack; different types run together. Taking damage or being knocked down cancels invisibility only. |
 | A16 | Power configuration | Every orb power-up and signature power is a data file with an enabled flag in a config list. Adding or removing one needs no engine change. v1 ships five of each. |
@@ -74,16 +74,15 @@ Each character spends a fixed point budget across five attributes, so no charact
 |---|---|
 | Strength | Tackle success, resistance to tackles, shielding the ball |
 | Speed | Top speed and acceleration |
-| Stamina | Size and regeneration of the pool spent on sprinting, tackles and tricks |
+| Stamina | Size and regeneration of the pool spent on sprinting and tackles |
 | Power shot | Maximum shot speed, charge rate, chance to knock the keeper back |
 | Health | Damage absorbed before a knockdown (see A4). Health does not regenerate in v1; regeneration is a post-v1 option. |
 
 ### 3.3 Abilities available to every character
 
 - **Shots:** tap shot, charged shot, and a full-charge power shot that can knock back the keeper. A curved shot (steer while charging) is post-v1.
-- **Passes:** ground pass and lob. A through ball is post-v1.
-- **Tackles:** standing tackle (short range, quick recovery), slide tackle (long range, slow recovery), shoulder charge (strength contest, legal off the ball). Contact decides the outcome (A18): touching the ball first steals it with no damage; hitting the player damages both, and the weaker side (strength plus a seeded roll) is knocked out for about 3 seconds while the stronger one stumbles for about 0.5 seconds. The ball stays loose and playable.
-- **Dribbling:** sidestep dash, spin and chip. Each costs stamina and gives a brief window of tackle immunity.
+- **Passes:** Aim toward a teammate and press J. A defender in the passing lane triggers a lob automatically. Clear lanes get a ground pass. A through ball is post-v1.
+- **Tackles:** standing tackle (short range, quick recovery), slide tackle (long range, slow recovery). Contact decides the outcome (A18): touching the ball first steals it with no damage; hitting the player damages both, and the weaker side (strength plus a seeded roll) is knocked out for about 3 seconds while the stronger one stumbles for about 0.5 seconds. The ball stays loose and playable.
 
 ### 3.4 Power-ups (orb pickup)
 
@@ -119,16 +118,14 @@ A team is four different outfield characters plus a generic bot goalkeeper (A9).
 
 ### 3.6 Controls (keyboard)
 
-Key rebinding is planned in 5.5; the defaults below are fixed until then.
+Open **Controls** from the menu, lobby or pause screen to change the defaults below. Choosing an occupied key swaps the two bindings. Settings are saved in this browser.
 
 | Action | Default |
 |---|---|
 | Move | WASD or arrow keys (relative to the camera) |
 | Sprint | Shift |
-| Pass (with the ball) / call for pass (teammate has it) | J |
-| Shoot (hold to charge) with the ball / standing tackle without it | K |
-| Lob (with the ball) / slide tackle (without it) | L |
-| Dribble trick: dash while moving, spin when standing (with the ball) / shoulder charge (without it) | Space |
+| Pass (with the ball) / call for pass (teammate has it) / standing tackle in defense | J |
+| Shoot (hold to charge) with the ball / slide tackle in defense | K |
 | Use power-up | E |
 | Use signature power | F |
 | Pause (offline only) | Esc |
@@ -154,7 +151,7 @@ Three preset stadiums ship with M6. A stadium editor screen lets players save th
 - A perspective camera with a narrow field of view, fixed yaw near 45° and an elevated pitch angle, which gives an isometric look while keeping depth cues for ball height.
 - It frames the ball carrier, or the loose ball, and looks ahead in the direction of play. It zooms out to keep the controlled character in view when it can, but the ball always stays in frame (A19).
 - When the controlled character is off screen, an edge arrow and a highlight ring show where it is.
-- While the controlled character has the ball, a flat yellow arrow on the grass points from the ball along the way they face, which is exactly where a pass, shot or lob will go.
+- While the controlled character has the ball, a flat yellow arrow on the grass points from the ball along the way they face, showing shot direction and the aim used to select a pass receiver.
 - Shake and brief zoom on power shots and signature powers. These are cosmetic and never pause the simulation, so they behave the same online.
 - Known gap: the camera does not turn for the away team online, so they attack toward the camera. Fixed in 5.5.
 
@@ -270,10 +267,10 @@ Each milestone ends with something playable. Art runs as a parallel track, so ga
 |---|---|---|---|---|---|
 | M0 | Foundations | Monorepo, TypeScript, lint, Vitest, Playwright, CI. Babylon boot (WebGL 2 default, WebGPU opt-in). Fixed-step loop. | CI is green and a deployed page shows an empty pitch. | S | Built |
 | M1 | Ball and one player | Pitch, boards, goals, ball physics behind `PhysicsWorld` (custom solver, plus the Havok spike), one character with move, sprint, pass and shoot. Camera rig. Input mapping. | One player can score. The same simulation runs headless in Node inside a Vitest test. The spike has a written verdict on Havok. | M | Built |
-| M2 | Full offline match | 5v5 with one fixed human character, call for pass, formation positions and the swap flow, tackles, dribble tricks, stamina, health, bot goalkeeper, bots, match clock, golden goal, HUD. | A full match against bots is playable from kick-off to result screen. | XL | Built |
+| M2 | Full offline match | 5v5 with one fixed human character, call for pass, formation positions and the swap flow, tackles, stamina, health, bot goalkeeper, bots, match clock, golden goal, HUD. | A full match against bots is playable from kick-off to result screen. | XL | Built |
 | M3 | Characters and powers | Attributes, five characters, effect system, orb and star pickups, five power-ups, five signature powers (all configurable data), team select screen. | Two different teams feel different to play, and every power works against bots. | L | Built |
 | M4 | Online multiplayer | Private rooms for friends, server-run match, bots filling empty slots, simple snapshot netcode (see 5.4). | Friends join from a link and finish a full match, with two browsers also tested at 100 ms simulated latency. | XL | Built (M4f skipped, M4g in 5.5) |
-| — | v1 finish line | Reconnect, a small polish list, the R5 spike, measuring the targets, the friends playtest (see 5.5). | The playtest criteria in 5.5 are met. | M | Not started |
+| — | v1 finish line | Reconnect, a small polish list, the R5 spike, measuring the targets, the friends playtest (see 5.5). | The playtest criteria in 5.5 are met. | M | In progress |
 | M5 | Art, audio and polish | Final characters and animations, toon shading, effects, crowd, music and sound, menus, onboarding, settings. | No placeholder assets remain and a new player can finish the tutorial unaided. | XL | Not started |
 | M6 | Stadiums | Stadium schema, three presets, editor screen, presets saved in the browser, the host's stadium sent with the room, surface effects. | A player can create a stadium, save it and host a match in it. | M | Default preset built | |
 | M7 | Accounts and rankings | Supabase auth, profiles, match history, ratings, leaderboard, ranked queue, saving stadium presets to an account. | A ranked result appears in both players' history and on the leaderboard. | M | Not started |
@@ -314,7 +311,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 | M4d | **Online client.** Create and join a room, a lobby, a remote `MatchSource` with a 100 ms interpolation buffer, rematch, and a clear message when the server cannot be reached. | Two browsers play a full match through a local server. | Built |
 | M4e | **Friends hosting.** `pnpm share`, the how-to below, and a Playwright test with 100 ms of injected latency. | A friend on another network joins from the printed link and finishes a match. | Built; played with a friend |
 | M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Skipped (A23) |
-| M4g | **Reconnect.** See 5.5. | See 5.5. | Built; client side unchecked |
+| M4g | **Reconnect.** See 5.5. | See 5.5. | Built and tested locally |
 
 **How to host a game.**
 1. Once: `brew install cloudflared`.
@@ -330,7 +327,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 **Risks.**
 - A free quick tunnel changes its address every run and can drop, so the share link is regenerated each session (see R11).
 - Corporate or school networks can block WebSockets, which is outside our control.
-- The simple netcode makes tackles and tricks feel late for far-away friends. M4f is the answer if playtests show it; it needs the acknowledged input sequence in the snapshot and a protocol version bump.
+- The simple netcode makes tackles feel late for far-away friends. M4f is the answer if playtests show it; it needs the acknowledged input sequence in the snapshot and a protocol version bump.
 
 ### 5.5 v1 finish line
 
@@ -338,13 +335,13 @@ What is left before v1 counts as done. Each item is small and independent.
 
 **M4g: reconnect.** The server holds a disconnected human's seat for 30 seconds (`allowReconnection`, `SPF_RECONNECT_SECONDS` overrides it) while a bot plays it. The Colyseus client reconnects on its own with its reconnection token, and the server sends it the lobby, match start and a current snapshot again. After 30 seconds the seat stays with the bot. Done when a headless test drops a client mid-match, reconnects within the grace period and gets the character back, and a drop past the grace period leaves the bot in place.
 
-Status: the server side is built and passed its tests (14 in `room-core.test.ts`, 3 in `game-room.test.ts`, the latter dropping and restoring a real socket). The client side (a "Connection lost. Reconnecting…" banner, no inputs sent while down, `onDrop` and `onReconnect` in `online.ts`) is written but its typecheck, tests and lint have not been run. Still to do: run them, add a client test, and try a real drop with a friend (the SDK does not reconnect within 5 seconds of joining).
+Status: built and tested locally. Server tests cover seat recovery and expiry. The Chromium test in `online.spec.ts` drops the socket mid-match, checks the reconnect banner and verifies sprint control returns. A client unit test checks that input history never crosses a disconnect. Still to do: try a real drop with a friend after at least five seconds connected.
 
 **Polish list.**
-- Key rebinding (promised in 3.6) and a volume control.
-- A reduce-camera-shake toggle (the shake already exists).
+- Built: key rebinding (3.6) and volume controls.
+- Built: **Controls → Reduce camera shake** disables impact shake and zoom while preserving camera tracking. The browser remembers the choice.
 - A team-colour check for colour-blind players.
-- A minimal free sound set (kick, goal, whistle, pickup) and simple particles for goals and powers, from CC0 or otherwise licensed free packs. Check each licence before use (R9).
+- Match effects are synthesized locally (see [Match audio](docs/status.md#match-audio)). Add simple particles for goals and powers, from CC0 or otherwise licensed free packs. Check each licence before use (R9).
 - The away-team camera flip online (3.8).
 
 **R5 spike.** Time-boxed: import one free, licensed, rigged character with a shared animation set, check the licence (R9) and report. It runs before M5. If it works, M5 builds the skinned `.glb` pipeline behind `CharacterModel`. If it fails, M5 ships polished procedural characters and no skinned pipeline.
@@ -403,6 +400,6 @@ These are goals to measure against, not measured results. The v1 playtest record
 ## 9. Next steps
 
 1. M0–M4 are built and have been played with a friend. M4f (prediction) is skipped.
-2. Build the v1 finish line (5.5): M4g reconnect, the polish list, the R5 spike and the measurements.
+2. Build the v1 finish line (5.5): the remaining polish list, the R5 spike and the measurements.
 3. Run the friends playtest against the three exit criteria, then the balance pass.
 4. Then M5 (art, audio and polish) and M6 (stadiums). Before M7 (accounts), settle moderation, privacy, analytics and backend operations (see section 5).

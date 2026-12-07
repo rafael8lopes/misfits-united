@@ -153,7 +153,7 @@ export class Game {
       this.view.update(this.previous, this.current, alpha, dtSeconds);
       followAction(this.camera, this.current, source.controlled, dtSeconds, this.snapCamera);
       this.snapCamera = false;
-      this.fx.apply(this.camera, dtSeconds);
+      this.fx.apply(this.camera, dtSeconds, useGame.getState().reducedShake);
       const me = source.controlled === null ? undefined : this.current.players[source.controlled];
       if (me && useGame.getState().screen === 'playing') this.arrow.update(me.x, me.z);
       else this.arrow.hide();

@@ -32,6 +32,7 @@ export class RemoteMatch implements MatchSource {
   private renderTick: number | null = null;
   private shownTick = -1;
   private seq = 0;
+  private connected = true;
 
   constructor(
     start: MatchStartMessage,
@@ -102,8 +103,14 @@ export class RemoteMatch implements MatchSource {
     return { score: shown.status.score, winner: shown.status.winner, goldenGoal: shown.status.goldenGoal };
   }
 
+  /** Redundant commands must never cross a connection gap. */
+  setConnected(connected: boolean): void {
+    this.connected = connected;
+    if (!connected) this.sent.length = 0;
+  }
+
   private sendInput(input: PlayerCommand): void {
-    if (this.controlled === null) return;
+    if (!this.connected || this.controlled === null) return;
     this.sent.push(input);
     if (this.sent.length > MAX_INPUT_COMMANDS) this.sent.shift();
     this.send(encodeInput({ seq: ++this.seq, commands: this.sent.slice(-REPEATED_COMMANDS) }));

@@ -80,7 +80,7 @@ export const RAW_CONTENT: ContentDef = {
     {
       id: 'infiniteStamina',
       name: 'Infinite stamina',
-      description: 'Sprint and perform tricks without spending stamina.',
+      description: 'Sprint and tackle without spending stamina.',
       effect: 'infiniteStamina',
       seconds: 6,
       enabled: true,

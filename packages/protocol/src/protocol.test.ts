@@ -61,8 +61,8 @@ function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
 describe('input messages', () => {
   const sample: PlayerCommand[] = [
     { ...NEUTRAL_COMMAND, moveX: 0.7071, moveZ: -0.7071, sprint: true },
-    { ...NEUTRAL_COMMAND, shoot: true, lob: true },
-    { ...NEUTRAL_COMMAND, moveX: -1, pass: true, trick: true, power: true, signature: true },
+    { ...NEUTRAL_COMMAND, shoot: true },
+    { ...NEUTRAL_COMMAND, moveX: -1, pass: true, power: true, signature: true },
   ];
 
   it('round-trips commands, quantising movement to 1/127', () => {
@@ -125,7 +125,6 @@ describe('snapshots', () => {
       { type: 'steal', playerId: 2, fromId: null },
       { type: 'tackle', tacklerId: 1, targetId: 9, loserId: 1 },
       { type: 'knockdown', playerId: 8 },
-      { type: 'trick', playerId: 4, kind: 'spin' },
       { type: 'pickupSpawn', kind: 'star' },
       { type: 'pickupTaken', playerId: 6, kind: 'orb', powerUp: 'shield' },
       { type: 'pickupTaken', playerId: 6, kind: 'star', powerUp: null },

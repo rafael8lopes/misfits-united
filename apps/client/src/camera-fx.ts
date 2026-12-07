@@ -22,7 +22,10 @@ export class CameraFx {
     this.punch = Math.max(this.punch, punch);
   }
 
-  apply(camera: ArcRotateCamera, dtSeconds: number): void {
+  apply(camera: ArcRotateCamera, dtSeconds: number, reducedShake: boolean): void {
+    // Clear active effects too, so they cannot resume when the preference changes.
+    if (reducedShake) return this.reset(camera);
+
     this.shake *= Math.exp(-SHAKE_DECAY_PER_SECOND * dtSeconds);
     this.punch *= Math.exp(-PUNCH_DECAY_PER_SECOND * dtSeconds);
     if (this.shake < 0.001) this.shake = 0;

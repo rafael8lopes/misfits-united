@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
 import { hashSnapshot } from './hash';
 import type { Simulation } from './simulation';
-import { forward, pickUpBall, player, run, solo } from './test-helpers';
+import { forward, pickUpBall, player, run, scenario, solo } from './test-helpers';
 import { BALL, KICK, PLAYER } from './tuning';
 
 describe('Simulation (one player)', () => {
@@ -64,13 +64,24 @@ describe('Simulation (one player)', () => {
     expect(kicks).toHaveLength(1);
   });
 
-  it('lobs the ball high', () => {
-    const sim = solo();
-    pickUpBall(sim);
-
-    run(sim, { ...NEUTRAL_COMMAND, lob: true }, 1);
-    run(sim, NEUTRAL_COMMAND, 20);
-    expect(sim.balls[0]?.y).toBeGreaterThan(2);
+  it.each([
+    [5, 3, 2, 'pass'],
+    [12, 0, 6, 'lob'],
+    [12, 0, 15, 'pass'],
+    [12, 0, -3, 'pass'],
+    [12, 3, 6, 'pass'],
+    [7, 0, 3.5, 'lob'],
+  ] as const)('passes to z=%s past an opponent at (%s, %s) using a %s', (z, x, opponentZ, kind) => {
+    const sim = scenario([
+      { team: 0, slot: 1, x: 0, z: -1 },
+      { team: 0, slot: 2, x: 1, z },
+      { team: 1, slot: 1, x, z: opponentZ },
+    ]);
+    run(sim, NEUTRAL_COMMAND, 1);
+    const events = run(sim, { ...forward, pass: true }, 1);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'kick', kind }));
+    run(sim, NEUTRAL_COMMAND, 90);
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
   });
 
   it('drains stamina while sprinting and locks sprint until it recovers', () => {
@@ -127,7 +138,7 @@ describe('replay determinism', () => {
     const sim = solo(42);
     play(sim, 0, 800);
     expect(sim.goals).toEqual([1, 0]);
-    expect(hashSnapshot(sim.snapshot())).toBe('4359d863');
+    expect(hashSnapshot(sim.snapshot())).toBe('358f5d63');
   });
 
   it('resumes from a mid-match snapshot to the same final state', () => {

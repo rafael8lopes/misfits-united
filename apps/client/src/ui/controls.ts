@@ -1,14 +1,16 @@
-/** Key bindings shown on the menu and the in-match help line. Keep in step with `input.ts`. */
-const CONTROLS = [
-  'WASD / arrows move',
-  'Shift sprint',
-  'J pass / call for pass',
-  'K shoot (hold) / tackle',
-  'L lob / slide',
-  'Space trick / shoulder',
-  'E power-up',
-  'F signature power',
-  'Esc pause',
-] as const;
+import { defaults, keyName, type Bindings } from '../bindings';
 
-export const CONTROLS_TEXT = CONTROLS.join(' · ');
+export function controlsText(keys: Bindings, online = false) {
+  const directions = [keys.up, keys.left, keys.down, keys.right];
+  const movement = [0, 1].map((i) => directions.map((pair) => keyName(pair[i]!)).join(' ')).join(' / ');
+  const sprint = keys.sprint.join() === defaults.sprint.join() ? 'Shift' : keys.sprint.map(keyName).join('/');
+  return [
+    movement + ' move',
+    sprint + ' sprint',
+    keyName(keys.pass[0]!) + ' pass / call for pass / tackle',
+    keyName(keys.shoot[0]!) + ' shoot (hold) / slide tackle',
+    keyName(keys.power[0]!) + ' power-up',
+    keyName(keys.signature[0]!) + ' signature power',
+    ...(online ? [] : [keyName(keys.pause[0]!) + ' pause']),
+  ].join(' · ');
+}

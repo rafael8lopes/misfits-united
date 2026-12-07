@@ -55,7 +55,6 @@ const HIP_HEIGHT = 1.04;
 const SHOULDER_HEIGHT = 1.72;
 const OUTLINE_WIDTH = 0.025;
 const STRIDE_RATE = 1.5;
-const SPIN_RATE = 20;
 /** How fast a knocked-down character falls over and gets back up, in poses per second. */
 const FALL_RATE = 7;
 const GET_UP_RATE = 4;
@@ -90,7 +89,6 @@ export class CharacterModel {
   private clock = 0;
   private readonly meshes: Mesh[] = [];
   private phase = 0;
-  private spin = 0;
   private appliedPresence = 1;
 
   constructor(
@@ -256,29 +254,18 @@ export class CharacterModel {
         drop = 0.35;
         legR = -0.3;
         break;
-      case 'shoulder':
-        lean = 0.5;
-        armL = armR = -0.6;
-        break;
-      case 'dash':
-        lean = 0.4;
-        break;
       case 'lightning':
         lean = 0.65;
         armL = armR = 1.0;
         break;
-      case 'spin':
-        this.spin += dtSeconds * SPIN_RATE;
-        break;
       case 'none':
         break;
     }
-    if (pose.action !== 'spin') this.spin = 0;
     if (pose.calling && pose.action === 'none') armR = -2.6 + Math.sin(this.clock * 12) * 0.35;
 
-    this.root.rotation.y = yaw + this.spin;
+    this.root.rotation.y = yaw;
     this.poseFall(pose, dtSeconds, lean, drop, [legL, legR], [armL, armR]);
-    const running = pose.action === 'none' || pose.action === 'dash';
+    const running = pose.action === 'none';
     const stride = running ? amplitude * (1 - this.fallen) : 0;
     for (const [i, knee] of this.knees.entries()) {
       // The trailing foot folds up during recovery, then extends before landing.

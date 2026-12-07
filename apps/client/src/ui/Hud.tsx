@@ -1,6 +1,7 @@
 import { clamp, SLOT_NAMES, type Phase } from '@spf/sim';
 import { useGame } from '../store';
-import { CONTROLS_TEXT } from './controls';
+import { useBindings, keyName } from '../bindings';
+import { controlsText } from './controls';
 
 function formatClock(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -26,6 +27,7 @@ function Bar({ id, value, className }: { id: string; value: number; className?: 
 }
 
 export function Hud() {
+  const { keys } = useBindings();
   const hud = useGame((state) => state.hud);
   const pickupMessage = useGame((state) => state.pickupMessage);
   const online = useGame((state) => state.online.lobby !== null);
@@ -73,12 +75,12 @@ export function Hud() {
 
         <div className="powers">
           <div className={hud.orb ? 'slot filled' : 'slot'} data-testid="orb-slot">
-            <kbd>E</kbd>
+            <kbd>{keyName(keys.power[0]!)}</kbd>
             <span>{hud.orb ?? 'No power-up'}</span>
           </div>
           {hud.signature && (
             <div className={hud.signature.ready ? 'slot star ready' : 'slot star'} data-testid="signature-slot">
-              <kbd>F</kbd>
+              <kbd>{keyName(keys.signature[0]!)}</kbd>
               <span>{hud.signature.name}</span>
               <em>{hud.signature.ready ? 'READY' : 'Find a star'}</em>
             </div>
@@ -92,7 +94,7 @@ export function Hud() {
         </>
       )}
 
-      <div className="help">{CONTROLS_TEXT}</div>
+      <div className="help">{controlsText(keys, online)}</div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { ControlsSettings } from './ControlsSettings';
 import { AudioSettings } from './AudioSettings';
 import type { Game } from '../game';
 import type { Online } from '../online';
@@ -19,7 +20,12 @@ export function App({ game, online }: { game: Game; online: Online }) {
       {(screen === 'playing' || screen === 'paused') && <Hud />}
       {screen === 'paused' && <PauseOverlay game={game} />}
       {screen === 'result' && <ResultScreen game={game} online={online} />}
-      {(screen === 'menu' || screen === 'paused' || screen === 'online' || screen === 'lobby') && <AudioSettings />}
+      {(screen === 'menu' || screen === 'paused' || screen === 'online' || screen === 'lobby') && (
+        <div className="audio-control">
+          <ControlsSettings />
+          <AudioSettings />
+        </div>
+      )}
     </>
   );
 }

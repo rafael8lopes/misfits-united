@@ -280,3 +280,49 @@ test.describe('a match', () => {
     await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
   });
 });
+
+test('custom controls swap, survive reload and reset while paused', async ({ page }) => {
+  await openMenu(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Controls').click();
+  await button('Power-up E').click();
+  await page.keyboard.press('KeyF');
+  await expect(button('Signature E')).toBeVisible();
+  await button('Pause Esc').click();
+  await page.keyboard.press('KeyP');
+  await button('Done').click();
+  await openMenu(page);
+  await expect(page.locator('.controls')).toContainText('P pause');
+  await button('Kick off').click();
+  await expect(page.locator('.help')).toContainText('F power-up');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pause')).toBeHidden();
+  await page.keyboard.press('KeyP');
+  await expect(page.getByTestId('pause')).toBeVisible();
+  await button('Controls').click();
+  await button('Reset keys').click();
+  await button('Done').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pause')).toBeHidden();
+  await expect(page.locator('.help')).toContainText('E power-up');
+});
+
+test('reduced shake persists and can be changed while paused', async ({ page }) => {
+  test.setTimeout(60_000);
+  const controls = page.getByRole('button', { name: 'Controls', exact: true });
+  const toggle = page.getByRole('checkbox', { name: 'Reduce camera shake' });
+  await openMenu(page);
+  await controls.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Kick off' }).click();
+  await expect(page.getByTestId('scoreboard')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await controls.click();
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByTestId('pause')).toBeHidden();
+});

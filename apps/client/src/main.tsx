@@ -1,3 +1,4 @@
+import { useBindings } from './bindings';
 import { installAudio } from './audio/ui';
 import type { Scene } from '@babylonjs/core';
 import { DEFAULT_STADIUM } from '@spf/content';
@@ -45,7 +46,13 @@ async function boot(): Promise<void> {
   if (import.meta.env.DEV) window.__spf = { game, scene };
 
   window.addEventListener('keydown', (event) => {
-    if (!document.querySelector('dialog[open]') && event.code === 'Escape' && !event.repeat) game.togglePause();
+    const { screen } = useGame.getState();
+    if (screen !== 'playing' && screen !== 'paused') return;
+    if (event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return;
+    if (event.code === useBindings.getState().keys.pause[0]) {
+      event.preventDefault();
+      if (!event.repeat) game.togglePause();
+    }
   });
   window.addEventListener('blur', () => game.pause());
   window.addEventListener('resize', () => engine.resize());

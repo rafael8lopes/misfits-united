@@ -2,7 +2,8 @@ import { OUTFIELD_SLOTS, SLOT_NAMES } from '@spf/sim';
 import type { Game } from '../game';
 import { useGame, type PositionChoice } from '../store';
 import { ChoiceGroup } from './ChoiceGroup';
-import { CONTROLS_TEXT } from './controls';
+import { useBindings } from '../bindings';
+import { controlsText } from './controls';
 import { TeamSelect } from './TeamSelect';
 
 const MINUTES = [3, 4, 5] as const;
@@ -13,6 +14,7 @@ function positionLabel(position: PositionChoice): string {
 }
 
 export function Menu({ game }: { game: Game }) {
+  const { keys } = useBindings();
   const settings = useGame((state) => state.settings);
   const setSettings = useGame((state) => state.setSettings);
   const setScreen = useGame((state) => state.setScreen);
@@ -71,7 +73,7 @@ export function Menu({ game }: { game: Game }) {
         </p>
       )}
 
-      <p className="hint controls">{CONTROLS_TEXT}</p>
+      <p className="hint controls">{controlsText(keys)}</p>
     </div>
   );
 }

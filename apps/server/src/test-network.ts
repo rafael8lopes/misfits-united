@@ -55,8 +55,6 @@ function scriptedCommand(rng: Rng, held: PlayerCommand, tick: number): PlayerCom
     sprint: rng.next() < 0.5,
     pass: rng.next() < 0.08,
     shoot: rng.next() < 0.12,
-    lob: rng.next() < 0.03,
-    trick: rng.next() < 0.05,
     power: rng.next() < 0.02,
     signature: rng.next() < 0.02,
   };

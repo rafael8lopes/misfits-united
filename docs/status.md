@@ -26,7 +26,7 @@ M2 is built and playable from the menu: pick 3, 4 or 5 minutes and a position, k
 **What is in the simulation (`packages/sim`)**
 - Two teams of five (a bot keeper plus four outfield players), a formation (one defender, two midfielders, one striker), kick-off with the ball on the centre spot, and a countdown.
 - Match clock, goal celebration with the clock stopped, restart with the conceding team on the ball, golden goal for up to 60 seconds, then a draw (A20).
-- Tackles, shoulder charges, a dash and spin trick with a tackle-immunity window, lobs, health and knockdowns, stamina costs, player spacing, and call for pass (A4, A18).
+- Tackles, lobs, health and knockdowns, stamina costs, player spacing, and call for pass (A4, A18).
 - Bots as role-based state machines and a keeper controller (A14), driven by `BotDriver`. The driver emits the same commands as a human, so it runs headless.
 
 **What is in the client (`apps/client`)**: a React menu, HUD, pause and result screens on a Zustand store; the `Game` controller that owns the match; ten player meshes with the human's character ringed.
@@ -34,8 +34,8 @@ M2 is built and playable from the menu: pick 3, 4 or 5 minutes and a position, k
 **Verified:** 58 simulation tests, including a 12-match bot soak that checks every tick for invalid state and dead balls, and 8 browser tests covering the menu, kick-off, movement, pause, full time and rematch.
 
 **Choices made while building (change any of these)**
-- Key mapping: with the ball, J passes, K shoots, L lobs and Space dashes or spins; without it, K is a standing tackle, L a slide and Space a shoulder charge.
-- Damage per contact: standing 8, slide 14, shoulder 10, applied to both players. The weaker side (strength plus a seeded roll) is knocked down for 3 seconds; the other stumbles for 0.5 seconds.
+- Key mapping: with the ball, J passes automatically along the ground or over a defender and K shoots. J calls for a pass when a teammate has possession. In defense or on a loose ball, J tackles and K slides.
+- Damage per contact: standing 8, slide 14, applied to both players. The weaker side (strength plus a seeded roll) is knocked down for 3 seconds; the other stumbles for 0.5 seconds.
 - Keepers do not tackle and stay inside their goal area. They catch within 1.7 m up to 2.4 m high.
 - The position choice is made in the menu. The "swap with a bot" flow is that menu choice; there is no mid-match swap.
 - Bot matches currently average about 3.6 goals and about 60 tackles in 3 minutes. Roughly 11% of player time is spent knocked down, which is on the high side and is a balance item for M3.
@@ -69,11 +69,11 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **Choices made while building (change any of these)**
 - A ball reaching a keeper faster than 22 m/s may knock them down for 1.5 s instead of being caught: certain at 32 m/s, a seeded chance in between. Speed already scales with the power shot attribute, so strikers like Ember do it most often (`KEEPER.knockback*`).
 - Camera shake and a field-of-view punch play on signature powers, goals and near-full-charge shots (`camera-fx.ts`); they only touch the screen offset and field of view. An arrow on the screen edge points to the controlled character while it is off screen (`offscreen-arrow.ts`).
-- A bot with the ball answers a teammate's call for a pass about 90% of the time (`callAnswerChance`), within a fraction of a second. The 10% is rolled once per call, so a bot that ignores one keeps ignoring it until it loses the ball. It lobs when the lane is blocked or the caller is far. Goalkeepers follow the same rule, so a caller gets the ball from the keeper straight away instead of after the usual hold of about 0.7 s.
+- A bot with the ball answers a teammate's call for a pass about 90% of the time (`callAnswerChance`), within a fraction of a second. The 10% is rolled once per call, so a bot that ignores one keeps ignoring it until it loses the ball. It lobs when the lane is blocked. Goalkeepers follow the same rule, so a caller gets the ball from the keeper straight away instead of after the usual hold of about 0.7 s.
 - A character asking for a pass (J without the ball) raises and waves an arm and shows a bouncing green marker above their head, so teammates and the player can see who is calling.
 - A keeper holding the ball cannot be tackled, robbed, damaged or knocked down (including by Quake Stomp) until they release it. Bots do not try to tackle a keeper.
 - A ball a keeper has just thrown or kicked cannot be picked up or tackled by the other team for 0.4 s (`KEEPER.releaseGraceTicks`). Without this, an attacker standing on the keeper took the ball in the same tick as the release, which looked like a steal (about 1 in 5 bot keeper releases).
-- A tackle or shoulder charge that touches nothing now recovers 2.5 times slower (`COMBAT.whiffRecoveryFactor`, later cut to 1.75), and bots only commit within 2.7 m, about 70% of the time per decision, with a 70-tick cooldown (`bots/settings.ts`). Bot matches went from about 98 to about 37 tackle attempts and from about 4.5 to about 3.4 goals.
+- A tackle that touches nothing now recovers 2.5 times slower (`COMBAT.whiffRecoveryFactor`, later cut to 1.75), and bots only commit within 2.7 m, about 70% of the time per decision, with a 70-tick cooldown (`bots/settings.ts`). Bot matches went from about 98 to about 37 tackle attempts and from about 4.5 to about 3.4 goals.
 - The attribute budget is 25 points; the scale is 5 = average, and each point moves its stat by the amounts in `ATTRIBUTES`.
 - Quake Stomp ignores tackle immunity (it is not a tackle). A shield absorbs it.
 - Meteor Shot needs the ball: pressing F without it does nothing and keeps the star.

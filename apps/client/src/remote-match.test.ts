@@ -146,3 +146,17 @@ describe('blendViews', () => {
     expect(blendViews(view, vanishing, 0.6).players[3]!.invisible).toBe(true);
   });
 });
+
+it('resumes with fresh input and a continuous packet sequence after a drop', () => {
+  const sent: Uint8Array[] = [];
+  const match = new RemoteMatch(recording.start, (packet) => sent.push(packet));
+  match.step(NEUTRAL_COMMAND);
+  match.setConnected(false);
+  match.step({ ...NEUTRAL_COMMAND, moveX: 1 });
+  expect(sent).toHaveLength(1);
+  match.setConnected(true);
+  match.step(NEUTRAL_COMMAND);
+  const resumed = decodeInput(sent[1]!);
+  expect(resumed.seq).toBe(2);
+  expect(resumed.commands).toEqual(decodeInput(sent[0]!).commands);
+});

@@ -52,6 +52,43 @@ const nameplates = (page: Page): Promise<number> =>
 const stamina = (page: Page): Promise<number> => page.locator('#hud-stamina').evaluate((bar) => parseFloat((bar as HTMLElement).style.width));
 
 test.describe('online', () => {
+  test('a dropped player rejoins the running match and regains control', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const host = await (await browser.newContext()).newPage();
+    try {
+      let drop: () => Promise<void>;
+      await host.routeWebSocket(/:2568\//, (socket) => {
+        const server = socket.connectToServer();
+        drop = async () => {
+          await socket.close({ code: 1001 });
+          await server.close();
+        };
+      });
+      await host.goto(`/?server=${encodeURIComponent(SERVER)}`);
+      await expect(host.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+      await host.getByRole('button', { name: 'Play with friends' }).click();
+      await host.getByRole('textbox', { name: 'Nickname' }).fill(HOST);
+      await host.getByRole('button', { name: 'Create room' }).click();
+      await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
+      await host.getByRole('button', { name: 'Kick off' }).click();
+      const board = host.getByTestId('scoreboard');
+      await expect(board).toContainText('(you)');
+      // Colyseus only retries connections that lasted at least five seconds.
+      await host.waitForTimeout(5100);
+      await drop!();
+      const banner = host.getByText('Connection lost. Reconnecting…');
+      await expect(banner).toBeVisible();
+      await expect(banner).toBeHidden({ timeout: 10_000 });
+      await expect(board).toContainText('(you)');
+      const before = await stamina(host);
+      await host.keyboard.down('Shift');
+      await host.keyboard.down('KeyW');
+      await expect.poll(() => stamina(host)).toBeLessThan(before - 5);
+    } finally {
+      await host.context().close();
+    }
+  });
+
   test('two browsers meet in a room, play a match through the server and go back to the lobby', async ({ browser }) => {
     test.setTimeout(180_000);
 

@@ -57,7 +57,19 @@ interface OnlineState {
   readonly reconnecting: boolean;
 }
 
+const SHAKE_KEY = 'spf.reduceShake.v1';
+
+function loadReducedShake(): boolean {
+  try {
+    return window.localStorage.getItem(SHAKE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 interface GameStore {
+  reducedShake: boolean;
+  setReducedShake: (enabled: boolean) => void;
   screen: Screen;
   settings: MatchSettings;
   hud: HudState;
@@ -103,6 +115,15 @@ export const OFFLINE: OnlineState = { connecting: false, error: null, lobby: nul
 /** UI state. The game pushes into it a few times per second; React never re-renders per frame. */
 export const useGame = create<GameStore>((set) => ({
   screen: 'menu',
+  reducedShake: loadReducedShake(),
+  setReducedShake: (enabled) => {
+    set({ reducedShake: enabled });
+    try {
+      window.localStorage.setItem(SHAKE_KEY, String(enabled));
+    } catch {
+      // Keep the preference for this session when storage is unavailable.
+    }
+  },
   settings: { minutes: 3, position: 4, team: DEFAULT_TEAM },
   hud: INITIAL_HUD,
   pickupMessage: null,

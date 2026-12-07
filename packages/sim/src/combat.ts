@@ -3,7 +3,7 @@ import type { TeamId } from './formation';
 import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
-import { ACTIONS, BALL, COMBAT, KEEPER, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
+import { ACTIONS, BALL, COMBAT, KEEPER, KICK, PASS, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
 import type { PlayerState, PowerWorld, SimEvent } from './types';
 
 export interface CombatContext {
@@ -42,7 +42,7 @@ export function canAfford(player: PlayerState, kind: ActionKind): boolean {
   return player.effects.infiniteStamina > 0 || player.stamina >= ACTIONS[kind].stamina;
 }
 
-/** Starts a tackle or trick. The caller has already checked the player is free to act. */
+/** Starts a tackle. The caller has already checked the player is free to act. */
 export function startAction(
   ctx: CombatContext,
   player: PlayerState,
@@ -60,11 +60,6 @@ export function startAction(
   player.actionDirZ = dirZ;
   player.shootCharge = 0;
   if (spec.immunity > 0) player.immunity = spec.immunity;
-  if (kind === 'spin') {
-    player.facingX = -player.facingX;
-    player.facingZ = -player.facingZ;
-  }
-  if (kind === 'dash' || kind === 'spin') ctx.events.push({ type: 'trick', playerId: player.id, kind });
 }
 
 export function giveBall(ctx: CombatContext, player: PlayerState, ballId: number): void {
@@ -118,7 +113,7 @@ export function knockDown(ctx: CombatContext, player: PlayerState, ticks?: numbe
 }
 
 /**
- * Checks what a tackle or shoulder charge touches this tick. The ball is tested first: reaching it steals it
+ * Checks what a tackle touches this tick. The ball is tested first: reaching it steals it
  * with no damage. Otherwise a body contact hurts both players and can knock down the weaker side.
  * Returns true when the action hit something and should end.
  */
@@ -127,17 +122,15 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
   const tipX = tackler.x + tackler.facingX * spec.reach;
   const tipZ = tackler.z + tackler.facingZ * spec.reach;
 
-  if (kind !== 'shoulder') {
-    for (const ball of ctx.physics.balls) {
-      if (ball.y > PLAYER.pickupMaxBallHeight || isGuardedFrom(ctx, ball.id, tackler.team)) continue;
-      const owner = ctx.players.find((p) => p.carriedBallId === ball.id);
-      if (owner && (owner.team === tackler.team || owner.immunity > 0 || owner.down > 0 || isProtectedKeeper(owner))) continue;
-      if (Math.hypot(ball.x - tipX, ball.z - tipZ) > TACKLE_BALL_TOUCH_RADIUS) continue;
+  for (const ball of ctx.physics.balls) {
+    if (ball.y > PLAYER.pickupMaxBallHeight || isGuardedFrom(ctx, ball.id, tackler.team)) continue;
+    const owner = ctx.players.find((p) => p.carriedBallId === ball.id);
+    if (owner && (owner.team === tackler.team || owner.immunity > 0 || owner.down > 0 || isProtectedKeeper(owner))) continue;
+    if (Math.hypot(ball.x - tipX, ball.z - tipZ) > TACKLE_BALL_TOUCH_RADIUS) continue;
 
-      giveBall(ctx, tackler, ball.id);
-      ctx.events.push({ type: 'steal', playerId: tackler.id, fromId: owner?.id ?? null });
-      return true;
-    }
+    giveBall(ctx, tackler, ball.id);
+    ctx.events.push({ type: 'steal', playerId: tackler.id, fromId: owner?.id ?? null });
+    return true;
   }
 
   for (const target of ctx.players) {
@@ -184,6 +177,52 @@ export function carryBall(ctx: CombatContext, player: PlayerState): void {
   const x = clamp(player.x + player.facingX * PLAYER.carryDistance, -limitX, limitX);
   const z = clamp(player.z + player.facingZ * PLAYER.carryDistance, -limitZ, limitZ);
   ctx.physics.setBall(player.carriedBallId, [x, BALL.radius, z], [player.vx, 0, player.vz]);
+}
+
+/** Prefer the best-aligned teammate, with a small bias toward nearby receivers. */
+export function passBall(ctx: CombatContext, player: PlayerState, ballId: number): void {
+  let target: PlayerState | undefined;
+  let best = -Infinity;
+  for (const mate of ctx.players) {
+    if (mate === player || mate.team !== player.team || mate.down > 0 || mate.carriedBallId !== null) continue;
+    const dx = mate.x - player.x;
+    const dz = mate.z - player.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= PLAYER.carryDistance) continue;
+    const alignment = (dx * player.facingX + dz * player.facingZ) / distance;
+    const score = alignment - distance * 0.002;
+    if (alignment >= PASS.minAlignment && score > best) {
+      best = score;
+      target = mate;
+    }
+  }
+  if (!target) return kickBall(ctx, player, ballId, KICK.passSpeed, KICK.passLoft, 'pass');
+
+  const dx = target.x - player.x;
+  const dz = target.z - player.z;
+  const distance = Math.hypot(dx, dz);
+  player.facingX = dx / distance;
+  player.facingZ = dz / distance;
+  const blocked = ctx.players.some((other) => {
+    if (other.team === player.team || other.down > 0 || other.carriedBallId !== null) return false;
+    const x = other.x - player.x;
+    const z = other.z - player.z;
+    const along = x * player.facingX + z * player.facingZ;
+    const across = Math.abs(x * player.facingZ - z * player.facingX);
+    return along > PLAYER.carryDistance && along < distance && across <= (other.role === 'keeper' ? KEEPER.pickupReach : PLAYER.pickupReach);
+  });
+
+  const range = distance - PLAYER.carryDistance;
+  if (!blocked) {
+    const speed = Math.max(KICK.passSpeed, Math.sqrt(2 * BALL.rollingDeceleration * range + 16));
+    return kickBall(ctx, player, ballId, speed, KICK.passLoft, 'pass');
+  }
+
+  // Choose a flight time, then solve for the launch velocity that lands at the receiver.
+  const time = clamp(range / KICK.passSpeed, PASS.minFlightSeconds, PASS.maxFlightSeconds);
+  const drag = -Math.log(BALL.airKeepPerSecond);
+  const speed = (range * drag) / (1 - Math.exp(-drag * time));
+  kickBall(ctx, player, ballId, speed, (BALL.gravity * time) / (2 * speed), 'lob');
 }
 
 /** Kicks the carried ball along the player's facing direction. */

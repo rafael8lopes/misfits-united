@@ -598,3 +598,9 @@ button:focus-visible {
 .audio-control input[type=range] { margin-left: auto; min-width: 0; width: 46%; }
 .audio-control label span { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 .audio-control p { font-size: 14px; color: #c1cde0; }
+
+.binding { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.binding span { margin-right: auto; }
+.binding button { min-width: 64px; padding: 6px 9px; font-size: 14px; }
+.binding button[aria-pressed=true] { background: var(--accent); color: #101c33; }
+.binding:last-of-type { margin-bottom: 18px; }

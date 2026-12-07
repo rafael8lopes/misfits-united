@@ -34,15 +34,13 @@ export interface PlayerState {
   shootCharge: number;
   passHeld: boolean;
   shootHeld: boolean;
-  lobHeld: boolean;
-  trickHeld: boolean;
   /** True while the player asks a teammate for a pass. */
   calling: boolean;
   /** Ticks until this player can pick up a ball again after kicking one. */
   kickLockout: number;
   carriedBallId: number | null;
   action: ActionKind | 'none';
-  /** Ticks left in the current tackle or trick. */
+  /** Ticks left in the current tackle. */
   actionTicks: number;
   actionDirX: number;
   actionDirZ: number;
@@ -52,7 +50,7 @@ export interface PlayerState {
   recovery: number;
   /** Length of the current recovery when it follows a missed tackle, otherwise 0. The player is drawn frozen. */
   whiffTicks: number;
-  /** Ticks during which tackles and shoulder charges pass through this player. */
+  /** Ticks during which tackles pass through this player. */
   immunity: number;
   /** Ticks of slowed movement after winning a body contact. */
   stumble: number;
@@ -144,7 +142,6 @@ export type SimEvent =
   | { readonly type: 'steal'; readonly playerId: number; readonly fromId: number | null }
   | { readonly type: 'tackle'; readonly tacklerId: number; readonly targetId: number; readonly loserId: number }
   | { readonly type: 'knockdown'; readonly playerId: number }
-  | { readonly type: 'trick'; readonly playerId: number; readonly kind: ActionKind }
   | { readonly type: 'pickupSpawn'; readonly kind: PickupKind }
   | { readonly type: 'pickupTaken'; readonly playerId: number; readonly kind: PickupKind; readonly powerUp: string | null }
   | { readonly type: 'powerUp'; readonly playerId: number; readonly powerUp: string }
