@@ -1,3 +1,5 @@
+import { MatchAudio } from './audio/match';
+import { audio } from './audio/mixer';
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
 import { findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
@@ -21,6 +23,7 @@ const POWER_SHOT_SPEED = KICK.shotMaxSpeed * 0.9;
 
 /** Runs one match at a time: the simulation, its bots, input, and the view that draws them. */
 export class Game {
+  private sounds: MatchAudio | undefined;
   private source: MatchSource | undefined;
   private view: MatchView | undefined;
   private previous: ViewState | undefined;
@@ -76,6 +79,8 @@ export class Game {
   play(source: MatchSource): void {
     this.view?.dispose();
 
+    audio.stop();
+    this.sounds = new MatchAudio(source);
     this.source = source;
     this.view = new MatchView(this.scene, source, source.team);
     this.previous = this.current = source.view();
@@ -117,6 +122,8 @@ export class Game {
   stop(): void {
     this.view?.dispose();
     this.view = undefined;
+    audio.stop();
+    this.sounds = undefined;
     this.source = undefined;
     resetCamera(this.camera);
     this.fx.reset(this.camera);
@@ -127,10 +134,12 @@ export class Game {
     const { source } = this;
     if (!source || useGame.getState().screen !== 'playing') return;
 
-    const events = source.step(this.input.read());
+    const input = this.input.read();
+    const events = source.step(input);
 
     this.previous = this.current;
     this.current = source.view();
+    if (this.previous) this.sounds?.update(this.previous, this.current, events, input);
     if (events.length > 0) {
       this.shakeFor(events);
       this.pushHud(performance.now(), true, events);

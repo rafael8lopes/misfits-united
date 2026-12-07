@@ -1,3 +1,4 @@
+export type ImpactReporter = (surface: import('../types').Surface, ballId: number, speed: number) => void;
 import type { Box } from '../arena';
 
 export interface BallState {
@@ -28,7 +29,7 @@ export interface PhysicsWorld {
   setBall(id: number, position: readonly [number, number, number], velocity: readonly [number, number, number]): void;
   /** Replaces the temporary boxes (such as ice walls) that balls bounce off. They are not part of a snapshot. */
   setObstacles(boxes: readonly Box[]): void;
-  step(dtSeconds: number): void;
+  step(dtSeconds: number, report?: ImpactReporter): void;
   snapshot(): PhysicsSnapshot;
   restore(snapshot: PhysicsSnapshot): void;
 }

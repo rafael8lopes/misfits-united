@@ -87,3 +87,29 @@ describe('CustomPhysicsWorld', () => {
     expect(second.ball()).toEqual(expected);
   });
 });
+
+describe('impact reporting', () => {
+  it.each([
+    ['post', DEFAULT_ARENA.goalHalfWidth, 1],
+    ['bar', 0, DEFAULT_ARENA.goalHeight + 0.01],
+    ['board', DEFAULT_ARENA.goalHalfWidth + 2, 1],
+  ] as const)('reports a single %s hit without changing the rebound', (surface, x, y) => {
+    const position: [number, number, number] = [x, y, DEFAULT_ARENA.halfLength - BALL.radius - 0.05];
+    const { world } = setup(position, [0, 0, 25]);
+    const control = setup(position, [0, 0, 25]);
+    const contacts: string[] = [];
+    world.step(TICK_SECONDS, (kind) => contacts.push(kind));
+    control.world.step(TICK_SECONDS);
+    expect(contacts).toEqual([surface]);
+    expect(world.snapshot()).toEqual(control.world.snapshot());
+  });
+
+  it('reports real bounces and ignores resting contact', () => {
+    const contacts: string[] = [];
+    for (const vy of [-5, 0]) {
+      const { world } = setup([0, BALL.radius, 0], [0, vy, 0]);
+      world.step(TICK_SECONDS, (kind) => contacts.push(kind));
+    }
+    expect(contacts).toEqual(['grass']);
+  });
+});

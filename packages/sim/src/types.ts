@@ -135,7 +135,10 @@ export interface PowerWorld {
   nextId: number;
 }
 
+export type Surface = 'grass' | 'board' | 'post' | 'bar' | 'ice';
 export type SimEvent =
+  | { readonly type: 'impact'; readonly surface: Surface; readonly speed: number; readonly ballId: number }
+  | { readonly type: 'receive'; readonly playerId: number; readonly speed: number }
   | { readonly type: 'goal'; readonly team: TeamId; readonly tick: number }
   | { readonly type: 'kick'; readonly playerId: number; readonly kind: 'pass' | 'shot' | 'lob'; readonly speed: number }
   | { readonly type: 'steal'; readonly playerId: number; readonly fromId: number | null }

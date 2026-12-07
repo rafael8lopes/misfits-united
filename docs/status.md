@@ -144,3 +144,10 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 - Pause stays offline-only. Online, a disconnect does not stop the match.
 - The host's computer is the single point of failure. If the server stops, the match is lost; that is accepted for friends (A25).
 
+### Match audio
+
+- Open **Sound** on the menu, in the lobby or while paused. The master mute and eight sliders are stored under `spf.audio.v1`. A zero slider silences that channel. Releasing a slider plays a preview.
+- **Sources and rights.** All effect recipes in `apps/client/src/audio/mixer.ts` are original Web Audio synthesis. The mixer generates noise, impacts, whistle and crowd buffers locally. No recordings, third-party sound packs or voice files are distributed. Player and announcer lines use installed English voices marked local by the browser. Devices without a suitable voice play effects only.
+- **Timing.** The client consumes the events for the displayed frame. Protocol version 5 adds surface impacts and receptions. Deploy the server and client together. Sound variation never consumes simulation randomness.
+- **Verification.** Run `pnpm test` and `pnpm --filter @spf/e2e test audio.spec.ts online.spec.ts`. For a listening check, compare a tap and a fully charged shot, trigger each signature, listen for pickup proximity, and check that the whistle and calls cut through the crowd. Try the announcer and player sliders independently.
+- **Remaining production work.** Recorded performances, listening tests across devices and future stadium ambience remain open. Several actions share layered effects. Goal-frame contacts are classified from geometry and near misses from the ball trajectory.

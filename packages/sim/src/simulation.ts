@@ -284,7 +284,9 @@ export class Simulation {
     });
     this.separatePlayers(ctx);
 
-    this.physics.step(TICK_SECONDS);
+    this.physics.step(TICK_SECONDS, (surface, ballId, speed) => {
+      events.push({ type: 'impact', surface, ballId, speed });
+    });
     stepPowers(ctx, this.pickupSettings);
     this.resolvePickups(ctx);
     for (const player of this.playerList) carryBall(ctx, player);
@@ -685,6 +687,7 @@ export class Simulation {
 
       if (nearest?.role === 'keeper' && this.knocksBackKeeper(ctx, nearest, ball)) continue;
       if (nearest) {
+        ctx.events.push({ type: 'receive', playerId: nearest.id, speed: Math.hypot(ball.vx, ball.vz) });
         giveBall(ctx, nearest, ball.id);
         carried.add(ball.id);
       }

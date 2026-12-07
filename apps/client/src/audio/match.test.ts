@@ -1,0 +1,63 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { NEUTRAL_COMMAND, type SimEvent } from '@spf/sim';
+import { POWER_UPS, SIGNATURES } from '@spf/content';
+import { LocalMatch } from '../local-match';
+import { audio } from './mixer';
+import { MatchAudio, goalLine, stereo } from './match';
+
+afterEach(() => vi.restoreAllMocks());
+
+function fixture() {
+  const source = new LocalMatch({ seconds: 180, position: 4, team: ['tundra', 'mist', 'volt', 'ember'], seed: 3 });
+  const sound = new MatchAudio(source);
+  const view = source.view();
+  const play = vi.spyOn(audio, 'play').mockImplementation(() => {});
+  const say = vi.spyOn(audio, 'say').mockImplementation(() => {});
+  vi.spyOn(audio, 'bed').mockImplementation(() => {});
+  return { source, sound, view, play, say };
+}
+
+it('assigns a distinct activation to every enabled power and signature', () => {
+  const { source, sound, view, play } = fixture();
+  const playerId = source.controlled;
+  const events: SimEvent[] = [];
+  for (const p of POWER_UPS) if (p.enabled) events.push({ type: 'powerUp', playerId, powerUp: p.id });
+  for (const p of SIGNATURES) if (p.enabled) events.push({ type: 'signature', playerId, signature: p.id });
+  sound.update(view, view, events, NEUTRAL_COMMAND);
+  const cues = play.mock.calls.map(([cue]) => cue);
+  for (const event of events) {
+    if (event.type === 'powerUp') expect(cues).toContain(event.powerUp);
+    if (event.type === 'signature') expect(cues).toContain(event.signature);
+  }
+});
+
+it('does not give away an invisible opponent through speech or contact sounds', () => {
+  const { source, sound, view, play, say } = fixture();
+  const playerId = source.looks.findIndex((p) => p.team !== source.team);
+  const hidden = { ...view, players: view.players.map((p, i) => (i === playerId ? { ...p, invisible: true } : p)) };
+  sound.update(
+    view,
+    hidden,
+    [
+      { type: 'knockdown', playerId },
+      { type: 'kick', playerId, kind: 'shot', speed: 30 },
+    ],
+    NEUTRAL_COMMAND,
+  );
+  expect(play.mock.calls.map(([cue]) => cue)).not.toContain('boom');
+  expect(say.mock.calls.every(([line]) => /^\d+$/.test(line))).toBe(true);
+});
+
+it('uses the score and overtime flag to select a goal call', () => {
+  const h = fixture().source.hud();
+  expect(goalLine({ ...h, score: [1, 0] }, 0)).toContain('opening');
+  expect(goalLine({ ...h, score: [1, 1] }, 1)).toContain('level');
+  expect(goalLine({ ...h, score: [1, 2], goldenGoal: true }, 1)).toContain('winner');
+});
+
+it('projects world positions along camera right and limits stereo range', () => {
+  const focus = { x: 0, z: 0 };
+  expect(stereo({ x: 10, z: -10 }, focus)).toBe(0);
+  expect(stereo({ x: -30, z: -20 }, focus)).toBe(-1);
+  expect(stereo({ x: 30, z: 20 }, focus)).toBe(1);
+});

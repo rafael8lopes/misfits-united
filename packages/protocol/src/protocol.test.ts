@@ -116,6 +116,8 @@ describe('snapshots', () => {
 
   it('round-trips every kind of event exactly', () => {
     const everything: SimEvent[] = [
+      { type: 'impact', surface: 'ice', speed: 12.25, ballId: 301 },
+      { type: 'receive', playerId: 1, speed: 20 },
       { type: 'goal', team: 1, tick: 4_000_000 },
       { type: 'kick', playerId: 3, kind: 'shot', speed: 28.75 },
       { type: 'kick', playerId: 3, kind: 'lob', speed: 13 },

@@ -279,6 +279,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   };
 }
 
+const SURFACES = ['grass', 'board', 'post', 'bar', 'ice'] as const;
 const EVENT_CODES = {
   goal: 1,
   kick: 2,
@@ -293,11 +294,19 @@ const EVENT_CODES = {
   phase: 11,
   goldenGoal: 12,
   matchEnd: 13,
+  impact: 14,
+  receive: 15,
 } as const satisfies Record<SimEvent['type'], number>;
 
 function writeEvent(w: ByteWriter, event: SimEvent): void {
   w.u8(EVENT_CODES[event.type]);
   switch (event.type) {
+    case 'impact':
+      w.u8(index(SURFACES, event.surface, 'surface')).u32(event.ballId).u16(Math.min(65535, Math.round(event.speed * 100)));
+      break;
+    case 'receive':
+      w.u8(event.playerId).u16(Math.min(65535, Math.round(event.speed * 100)));
+      break;
     case 'goal':
       w.u8(event.team).u32(event.tick);
       break;
@@ -348,6 +357,10 @@ function readTeam(r: ByteReader): TeamId {
 function readEvent(r: ByteReader): SimEvent {
   const code = r.u8();
   switch (code) {
+    case EVENT_CODES.impact:
+      return { type: 'impact', surface: fromIndex(SURFACES, r.u8(), 'surface'), ballId: r.u32(), speed: r.u16() / 100 };
+    case EVENT_CODES.receive:
+      return { type: 'receive', playerId: r.u8(), speed: r.u16() / 100 };
     case EVENT_CODES.goal:
       return { type: 'goal', team: readTeam(r), tick: r.u32() };
     case EVENT_CODES.kick:

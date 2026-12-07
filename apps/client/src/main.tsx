@@ -1,3 +1,4 @@
+import { installAudio } from './audio/ui';
 import type { Scene } from '@babylonjs/core';
 import { DEFAULT_STADIUM } from '@spf/content';
 import { StrictMode } from 'react';
@@ -32,6 +33,7 @@ async function boot(): Promise<void> {
 
   const scene = buildPitchScene(engine, DEFAULT_STADIUM);
   const camera = createCamera(scene);
+  installAudio();
   const input = new KeyboardInput(window);
   useGame.subscribe((state, previous) => {
     if (state.screen !== previous.screen) input.setEnabled(state.screen === 'playing');
@@ -43,7 +45,7 @@ async function boot(): Promise<void> {
   if (import.meta.env.DEV) window.__spf = { game, scene };
 
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'Escape' && !event.repeat) game.togglePause();
+    if (!document.querySelector('dialog[open]') && event.code === 'Escape' && !event.repeat) game.togglePause();
   });
   window.addEventListener('blur', () => game.pause());
   window.addEventListener('resize', () => engine.resize());

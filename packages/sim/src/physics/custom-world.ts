@@ -1,7 +1,7 @@
 import { buildArenaBoxes, type ArenaConfig, type Box } from '../arena';
 import { clamp } from '../math';
 import { BALL } from '../tuning';
-import type { BallState, PhysicsSnapshot, PhysicsWorld } from './world';
+import type { BallState, ImpactReporter, PhysicsSnapshot, PhysicsWorld } from './world';
 
 /** Sphere-versus-box solver for balls inside a static arena. Fully deterministic and trivially serialisable. */
 export class CustomPhysicsWorld implements PhysicsWorld {
@@ -10,7 +10,7 @@ export class CustomPhysicsWorld implements PhysicsWorld {
   private ballList: BallState[] = [];
   private nextBallId = 1;
 
-  constructor(arena: ArenaConfig) {
+  constructor(private readonly arena: ArenaConfig) {
     this.boxes = buildArenaBoxes(arena);
   }
 
@@ -43,10 +43,10 @@ export class CustomPhysicsWorld implements PhysicsWorld {
     this.obstacles = boxes;
   }
 
-  step(dtSeconds: number): void {
+  step(dtSeconds: number, report?: ImpactReporter): void {
     const dt = dtSeconds / BALL.substeps;
     for (let i = 0; i < BALL.substeps; i++) {
-      for (const ball of this.ballList) this.stepBall(ball, dt);
+      for (const ball of this.ballList) this.stepBall(ball, dt, report);
     }
   }
 
@@ -59,7 +59,7 @@ export class CustomPhysicsWorld implements PhysicsWorld {
     this.ballList = snapshot.balls.map((ball) => ({ ...ball }));
   }
 
-  private stepBall(ball: BallState, dt: number): void {
+  private stepBall(ball: BallState, dt: number, report?: ImpactReporter): void {
     ball.vy -= BALL.gravity * dt;
 
     const airKeep = Math.pow(BALL.airKeepPerSecond, dt);
@@ -74,6 +74,7 @@ export class CustomPhysicsWorld implements PhysicsWorld {
     if (ball.y < BALL.radius) {
       ball.y = BALL.radius;
       if (ball.vy < -BALL.restingSpeed) {
+        if (ball.vy < -1.5) report?.('grass', ball.id, -ball.vy);
         ball.vy = -ball.vy * BALL.groundRestitution;
       } else {
         ball.vy = 0;
@@ -90,11 +91,11 @@ export class CustomPhysicsWorld implements PhysicsWorld {
       }
     }
 
-    for (const wall of this.boxes) this.collideBox(ball, wall);
-    for (const wall of this.obstacles) this.collideBox(ball, wall);
+    for (const wall of this.boxes) this.collideBox(ball, wall, report);
+    for (const wall of this.obstacles) this.collideBox(ball, wall, report);
   }
 
-  private collideBox(ball: BallState, wall: Box): void {
+  private collideBox(ball: BallState, wall: Box, report?: ImpactReporter): void {
     const closestX = clamp(ball.x, wall.minX, wall.maxX);
     const closestY = clamp(ball.y, wall.minY, wall.maxY);
     const closestZ = clamp(ball.z, wall.minZ, wall.maxZ);
@@ -134,6 +135,15 @@ export class CustomPhysicsWorld implements PhysicsWorld {
 
     const approach = ball.vx * nx + ball.vy * ny + ball.vz * nz;
     if (approach < 0) {
+      if (report && approach < -2) {
+        const nearGoal = Math.abs(Math.abs(ball.z) - this.arena.halfLength) <= BALL.radius * 1.1;
+        const nearPost = Math.abs(Math.abs(ball.x) - this.arena.goalHalfWidth) <= BALL.radius;
+        const nearBar = Math.abs(ball.y - this.arena.goalHeight) <= BALL.radius;
+        const surface = this.obstacles.includes(wall) ? 'ice'
+          : nearGoal && nearPost && ball.y <= this.arena.goalHeight ? 'post'
+          : nearGoal && nearBar && Math.abs(ball.x) <= this.arena.goalHalfWidth ? 'bar' : 'board';
+        report(surface, ball.id, -approach);
+      }
       const bounce = -(1 + BALL.wallRestitution) * approach;
       ball.vx += nx * bounce;
       ball.vy += ny * bounce;

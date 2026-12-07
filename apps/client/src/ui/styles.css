@@ -573,3 +573,28 @@ button:focus-visible {
   padding: 4px 12px;
   font-size: 13px;
 }
+
+.audio-control {
+  position: fixed;
+  right: 12px;
+  top: 12px;
+  z-index: 10;
+  pointer-events: auto;
+}
+.audio-control > button { background: #101c33; font-size: 14px; padding: 7px 12px; }
+.audio-control dialog {
+  color: white;
+  background: #101c33;
+  border: 1px solid #40516b;
+  border-radius: 16px;
+  padding: 24px;
+  width: min(400px, 94vw);
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.audio-control dialog::backdrop { background: #040914b8; }
+.audio-control label { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+.audio-control input { accent-color: var(--accent); }
+.audio-control input[type=range] { margin-left: auto; min-width: 0; width: 46%; }
+.audio-control label span { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.audio-control p { font-size: 14px; color: #c1cde0; }
