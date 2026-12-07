@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ATTRIBUTE_BUDGET,
   CHARACTERS,
+  CURSE_EFFECT_IDS,
+  CURSES,
   KEEPER,
   parseContent,
   PICKUP_SETTINGS,
@@ -27,7 +29,14 @@ describe('shipped content', () => {
 
   it('ships five power-ups and the spec spawn rhythm', () => {
     expect(POWER_UPS.filter((p) => p.enabled)).toHaveLength(5);
-    expect(PICKUP_SETTINGS).toEqual({ orbIntervalSeconds: 10, starIntervalSeconds: 20, expirySeconds: 15 });
+    expect(PICKUP_SETTINGS).toEqual({ orbIntervalSeconds: 10, starIntervalSeconds: 20, curseIntervalSeconds: 4, expirySeconds: 15 });
+  });
+});
+
+describe('curses', () => {
+  it('ships one curse for each effect the simulation can run', () => {
+    expect(CURSES.map((c) => c.effect).sort()).toEqual([...CURSE_EFFECT_IDS].sort());
+    expect(CURSES.every((c) => c.enabled)).toBe(true);
   });
 });
 
@@ -54,6 +63,11 @@ describe('content validation', () => {
   it('rejects a configuration with every power-up disabled', () => {
     const none = { ...RAW_CONTENT, powerUps: RAW_CONTENT.powerUps.map((p) => ({ ...p, enabled: false })) };
     expect(() => parseContent(none)).toThrow(/at least one power-up/);
+  });
+
+  it('rejects a configuration with every curse disabled', () => {
+    const none = { ...RAW_CONTENT, curses: RAW_CONTENT.curses.map((c) => ({ ...c, enabled: false })) };
+    expect(() => parseContent(none)).toThrow(/at least one curse/);
   });
 
   it('accepts a power-up being turned off without any engine change', () => {

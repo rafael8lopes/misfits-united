@@ -1,5 +1,6 @@
 import { BotDriver, NEUTRAL_COMMAND, randomLineup, Rng, Simulation, type PlayerCommand, type SimEvent } from '@spf/sim';
 import { describe, expect, it } from 'vitest';
+import { CURSE_EFFECT_IDS } from '@spf/content';
 import { ProtocolError } from './binary';
 import { decodeInput, encodeInput, MAX_INPUT_COMMANDS, quantiseCommand } from './input';
 import { CLIENT_MESSAGES, JoinOptionsSchema, MESSAGE, NICKNAME_MAX_LENGTH, SeatSchema } from './messages';
@@ -25,6 +26,8 @@ function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
   expect(decoded.events).toHaveLength(original.events.length);
   expect(decoded.self.orb).toBe(original.self.orb);
   expect(decoded.self.effects).toEqual(original.self.effects);
+  expect(decoded.self.curse).toBe(original.self.curse);
+  close(decoded.self.curseLeft, original.self.curseLeft, 1 / 255);
   expect(decoded.self.down).toBe(original.self.down);
   expect(decoded.self.frozen).toBe(original.self.frozen);
   expect(decoded.self.sprintLocked).toBe(original.self.sprintLocked);
@@ -43,7 +46,7 @@ function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
     close(got.speed, Math.min(player.speed, 31.875), 0.07);
     close(got.downLeft, player.downLeft, 1 / 255);
     close(got.frozen, player.frozen, 1 / 255);
-    for (const key of ['action', 'carrying', 'charging', 'kicking', 'calling', 'down', 'immune', 'shield', 'invisible', 'star'] as const) {
+    for (const key of ['action', 'carrying', 'charging', 'kicking', 'calling', 'down', 'immune', 'shield', 'invisible', 'star', 'curse', 'vomiting'] as const) {
       expect(got[key]).toBe(player[key]);
     }
   });
@@ -128,6 +131,9 @@ describe('snapshots', () => {
       { type: 'pickupSpawn', kind: 'star' },
       { type: 'pickupTaken', playerId: 6, kind: 'orb', powerUp: 'shield' },
       { type: 'pickupTaken', playerId: 6, kind: 'star', powerUp: null },
+      { type: 'pickupSpawn', kind: 'curse' },
+      { type: 'pickupTaken', playerId: 6, kind: 'curse', powerUp: null },
+      ...CURSE_EFFECT_IDS.map((curse) => ({ type: 'cursed', playerId: 4, curse }) as const),
       { type: 'powerUp', playerId: 5, powerUp: 'doubleBall' },
       { type: 'signature', playerId: 5, signature: 'iceWall' },
       { type: 'phase', phase: 'goal' },
@@ -139,6 +145,38 @@ describe('snapshots', () => {
 
     const decoded = decodeSnapshot(encodeSnapshot(buildSnapshot(sim, everything, { team: 0, index: 1 })));
     expect(decoded.events).toEqual(everything);
+  });
+
+  it('sends curses, vomiting and cursed orbs, including an expiring one', () => {
+    const { sim } = playedMatch(7, 60 * 40);
+    const state = sim.snapshot();
+    sim.restore({
+      ...state,
+      players: state.players.map((p) =>
+        p.id === 1
+          ? { ...p, retch: 20, effects: { ...p.effects, vomit: 200 } }
+          : p.id === 6
+            ? { ...p, effects: { ...p.effects, fog: 100 } }
+            : p,
+      ),
+      world: {
+        ...state.world,
+        pickups: [
+          { id: 700, kind: 'curse', x: 3.5, z: -4, ticksLeft: 60 },
+          { id: 71, kind: 'orb', x: 0, z: 0, ticksLeft: 600 },
+        ],
+      },
+    });
+
+    const snapshot = buildSnapshot(sim, [], { team: 0, index: 1 });
+    expect(snapshot.self.curse).toBe('vomit');
+    const decoded = decodeSnapshot(encodeSnapshot(snapshot));
+    expectSameSnapshot(decoded, snapshot);
+    expect(decoded.self.curse).toBe('vomit');
+    expect(decoded.self.curseLeft).toBeGreaterThan(0);
+    expect(decoded.view.players[1]).toMatchObject({ curse: 'vomit', vomiting: true });
+    expect(decoded.view.players[6]).toMatchObject({ curse: 'fog', vomiting: false });
+    expect(decoded.view.pickups.map((p) => [p.kind, p.expiring])).toEqual([['curse', true], ['orb', false]]);
   });
 
   it('withholds invisible opponents completely, but not invisible teammates', () => {

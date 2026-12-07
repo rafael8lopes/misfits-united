@@ -13,7 +13,7 @@ function arena(spawns: readonly PlayerSpawn[], pickups: ConstructorParameters<ty
   return new Simulation({
     seed: 1,
     players: spawns,
-    pickups: { orbIntervalSeconds: NEVER, starIntervalSeconds: NEVER, ...pickups },
+    pickups: { orbIntervalSeconds: NEVER, starIntervalSeconds: NEVER, curseIntervalSeconds: NEVER, ...pickups },
   });
 }
 
@@ -64,7 +64,7 @@ describe('pickups', () => {
     const sim = new Simulation({
       seed: 5,
       players: [{ team: 1, slot: 1, x: 18, z: 0 }],
-      pickups: { orbIntervalSeconds: 20, starIntervalSeconds: 40, expirySeconds: 15 },
+      pickups: { orbIntervalSeconds: 20, starIntervalSeconds: 40, curseIntervalSeconds: NEVER, expirySeconds: 15 },
     });
     patchPlayer(sim, 0, { down: 1e9 });
     runAll(sim, [idle], 20 * TICK_RATE);

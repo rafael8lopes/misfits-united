@@ -16,6 +16,7 @@ export function createCamera(scene: Scene): ArcRotateCamera {
 
 /** Frames the whole pitch for the menu. */
 export function resetCamera(camera: ArcRotateCamera): void {
+  camera.alpha = CAMERA_ALPHA;
   camera.target.set(0, 0, 0);
   camera.radius = MENU_RADIUS;
 }

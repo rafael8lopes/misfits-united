@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, FresnelParameters, Mesh, MeshBuilder, VertexData, type Scene, type StandardMaterial } from '@babylonjs/core';
+import { Color3, DynamicTexture, FresnelParameters, Mesh, MeshBuilder, Quaternion, Vector3, VertexData, type Scene, type StandardMaterial } from '@babylonjs/core';
 import { BALL, PLAYER, type DecoyView, type PickupView, type TeamId, type ViewState, type WallView } from '@spf/sim';
 import type { CharacterModel, Pose } from './character-model';
 import type { Materials } from './materials';
@@ -54,6 +54,9 @@ const HOVER_HEIGHT = 1.3;
 const BLINK_HZ = 8;
 const ORB_DIAMETER = 1.3;
 const ORB_SHADOW_HEIGHT = 0.025;
+const CURSE_DIAMETER = 1.0;
+const CURSE_SPIKES = 12;
+const CURSE_SPIKE_LENGTH = 0.5;
 /** Decoys are drawn see-through so they read as illusions to the caster's team and opponents alike. */
 const DECOY_PRESENCE = 0.55;
 
@@ -87,6 +90,8 @@ export class PropsView {
   private readonly orbShadow: StandardMaterial;
   private readonly orbShadowTexture: DynamicTexture;
   private readonly starMaterial: StandardMaterial;
+  private readonly curseCore: StandardMaterial;
+  private readonly curseSpike: StandardMaterial;
   private readonly iceMaterial: StandardMaterial;
   private readonly decoyBallMaterial: StandardMaterial;
   private clock = 0;
@@ -123,6 +128,13 @@ export class PropsView {
       m.disableLighting = true;
     });
     this.starMaterial = materials.glow('star', new Color3(1, 0.82, 0.15));
+    this.curseCore = materials.create('curse-core', (m) => {
+      m.diffuseColor = new Color3(0.1, 0.02, 0.16);
+      m.emissiveColor = new Color3(0.28, 0.04, 0.4);
+      m.specularColor = new Color3(0.8, 0.4, 1);
+      m.specularPower = 20;
+    });
+    this.curseSpike = materials.glow('curse-spike', new Color3(0.55, 0.95, 0.15));
     this.iceMaterial = materials.create('ice', (m) => {
       m.diffuseColor = new Color3(0.65, 0.88, 1);
       m.emissiveColor = new Color3(0.2, 0.35, 0.5);
@@ -177,6 +189,8 @@ export class PropsView {
       return { mesh: createStarMesh(this.scene, name, this.starMaterial, 0.9) };
     }
 
+    if (pickup.kind === 'curse') return this.createCurse(name);
+
     const mesh = MeshBuilder.CreateSphere(name, { diameter: ORB_DIAMETER, segments: 24 }, this.scene);
     mesh.material = this.orbGlass;
     mesh.isPickable = false;
@@ -185,6 +199,43 @@ export class PropsView {
     core.material = this.orbCore;
     core.parent = mesh;
     core.isPickable = false;
+
+    const shadow = MeshBuilder.CreateDisc(`${name}-shadow`, { radius: 0.9, tessellation: 24 }, this.scene);
+    shadow.material = this.orbShadow;
+    shadow.parent = mesh;
+    shadow.rotation.x = Math.PI / 2;
+    shadow.isPickable = false;
+    return { mesh, shadow };
+  }
+
+  /** A dark, spiky ball with sickly green spines: nothing like a friendly orb, so nobody grabs it by mistake. */
+  private createCurse(name: string): PickupMeshes {
+    const mesh = MeshBuilder.CreateSphere(name, { diameter: CURSE_DIAMETER, segments: 16 }, this.scene);
+    mesh.material = this.curseCore;
+    mesh.isPickable = false;
+
+    // Spread the spines evenly over the sphere (a Fibonacci spiral) and point each one outward.
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < CURSE_SPIKES; i++) {
+      const y = 1 - (2 * (i + 0.5)) / CURSE_SPIKES;
+      const ring = Math.sqrt(1 - y * y);
+      const out = new Vector3(Math.cos(golden * i) * ring, y, Math.sin(golden * i) * ring);
+
+      const spike = MeshBuilder.CreateCylinder(
+        `${name}-spike`,
+        { diameterTop: 0, diameterBottom: 0.2, height: CURSE_SPIKE_LENGTH, tessellation: 6 },
+        this.scene,
+      );
+      spike.parent = mesh;
+      spike.material = this.curseSpike;
+      spike.isPickable = false;
+      spike.position.copyFrom(out.scale(CURSE_DIAMETER / 2 + CURSE_SPIKE_LENGTH / 2 - 0.08));
+      const axis = new Vector3(out.z, 0, -out.x);
+      spike.rotationQuaternion =
+        axis.lengthSquared() < 1e-6
+          ? Quaternion.RotationAxis(Vector3.Right(), out.y > 0 ? 0 : Math.PI)
+          : Quaternion.RotationAxis(axis.normalize(), Math.acos(out.y));
+    }
 
     const shadow = MeshBuilder.CreateDisc(`${name}-shadow`, { radius: 0.9, tessellation: 24 }, this.scene);
     shadow.material = this.orbShadow;
@@ -250,6 +301,8 @@ function decoyPose(speed: number): Pose {
     immune: false,
     shield: false,
     star: false,
+    curse: null,
+    vomiting: false,
     presence: DECOY_PRESENCE,
   };
 }

@@ -88,9 +88,9 @@ export class MatchAudio {
         h.effects.includes('Speed burst') ? 1800 : 650,
         playing && me && me.speed > 7 && h.effects.some((e) => e === 'Speed burst' || e === 'Infinite stamina') ? 0.11 : 0,
       );
-      for (const kind of ['orb', 'star']) {
+      for (const kind of ['orb', 'star', 'curse'] as const) {
         const item = view.pickups.find((p) => p.kind === kind && me && Math.hypot(p.x - me.x, p.z - me.z) < 6);
-        audio.bed(kind, 'Powers', kind === 'star' ? 3100 : 810, playing && item ? 0.058 : 0, item ? stereo(item, focus) : 0);
+        audio.bed(kind, 'Powers', kind === 'star' ? 3100 : kind === 'curse' ? 150 : 810, playing && item ? 0.058 : 0, item ? stereo(item, focus) : 0);
       }
     }
     if (h.countdown && h.countdown !== old?.countdown) {
@@ -246,9 +246,13 @@ export class MatchAudio {
           audio.play(e.kind, 'Powers', 0.55);
           if (e.kind === 'star') audio.say('A star has appeared!');
           break;
+        case 'cursed':
+          voice(e.playerId, 'Yuck!|Ugh!|Not again!|Cursed!');
+          break;
         case 'pickupTaken':
           audio.play(e.kind, 'Powers', 1, pos);
           audio.play('snap', 'Powers', 0.8, pos, 0.09);
+          if (e.kind === 'curse') break;
           if (e.playerId === id) {
             if (e.kind === 'star') {
               audio.play('ready', 'Powers', 1, 0, 0.18);

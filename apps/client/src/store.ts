@@ -1,3 +1,4 @@
+import type { CurseEffectId } from '@spf/content';
 import type { LobbyState } from '@spf/protocol';
 import type { Phase, TeamId } from '@spf/sim';
 import { create } from 'zustand';
@@ -42,6 +43,8 @@ export interface HudState {
   readonly signature: { readonly name: string; readonly ready: boolean } | null;
   /** Names of the power-ups currently running on the human's character. */
   readonly effects: readonly string[];
+  /** The curse on the human's character, with the fraction of it still to run. */
+  readonly curse: { readonly effect: CurseEffectId; readonly name: string; readonly left: number } | null;
 }
 
 /** The connection to a friends' room, from the menu to the end of the last match. */
@@ -108,6 +111,7 @@ const INITIAL_HUD: HudState = {
   orb: null,
   signature: null,
   effects: [],
+  curse: null,
 };
 
 export const OFFLINE: OnlineState = { connecting: false, error: null, lobby: null, clientId: null, reconnecting: false };

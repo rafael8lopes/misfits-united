@@ -1,7 +1,7 @@
-import { POWER_UPS } from '@spf/content';
+import { CURSE_EFFECT_IDS, findCurseByEffect, POWER_UPS, type CurseEffectId } from '@spf/content';
 import type { TeamId } from './formation';
 import type { Simulation } from './simulation';
-import { PLAYER, TICK_RATE, type ActionKind } from './tuning';
+import { PLAYER, TICK_RATE, ticksOf, type ActionKind } from './tuning';
 import type { Phase, PickupKind, PlayerState } from './types';
 
 export interface PlayerView {
@@ -27,6 +27,10 @@ export interface PlayerView {
   readonly shield: boolean;
   readonly invisible: boolean;
   readonly star: boolean;
+  /** The curse the player is under, if any. */
+  readonly curse: CurseEffectId | null;
+  /** Throwing up right now (Nausea): standing still and bent over. */
+  readonly vomiting: boolean;
 }
 
 interface BallView {
@@ -101,6 +105,11 @@ const KICK_POSE_TICKS = 8;
 /** Pickups blink for this long before they expire. */
 const EXPIRING_TICKS = 3 * TICK_RATE;
 
+/** The curse a player is under. A player has at most one. */
+export function activeCurse(player: PlayerState): CurseEffectId | null {
+  return CURSE_EFFECT_IDS.find((effect) => player.effects[effect] > 0) ?? null;
+}
+
 export function captureView(sim: Simulation): ViewState {
   const { world } = sim;
   const meteors = new Set(world.meteors.map((m) => m.ballId));
@@ -124,6 +133,8 @@ export function captureView(sim: Simulation): ViewState {
       shield: p.effects.shield > 0,
       invisible: p.effects.invisible > 0,
       star: p.star,
+      curse: activeCurse(p),
+      vomiting: p.retch > 0,
     })),
     balls: sim.balls.map(({ id, x, y, z, vx, vz }) => ({ id, x, y, z, vx, vz, meteor: meteors.has(id) })),
     pickups: world.pickups.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, expiring: p.ticksLeft < EXPIRING_TICKS })),
@@ -169,9 +180,14 @@ export interface SelfView {
   readonly orb: string | null;
   /** Ids of the power-ups currently running. */
   readonly effects: readonly string[];
+  /** The curse the character is under, if any, and the fraction of it still to run. */
+  readonly curse: CurseEffectId | null;
+  readonly curseLeft: number;
 }
 
 export function captureSelf(me: PlayerState): SelfView {
+  const curse = activeCurse(me);
+  const curseTicks = curse === null ? 0 : ticksOfCurse(curse);
   return {
     stamina: me.stamina / me.stats.staminaMax,
     sprintLocked: me.sprintLocked,
@@ -181,5 +197,11 @@ export function captureSelf(me: PlayerState): SelfView {
     frozen: me.whiffTicks > 0,
     orb: me.orb,
     effects: POWER_UPS.filter((powerUp) => me.effects[powerUp.effect] > 0).map((powerUp) => powerUp.id),
+    curse,
+    curseLeft: curse === null || curseTicks === 0 ? 0 : Math.min(1, me.effects[curse] / curseTicks),
   };
+}
+
+function ticksOfCurse(effect: CurseEffectId): number {
+  return ticksOf(findCurseByEffect(effect)?.seconds ?? 0);
 }

@@ -18,7 +18,7 @@ type DevWindow = {
       };
       fastForward(ticks: number): void;
     };
-    scene: { materials: unknown[]; meshes: unknown[]; getMeshByName(name: string): { isEnabled(): boolean } | null };
+    scene: { particleSystems: { name: string; getActiveCount(): number }[]; materials: unknown[]; meshes: unknown[]; getMeshByName(name: string): { isEnabled(): boolean } | null };
   };
 };
 
@@ -181,7 +181,22 @@ test.describe('a match', () => {
     const powerName = await orb.locator('span').innerText();
     await expect(notice).toHaveText(`Orb collected! ${powerName} · Press E`);
 
+    await page.evaluate(() => {
+      const { scene } = (window as unknown as DevWindow).__spf;
+      const observeBurst = () => {
+        if (scene.particleSystems.some((system) => system.name === 'powerUp' && system.getActiveCount() > 0)) {
+          document.body.dataset.powerBurst = 'visible';
+        } else {
+          requestAnimationFrame(observeBurst);
+        }
+      };
+      observeBurst();
+    });
     await page.keyboard.press('KeyE');
+    await expect(page.locator('body')).toHaveAttribute('data-power-burst', 'visible');
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as DevWindow).__spf.scene.particleSystems.some((system) => system.name === 'powerUp'),
+    )).toBe(false);
     await expect(orb).toContainText('No power-up');
     await expect(page.locator('.slot.effect')).toHaveCount(1);
 
@@ -196,6 +211,48 @@ test.describe('a match', () => {
     const specialName = await signature.locator('span').innerText();
     await expect(notice).toHaveText(`${specialName} ready! Press F`);
     await expect(notice).toBeEmpty();
+  });
+
+  test('curses the human who touches a cursed orb, shows it in the HUD, and lifts it again', async ({ page }) => {
+    await openMenu(page, '?matchSeconds=60');
+    await page.getByRole('button', { name: 'Kick off' }).click();
+    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await expect(page.getByTestId('curse-slot')).toHaveCount(0);
+
+    // Keep the bots away so the human is certain to be the one who touches it.
+    await page.evaluate(() => {
+      const { game } = (window as unknown as DevWindow).__spf;
+      const sim = game.simulation as unknown as {
+        world: { pickups: unknown[] };
+        restore(s: unknown): void;
+        snapshot(): { players: { team: number; slot: number; x: number; z: number }[] };
+      };
+      const snap = sim.snapshot();
+      sim.restore({
+        ...snap,
+        players: snap.players.map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: 0, z: -10 } : { ...p, x: 18, z: 28 - p.slot * 3 })),
+      });
+      sim.world.pickups.push({ id: 9998, kind: 'curse', x: 0, z: -10, ticksLeft: 600 });
+    });
+    const curse = page.getByTestId('curse-slot');
+    await expect(curse).toBeVisible();
+    await expect(curse).toContainText('Cursed:');
+    await expect(page.getByTestId('pickup-message')).toContainText('Cursed!');
+
+    // Fog covers the screen; every other curse leaves it clear.
+    const fog = await curse.getAttribute('data-curse');
+    await expect(page.getByTestId('fog')).toHaveCount(fog === 'fog' ? 1 : 0);
+
+    await page.evaluate(() => {
+      const { simulation } = (window as unknown as DevWindow).__spf.game as unknown as {
+        simulation: { players: { team: number; slot: number; effects: Record<string, number> }[] };
+      };
+      const me = simulation.players.find((p) => p.team === 0 && p.slot === 4);
+      if (!me) throw new Error('player not found');
+      for (const effect of Object.keys(me.effects)) me.effects[effect] = 0;
+    });
+    await expect(curse).toHaveCount(0);
+    await expect(page.getByTestId('fog')).toHaveCount(0);
   });
 
   test('counts down, then plays with the clock running and the human holding the ball at kick-off', async ({ page }) => {

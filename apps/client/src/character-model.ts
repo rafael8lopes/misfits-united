@@ -1,5 +1,6 @@
 import { Color3, DynamicTexture, Vector3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from '@babylonjs/core';
-import type { ActionKind } from '@spf/sim';
+import type { CurseEffectId } from '@spf/content';
+import { CURSE, type ActionKind } from '@spf/sim';
 import type { Materials } from './materials';
 import { createStarMesh } from './props';
 
@@ -47,6 +48,10 @@ export interface Pose {
   readonly immune: boolean;
   readonly shield: boolean;
   readonly star: boolean;
+  /** The curse the character is under: each one is drawn differently. */
+  readonly curse: CurseEffectId | null;
+  /** Throwing up (Nausea): bent over and spewing. */
+  readonly vomiting: boolean;
   /** 1 for fully visible, lower for translucent, 0 for hidden. */
   readonly presence: number;
 }
@@ -66,6 +71,25 @@ const FALLEN_HEAD = { y: 0.75, z: 1.5 } as const;
 /** In the last part of a knockdown the character wriggles, about to get up. */
 const GETTING_UP = 0.2;
 const ICE_HEIGHT = 1.5;
+const VOMIT_BLOBS = 7;
+const CLOUD_PUFFS = 4;
+/** How quickly a shrunk character changes size, per second. */
+const RESIZE_RATE = 8;
+/** Heights of the curse marker over the head, clear of the star and call markers. */
+const CURSE_MARKER_HEIGHT = 3.2;
+const CURSE_MARKER_HEIGHT_WITH_STAR = 3.9;
+
+interface CurseVisuals {
+  readonly iceBoots: readonly Mesh[];
+  readonly goo: Mesh;
+  readonly vomitBlobs: readonly Mesh[];
+  /** Floats over the head while any curse is on. */
+  readonly marker: TransformNode;
+  readonly diamond: Mesh;
+  readonly noSign: TransformNode;
+  readonly cloud: TransformNode;
+  readonly cloudPuffs: readonly Mesh[];
+}
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 
@@ -84,6 +108,10 @@ export class CharacterModel {
   private readonly dizzy: TransformNode;
   private readonly dizzyStars: Mesh[] = [];
   private readonly ice: Mesh;
+  private readonly curses: CurseVisuals;
+  private readonly height: number;
+  /** 1 at normal size, `CURSE.tinyScale` while shrunk, eased in between. */
+  private size = 1;
   /** 0 standing to 1 flat on the ground, eased over a few frames instead of snapping. */
   private fallen = 0;
   private clock = 0;
@@ -98,6 +126,7 @@ export class CharacterModel {
     name: string,
   ) {
     const { palette, bulk, height } = look;
+    this.height = height;
     this.root = new TransformNode(name, scene);
     this.root.scaling.set(1, height, 1);
     this.body = new TransformNode(`${name}-body`, scene);
@@ -223,6 +252,8 @@ export class CharacterModel {
     this.ice.outlineWidth = OUTLINE_WIDTH;
     this.ice.isPickable = false;
     this.ice.setEnabled(false);
+
+    this.curses = this.buildCurseVisuals(scene, name);
   }
 
   /** Places and poses the character. `yaw` is the direction it faces, in radians. */
@@ -262,6 +293,10 @@ export class CharacterModel {
         break;
     }
     if (pose.calling && pose.action === 'none') armR = -2.6 + Math.sin(this.clock * 12) * 0.35;
+    if (pose.vomiting && pose.action === 'none') {
+      lean = 0.75;
+      armL = armR = 0.35;
+    }
 
     this.root.rotation.y = yaw;
     this.poseFall(pose, dtSeconds, lean, drop, [legL, legR], [armL, armR]);
@@ -275,7 +310,12 @@ export class CharacterModel {
       const elbow = this.elbows[i];
       if (elbow) elbow.rotation.x = (pose.calling && i === 1 ? -0.1 : -0.22 - stride) * (1 - this.fallen);
     }
+    if (pose.vomiting) {
+      this.body.rotation.z = Math.sin(this.clock * 28) * 0.07;
+      this.body.rotation.x += Math.sin(this.clock * 14) * 0.08;
+    }
     this.poseFrozen(pose.frozen);
+    this.poseCurse(pose, dtSeconds);
 
     this.shieldBubble.setEnabled(pose.shield);
     this.starMarker.setEnabled(pose.star);
@@ -322,6 +362,121 @@ export class CharacterModel {
     this.dizzy.rotation.y = this.clock * DIZZY_RATE;
     const lit = Math.ceil(pose.downLeft * DIZZY_STARS);
     this.dizzyStars.forEach((star, i) => star.setEnabled(i < lit));
+  }
+
+  /**
+   * Everything a curse adds to the model: ice boots for slippery, a puddle of goo for slow, a spinning diamond over
+   * the head (a no-entry sign for butterfingers, a cloud for fog), green sick while throwing up, and a smaller body.
+   */
+  private buildCurseVisuals(scene: Scene, name: string): CurseVisuals {
+    const iceBoot = this.materials.create('ice-boot', (m) => {
+      m.diffuseColor = new Color3(0.75, 0.9, 1);
+      m.emissiveColor = new Color3(0.3, 0.55, 0.9);
+      m.specularColor = Color3.White();
+      m.alpha = 0.7;
+    });
+    const iceBoots: Mesh[] = [];
+    for (const knee of this.knees) {
+      const boot = this.box(`${name}-ice-boot`, knee, [0.36, 0.3, 0.58], [0, -0.5, 0.075], iceBoot);
+      boot.renderOutline = true;
+      boot.outlineColor = new Color3(0.85, 0.95, 1);
+      boot.outlineWidth = OUTLINE_WIDTH;
+      boot.setEnabled(false);
+      iceBoots.push(boot);
+    }
+
+    const goo = MeshBuilder.CreateDisc(`${name}-goo`, { radius: 0.95, tessellation: 20 }, scene);
+    goo.parent = this.root;
+    goo.rotation.x = Math.PI / 2;
+    goo.position.y = 0.035;
+    goo.material = this.materials.create('goo', (m) => {
+      m.diffuseColor = new Color3(0.35, 0.1, 0.5);
+      m.emissiveColor = new Color3(0.3, 0.12, 0.4);
+      m.alpha = 0.8;
+      m.backFaceCulling = false;
+    });
+    this.register(goo);
+    goo.setEnabled(false);
+
+    const vomitBlobs: Mesh[] = [];
+    const sick = this.materials.glow('vomit', new Color3(0.5, 0.85, 0.1));
+    for (let i = 0; i < VOMIT_BLOBS; i++) {
+      const blob = MeshBuilder.CreateSphere(`${name}-vomit`, { diameter: 0.24, segments: 6 }, scene);
+      blob.parent = this.root;
+      blob.material = sick;
+      blob.isPickable = false;
+      blob.setEnabled(false);
+      vomitBlobs.push(blob);
+    }
+
+    const glow = (key: string, colour: Color3): StandardMaterial => this.materials.glow(key, colour);
+    const marker = new TransformNode(`${name}-curse`, scene);
+    marker.parent = this.root;
+    marker.setEnabled(false);
+
+    const diamond = MeshBuilder.CreatePolyhedron(`${name}-curse-diamond`, { type: 1, size: 0.3 }, scene);
+    diamond.parent = marker;
+    diamond.scaling.y = 1.5;
+    diamond.material = glow('curse-diamond', new Color3(0.75, 0.3, 1));
+    diamond.isPickable = false;
+
+    const noSign = new TransformNode(`${name}-no-sign`, scene);
+    noSign.parent = marker;
+    noSign.billboardMode = TransformNode.BILLBOARDMODE_ALL;
+    const red = glow('curse-no-sign', new Color3(1, 0.2, 0.2));
+    const ring = MeshBuilder.CreateTorus(`${name}-no-ring`, { diameter: 0.8, thickness: 0.1, tessellation: 20 }, scene);
+    ring.parent = noSign;
+    ring.rotation.x = Math.PI / 2;
+    ring.material = red;
+    ring.isPickable = false;
+    const bar = MeshBuilder.CreateBox(`${name}-no-bar`, { width: 0.8, height: 0.1, depth: 0.08 }, scene);
+    bar.parent = noSign;
+    bar.rotation.z = Math.PI / 4;
+    bar.material = red;
+    bar.isPickable = false;
+
+    const cloud = new TransformNode(`${name}-fog-cloud`, scene);
+    cloud.parent = marker;
+    const cloudPuffs: Mesh[] = [];
+    const mist = glow('curse-cloud', new Color3(0.82, 0.86, 0.9));
+    for (let i = 0; i < CLOUD_PUFFS; i++) {
+      const puff = MeshBuilder.CreateSphere(`${name}-puff`, { diameter: 0.5 - (i % 2) * 0.12, segments: 8 }, scene);
+      puff.parent = cloud;
+      puff.position.set((i - (CLOUD_PUFFS - 1) / 2) * 0.28, (i % 2) * 0.1, 0);
+      puff.material = mist;
+      puff.isPickable = false;
+      cloudPuffs.push(puff);
+    }
+    return { iceBoots, goo, vomitBlobs, marker, diamond, noSign, cloud, cloudPuffs };
+  }
+
+  /** Shows the visuals of the curse the character is under, and nothing else. */
+  private poseCurse(pose: Pose, dtSeconds: number): void {
+    const { curse } = pose;
+    this.size += ((curse === 'tiny' ? CURSE.tinyScale : 1) - this.size) * Math.min(1, dtSeconds * RESIZE_RATE);
+    this.root.scaling.set(this.size, this.height * this.size, this.size);
+
+    const fx = this.curses;
+    for (const boot of fx.iceBoots) boot.setEnabled(curse === 'slippery');
+    fx.goo.setEnabled(curse === 'slow');
+
+    fx.marker.setEnabled(curse !== null);
+    fx.marker.position.y = (pose.star ? CURSE_MARKER_HEIGHT_WITH_STAR : CURSE_MARKER_HEIGHT) + Math.sin(this.clock * 4) * 0.1;
+    fx.diamond.setEnabled(curse !== null && curse !== 'mute' && curse !== 'fog');
+    fx.diamond.rotation.y += dtSeconds * 3;
+    fx.noSign.setEnabled(curse === 'mute');
+    fx.cloud.setEnabled(curse === 'fog');
+    fx.cloudPuffs.forEach((puff, i) => (puff.position.y = (i % 2) * 0.1 + Math.sin(this.clock * 2 + i) * 0.05));
+
+    const spewing = pose.vomiting && !pose.down;
+    fx.vomitBlobs.forEach((blob, i) => {
+      blob.setEnabled(spewing);
+      if (!spewing) return;
+      // Each blob arcs out of the mouth and splats on the grass, then starts over.
+      const t = (this.clock * 1.8 + i / VOMIT_BLOBS) % 1;
+      blob.position.set(Math.sin(i * 2.1) * 0.18 * t, Math.max(0.06, 1.6 + 0.5 * t - 2.5 * t * t), 0.55 + t * 1.5);
+      blob.scaling.setAll(1 - 0.4 * t);
+    });
   }
 
   /** An ice block around the legs that melts down as the freeze wears off. */

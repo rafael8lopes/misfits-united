@@ -1,6 +1,6 @@
-import { Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
+import { Color4, ParticleSystem, RawTexture, Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
 import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
-import { BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
+import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
 import { createFootballTexture } from './football-texture';
 import type { MatchSource } from './match-source';
@@ -247,6 +247,58 @@ export class MatchView {
     this.props.update(current, dtSeconds);
   }
 
+  private readonly bursts = new Set<ParticleSystem>();
+
+  showEvents(events: readonly SimEvent[], view: ViewState): void {
+    for (const event of events) {
+      if (event.type === 'goal') {
+        const z = attackSign(event.team) * DEFAULT_ARENA.halfLength;
+        this.burst('goal', new Vector3(0, 0.6, z), OUTFIELD_COLOURS[event.team]);
+      } else if (event.type === 'powerUp' || event.type === 'signature') {
+        const player = view.players[event.playerId];
+        const model = this.players[event.playerId];
+        if (!player || !model || !this.presence(model.team, player)) continue;
+        const colour = event.type === 'signature' ? Color3.FromHexString('#ffbd21') : Color3.FromHexString('#27dbff');
+        this.burst(event.type, new Vector3(player.x, 0.4, player.z), colour);
+      }
+    }
+  }
+
+  private burst(kind: 'goal' | 'powerUp' | 'signature', origin: Vector3, colour: Color3): void {
+    const goal = kind === 'goal';
+    const count = goal ? 100 : kind === 'signature' ? 44 : 24;
+    const particles = new ParticleSystem(kind, count, this.scene);
+    this.bursts.add(particles);
+    particles.onDisposeObservable.addOnce(() => this.bursts.delete(particles));
+    particles.disposeOnStop = true;
+    particles.manualEmitCount = count;
+    particles.emitter = origin;
+    // A white texel tinted by the system makes each spinning particle a slip of confetti.
+    particles.particleTexture = RawTexture.CreateRGBATexture(
+      new Uint8Array([255, 255, 255, 255]), 1, 1, this.scene, false,
+    );
+    particles.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+    particles.color1 = new Color4(colour.r, colour.g, colour.b, 1);
+    particles.color2 = new Color4(1, 1, 1, 1);
+    particles.colorDead = new Color4(colour.r, colour.g, colour.b, 0);
+    const width = goal ? DEFAULT_ARENA.goalHalfWidth : 0.45;
+    particles.minEmitBox = new Vector3(-width, 0, -0.35);
+    particles.maxEmitBox = new Vector3(width, 0, 0.35);
+    particles.direction1 = new Vector3(-3, goal ? 5 : 2, -3);
+    particles.direction2 = new Vector3(3, goal ? 10 : 6, 3);
+    particles.gravity = new Vector3(0, -10, 0);
+    particles.minSize = 0.12;
+    particles.maxSize = goal ? 0.32 : 0.22;
+    particles.minScaleX = 0.35;
+    particles.maxScaleX = 0.55;
+    particles.minAngularSpeed = -9;
+    particles.maxAngularSpeed = 9;
+    particles.updateSpeed = 1 / 60;
+    particles.minLifeTime = goal ? 0.85 : 0.3;
+    particles.maxLifeTime = goal ? 1.65 : 0.65;
+    particles.start();
+  }
+
   /** Removes everything this view added to the scene. */
   dispose(): void {
     for (const { model, shadow, ring, aim, nameplate } of this.players) {
@@ -260,6 +312,7 @@ export class MatchView {
       entry.mesh.dispose();
       entry.shadow.dispose();
     }
+    for (const burst of this.bursts) burst.dispose();
     this.props.dispose();
     this.ballTexture.dispose();
     this.materials.dispose();

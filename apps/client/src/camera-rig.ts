@@ -2,6 +2,11 @@ import { clamp } from '@spf/sim';
 
 /** Fixed camera yaw (Babylon ArcRotateCamera alpha) and tilt. Movement input is converted using the same yaw. */
 export const CAMERA_ALPHA = -Math.PI / 4;
+
+export function teamCameraAlpha(team: 0 | 1): number {
+  return team === 1 ? CAMERA_ALPHA + Math.PI : CAMERA_ALPHA;
+}
+
 export const CAMERA_BETA = Math.PI / 3.6;
 export const CAMERA_FOV = 0.55;
 

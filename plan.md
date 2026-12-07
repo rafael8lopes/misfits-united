@@ -153,7 +153,7 @@ Three preset stadiums ship with M6. A stadium editor screen lets players save th
 - When the controlled character is off screen, an edge arrow and a highlight ring show where it is.
 - While the controlled character has the ball, a flat yellow arrow on the grass points from the ball along the way they face, showing shot direction and the aim used to select a pass receiver.
 - Shake and brief zoom on power shots and signature powers. These are cosmetic and never pause the simulation, so they behave the same online.
-- Known gap: the camera does not turn for the away team online, so they attack toward the camera. Fixed in 5.5.
+- The online away team sees the pitch rotated 180° so both teams attack toward the upper right. Movement and aiming follow the camera.
 
 ## 4. Architecture
 
@@ -341,8 +341,8 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 - Built: key rebinding (3.6) and volume controls.
 - Built: **Controls → Reduce camera shake** disables impact shake and zoom while preserving camera tracking. The browser remembers the choice.
 - A team-colour check for colour-blind players.
-- Match effects are synthesized locally (see [Match audio](docs/status.md#match-audio)). Add simple particles for goals and powers, from CC0 or otherwise licensed free packs. Check each licence before use (R9).
-- The away-team camera flip online (3.8).
+- Match effects are synthesized locally (see [Match audio](docs/status.md#match-audio)). Built: procedural team-colour goal confetti and bursts for power-ups and signatures. The client generates the particle texture locally.
+- Built: the away-team camera flip online (3.8).
 
 **R5 spike.** Time-boxed: import one free, licensed, rigged character with a shared animation set, check the licence (R9) and report. It runs before M5. If it works, M5 builds the skinned `.glb` pipeline behind `CharacterModel`. If it fails, M5 ships polished procedural characters and no skinned pipeline.
 

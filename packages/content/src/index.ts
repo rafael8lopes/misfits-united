@@ -3,6 +3,8 @@ import {
   ContentSchema,
   type CharacterDef,
   type ContentDef,
+  type CurseDef,
+  type CurseEffectId,
   type KeeperDef,
   type PickupSettings,
   type PowerUpDef,
@@ -34,6 +36,8 @@ export const CHARACTERS: readonly CharacterDef[] = content.characters;
 export const KEEPER: KeeperDef = content.keeper;
 /** Every power-up, enabled or not. */
 export const POWER_UPS: readonly PowerUpDef[] = content.powerUps;
+/** Every curse, enabled or not. */
+export const CURSES: readonly CurseDef[] = content.curses;
 export const SIGNATURES: readonly SignatureDef[] = content.signatures;
 export const PICKUP_SETTINGS: PickupSettings = content.pickups;
 
@@ -47,4 +51,12 @@ export function findPowerUp(id: string): PowerUpDef | undefined {
 
 export function findSignature(id: string): SignatureDef | undefined {
   return SIGNATURES.find((signature) => signature.id === id);
+}
+
+export function findCurse(id: string): CurseDef | undefined {
+  return CURSES.find((curse) => curse.id === id);
+}
+
+export function findCurseByEffect(effect: CurseEffectId): CurseDef | undefined {
+  return CURSES.find((curse) => curse.effect === effect);
 }

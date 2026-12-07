@@ -29,6 +29,7 @@ import { clamp } from './math';
 import {
   afterShot,
   clearPlay,
+  nextRetchWait,
   pushOutOfWalls,
   stepPowers,
   tickEffects,
@@ -44,6 +45,7 @@ import {
   ACTIONS,
   BALL,
   COMBAT,
+  CURSE,
   KEEPER,
   KICK,
   MATCH,
@@ -148,7 +150,7 @@ export class Simulation {
     this.matchTicks = ticksOf(options.matchSeconds ?? MATCH.defaultSeconds);
     this.clockTicks = this.matchTicks;
     this.pickupSettings = { ...PICKUP_SETTINGS, ...options.pickups };
-    this.powerWorld = createPowerWorld(ticksOf(this.pickupSettings.orbIntervalSeconds), ticksOf(this.pickupSettings.starIntervalSeconds));
+    this.powerWorld = createPowerWorld(ticksOf(this.pickupSettings.orbIntervalSeconds), ticksOf(this.pickupSettings.starIntervalSeconds), ticksOf(this.pickupSettings.curseIntervalSeconds));
     this.playerList = this.layOutKickoff(0, []);
 
     const start = options.startPhase ?? (this.scripted ? 'playing' : 'countdown');
@@ -388,6 +390,8 @@ export class Simulation {
       down: 0,
       downTicks: 0,
       effects: emptyEffects(),
+      retch: 0,
+      retchWait: 0,
       orb: null,
       star: false,
       powerHeld: false,
@@ -449,6 +453,7 @@ export class Simulation {
       this.updateDown(player);
       return;
     }
+    if (this.retching(player)) return;
     if (player.stumble > 0) player.stumble--;
     if (player.recovery > 0 && --player.recovery === 0) player.whiffTicks = 0;
 
@@ -496,6 +501,26 @@ export class Simulation {
     player.immunity = COMBAT.recoveryImmunityTicks;
   }
 
+  /**
+   * The Nausea curse: now and then the player throws up and cannot move or act. Returns true while that is going on.
+   * A bout never starts in the middle of a tackle or its recovery; it waits for the player to be free.
+   */
+  private retching(player: PlayerState): boolean {
+    if (player.retch > 0) {
+      player.retch--;
+    } else if (player.effects.vomit > 0 && player.actionTicks === 0 && player.recovery === 0 && --player.retchWait <= 0) {
+      player.retch = CURSE.retchTicks;
+      player.retchWait = nextRetchWait(this.rng);
+      player.shootCharge = 0;
+    } else {
+      return false;
+    }
+    player.vx = 0;
+    player.vz = 0;
+    player.calling = false;
+    return true;
+  }
+
   private driveAction(ctx: CombatContext, player: PlayerState): void {
     const kind = player.action;
     if (kind === 'none') {
@@ -530,6 +555,7 @@ export class Simulation {
 
     let speed = player.role === 'keeper' ? KEEPER.speed : sprinting ? player.stats.sprintSpeed : player.stats.runSpeed;
     if (player.effects.speedBurst > 0) speed *= POWERS.speedBurstFactor;
+    if (player.effects.slow > 0) speed *= CURSE.slowFactor;
     if (charging) speed *= PLAYER.chargeSpeedFactor;
     if (player.stumble > 0) speed *= COMBAT.stumbleSpeedFactor;
     if (player.recovery > 0) speed *= COMBAT.recoverySpeedFactor;
@@ -551,6 +577,10 @@ export class Simulation {
       return;
     }
 
+    if (player.effects.mute > 0) {
+      player.shootCharge = 0;
+      return;
+    }
     if (edges.pass) {
       passBall(ctx, player, ballId);
     } else if (command.shoot) {
@@ -568,7 +598,8 @@ export class Simulation {
     const dx = targetVx - player.vx;
     const dz = targetVz - player.vz;
     const gap = Math.hypot(dx, dz);
-    const maxChange = player.stats.acceleration * TICK_SECONDS;
+    const grip = player.effects.slippery > 0 ? CURSE.slipperyAccelerationFactor : 1;
+    const maxChange = player.stats.acceleration * grip * TICK_SECONDS;
     if (gap <= maxChange) {
       player.vx = targetVx;
       player.vz = targetVz;

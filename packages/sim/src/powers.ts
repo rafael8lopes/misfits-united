@@ -1,8 +1,9 @@
-import { findPowerUp, findSignature, POWER_UPS, type PickupSettings, type SignatureDef } from '@spf/content';
+import { CURSE_EFFECT_IDS, CURSES, findPowerUp, findSignature, POWER_UPS, type PickupSettings, type SignatureDef } from '@spf/content';
 import type { Box } from './arena';
 import { absorbWithShield, canReachBall, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
 import { clamp, rotate } from './math';
-import { KEEPER, PLAYER, POWERS, TICK_SECONDS, ticksOf } from './tuning';
+import { CURSE, KEEPER, PLAYER, POWERS, TICK_SECONDS, ticksOf } from './tuning';
+import type { Rng } from './rng';
 import type { PickupKind, PlayerState, PowerWorld, Wall } from './types';
 
 /** Counts every timed effect down by one tick. */
@@ -59,7 +60,7 @@ function fire(ctx: CombatContext, player: PlayerState, signature: SignatureDef):
 
     case 'meteorShot': {
       const ballId = player.carriedBallId;
-      if (ballId === null) return false;
+      if (ballId === null || player.effects.mute > 0) return false;
       kickBall(ctx, player, ballId, signature.speed, POWERS.meteorLoft, 'shot');
       ctx.world.meteors.push({
         ballId,
@@ -177,6 +178,13 @@ export function stepPowers(ctx: CombatContext, settings: PickupSettings): void {
     world.starTicks = ticksOf(settings.starIntervalSeconds);
   }
 
+  if (--world.curseTicks <= 0) {
+    if (world.pickups.filter((pickup) => pickup.kind === 'curse').length < 4) {
+      spawnPickup(ctx, 'curse', settings);
+    }
+    world.curseTicks = ticksOf(settings.curseIntervalSeconds);
+  }
+
   claimPickups(ctx);
   meltWalls(ctx);
   moveDecoys(ctx);
@@ -203,12 +211,14 @@ function claimPickups(ctx: CombatContext): void {
         p.role === 'outfield' &&
         p.down === 0 &&
         Math.hypot(p.x - pickup.x, p.z - pickup.z) <= POWERS.pickupRadius &&
-        (pickup.kind === 'orb' || (p.signatureId !== null && !p.star)),
+        (pickup.kind !== 'star' || (p.signatureId !== null && !p.star)),
     );
     if (!taker) return true;
 
     let powerUp: string | null = null;
-    if (pickup.kind === 'orb') {
+    if (pickup.kind === 'curse') {
+      applyCurse(ctx, taker);
+    } else if (pickup.kind === 'orb') {
       const pool = POWER_UPS.filter((candidate) => candidate.enabled);
       powerUp = pool[Math.floor(ctx.rng.next() * pool.length)]?.id ?? null;
       taker.orb = powerUp;
@@ -218,6 +228,26 @@ function claimPickups(ctx: CombatContext): void {
     ctx.events.push({ type: 'pickupTaken', playerId: taker.id, kind: pickup.kind, powerUp });
     return false;
   });
+}
+
+/** Seeded random wait before the next bout of throwing up. */
+export function nextRetchWait(rng: Rng): number {
+  return CURSE.retchWaitMinTicks + Math.floor(rng.next() * (CURSE.retchWaitMaxTicks - CURSE.retchWaitMinTicks + 1));
+}
+
+/** Puts a random enabled curse on a player, replacing any curse they already had. */
+function applyCurse(ctx: CombatContext, player: PlayerState): void {
+  const pool = CURSES.filter((candidate) => candidate.enabled);
+  const curse = pool[Math.floor(ctx.rng.next() * pool.length)];
+  if (!curse) return;
+
+  for (const effect of CURSE_EFFECT_IDS) player.effects[effect] = 0;
+  player.effects[curse.effect] = ticksOf(curse.seconds);
+  if (curse.effect === 'vomit') {
+    player.retch = 0;
+    player.retchWait = nextRetchWait(ctx.rng);
+  }
+  ctx.events.push({ type: 'cursed', playerId: player.id, curse: curse.effect });
 }
 
 function meltWalls(ctx: CombatContext): void {

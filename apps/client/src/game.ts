@@ -1,9 +1,10 @@
 import { MatchAudio } from './audio/match';
 import { audio } from './audio/mixer';
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
-import { findPowerUp } from '@spf/content';
+import { findCurseByEffect, findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
+import { teamCameraAlpha } from './camera-rig';
 import { CameraFx } from './camera-fx';
 import { OffscreenArrow } from './offscreen-arrow';
 import type { KeyboardInput } from './input';
@@ -82,6 +83,7 @@ export class Game {
     audio.stop();
     this.sounds = new MatchAudio(source);
     this.source = source;
+    this.camera.alpha = teamCameraAlpha(source.team);
     this.view = new MatchView(this.scene, source, source.team);
     this.previous = this.current = source.view();
     this.snapCamera = true;
@@ -134,13 +136,14 @@ export class Game {
     const { source } = this;
     if (!source || useGame.getState().screen !== 'playing') return;
 
-    const input = this.input.read();
+    const input = this.input.read(this.camera.alpha);
     const events = source.step(input);
 
     this.previous = this.current;
     this.current = source.view();
     if (this.previous) this.sounds?.update(this.previous, this.current, events, input);
     if (events.length > 0) {
+      this.view?.showEvents(events, this.current);
       this.shakeFor(events);
       this.pushHud(performance.now(), true, events);
     }
@@ -195,7 +198,12 @@ export class Game {
     const hud = source.hud();
     const messages: string[] = [];
     for (const event of events) {
-      if (event.type !== 'pickupTaken' || event.playerId !== source.controlled) continue;
+      if (event.type === 'cursed' && event.playerId === source.controlled) {
+        const curse = findCurseByEffect(event.curse);
+        messages.push(`Cursed! ${curse?.name ?? event.curse}${curse ? ` · ${curse.description}` : ''}`);
+        continue;
+      }
+      if (event.type !== 'pickupTaken' || event.playerId !== source.controlled || event.kind === 'curse') continue;
       if (event.kind === 'star') {
         messages.push(`${hud.signature?.name || 'Special'} ready! Press F`);
       } else {

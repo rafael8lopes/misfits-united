@@ -36,6 +36,7 @@ export function Hud() {
 
   return (
     <div className="hud">
+      {!hud.spectating && hud.curse?.effect === 'fog' && <div className="fog" data-testid="fog" aria-hidden="true" />}
       <div className="scoreboard" data-testid="scoreboard">
         <span className="team home">Home{online && !hud.spectating && hud.team === 0 ? ' (you)' : ''}</span>
         <span className="score" data-testid="score">
@@ -90,6 +91,14 @@ export function Hud() {
               {effect}
             </div>
           ))}
+          {hud.curse && (
+            <div className="slot curse" data-testid="curse-slot" data-curse={hud.curse.effect}>
+              <span>Cursed: {hud.curse.name}</span>
+              <div className="curse-timer">
+                <div style={{ width: `${Math.round(clamp(hud.curse.left, 0, 1) * 100)}%` }} />
+              </div>
+            </div>
+          )}
         </div>
         </>
       )}

@@ -9,6 +9,10 @@ export const ATTRIBUTE_MAX = 10;
 export const EFFECT_IDS = ['invisible', 'doubleBall', 'infiniteStamina', 'speedBurst', 'shield'] as const;
 export type EffectId = (typeof EFFECT_IDS)[number];
 
+/** Negative timed effects a cursed character suffers. A character has at most one at a time. */
+export const CURSE_EFFECT_IDS = ['slow', 'tiny', 'mute', 'slippery', 'vomit', 'fog'] as const;
+export type CurseEffectId = (typeof CURSE_EFFECT_IDS)[number];
+
 const id = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'ids are camelCase');
 const seconds = z.number().positive();
 const label = z.string().min(1);
@@ -52,6 +56,16 @@ export const PowerUpSchema = z.object({
   enabled: z.boolean(),
 });
 export type PowerUpDef = z.infer<typeof PowerUpSchema>;
+
+export const CurseSchema = z.object({
+  id,
+  name: label,
+  description: label,
+  effect: z.enum(CURSE_EFFECT_IDS),
+  seconds,
+  enabled: z.boolean(),
+});
+export type CurseDef = z.infer<typeof CurseSchema>;
 
 const signatureBase = { id, name: label, description: label, enabled: z.boolean() };
 
@@ -99,6 +113,8 @@ export type SignatureDef = z.infer<typeof SignatureSchema>;
 export const PickupSchema = z.object({
   orbIntervalSeconds: seconds,
   starIntervalSeconds: seconds,
+  /** A cursed orb appears this often. Whoever touches it, human or bot, gets a random curse. */
+  curseIntervalSeconds: seconds,
   /** Unclaimed pickups vanish after this long. */
   expirySeconds: seconds,
 });
@@ -131,6 +147,7 @@ export const ContentSchema = z
     keeper: KeeperSchema,
     powerUps: z.array(PowerUpSchema).min(1),
     signatures: z.array(SignatureSchema).min(1),
+    curses: z.array(CurseSchema).min(1),
     pickups: PickupSchema,
   })
   .superRefine((content, ctx) => {
@@ -149,8 +166,11 @@ export const ContentSchema = z
     unique('character', [...content.characters, content.keeper].map((c) => c.id));
     unique('power-up', content.powerUps.map((p) => p.id));
     unique('signature', content.signatures.map((s) => s.id));
+    unique('curse', content.curses.map((c) => c.id));
+    unique('curse effect', content.curses.map((c) => c.effect));
 
     if (!content.powerUps.some((p) => p.enabled)) fail('at least one power-up must be enabled');
+    if (!content.curses.some((c) => c.enabled)) fail('at least one curse must be enabled');
 
     for (const character of content.characters) {
       const signature = content.signatures.find((s) => s.id === character.signature);

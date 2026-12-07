@@ -220,7 +220,7 @@ describe('going for pickups', () => {
         { team: 0, slot: 4, x: 10, z: 10 },
         { team: 0, slot: 1, x: 2, z: -2.8 },
       ],
-      pickups: { orbIntervalSeconds: 1e6, starIntervalSeconds: 1e6 },
+      pickups: { orbIntervalSeconds: 1e6, starIntervalSeconds: 1e6, curseIntervalSeconds: 1e6 },
     });
     patchPlayer(sim, 0, { carriedBallId: sim.balls[0]?.id ?? null });
     sim.world.pickups.push({ id: 900, kind: 'orb', x: -6, z: -12, ticksLeft: 1e6 });

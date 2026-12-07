@@ -1,4 +1,4 @@
-import { POWER_UPS, SIGNATURES } from '@spf/content';
+import { CURSE_EFFECT_IDS, POWER_UPS, SIGNATURES } from '@spf/content';
 import {
   captureSelf,
   captureStatus,
@@ -63,6 +63,8 @@ const BLANK_PLAYER: PlayerView = {
   shield: false,
   invisible: true,
   star: false,
+  curse: null,
+  vomiting: false,
 };
 
 /**
@@ -87,12 +89,14 @@ export function buildSnapshot(sim: Simulation, events: readonly SimEvent[], view
   };
 }
 
-const PLAYER_FLAGS = ['carrying', 'charging', 'kicking', 'calling', 'down', 'immune', 'shield', 'invisible', 'star'] as const;
+const PLAYER_FLAGS = ['carrying', 'charging', 'kicking', 'calling', 'down', 'immune', 'shield', 'invisible', 'star', 'vomiting'] as const;
 /** Bit 0 of a player's flags says the rest of the entry is withheld. */
 const HIDDEN_BIT = 1;
 const MAX_SPEED = 31.875;
 const KICK_KINDS = ['pass', 'shot', 'lob'] as const;
-const PICKUP_KINDS = ['orb', 'star'] as const satisfies readonly PickupKind[];
+/** The pickup byte holds the kind in its low two bits and this flag above them. */
+const EXPIRING_BIT = 4;
+const PICKUP_KINDS = ['orb', 'star', 'curse'] as const satisfies readonly PickupKind[];
 
 const index = <T>(list: readonly T[], item: T, what: string): number => {
   const found = list.indexOf(item);
@@ -123,6 +127,7 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
   w.u8((self.sprintLocked ? 1 : 0) | (self.down ? 2 : 0) | (self.frozen ? 4 : 0));
   w.u8(optionalIndex(POWER_UP_IDS, self.orb, 'power-up'));
   w.u16(self.effects.reduce((bits, effect) => bits | (1 << index(POWER_UP_IDS, effect, 'power-up')), 0));
+  w.u8(optionalIndex(CURSE_EFFECT_IDS, self.curse, 'curse')).u8(toFraction(self.curseLeft));
 
   w.u8(view.players.length);
   view.players.forEach((player, at) => {
@@ -137,6 +142,7 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
     w.u8(Math.round(Math.min(player.speed, MAX_SPEED) * 8));
     w.u8(index(ACTION_CODES, player.action, 'action'));
     w.u8(toFraction(player.downLeft)).u8(toFraction(player.frozen));
+    w.u8(optionalIndex(CURSE_EFFECT_IDS, player.curse, 'curse'));
   });
 
   w.u8(view.balls.length);
@@ -147,7 +153,7 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
 
   w.u8(view.pickups.length);
   for (const pickup of view.pickups) {
-    w.u16(id16(pickup.id)).u8(index(PICKUP_KINDS, pickup.kind, 'pickup') | (pickup.expiring ? 2 : 0));
+    w.u16(id16(pickup.id)).u8(index(PICKUP_KINDS, pickup.kind, 'pickup') | (pickup.expiring ? EXPIRING_BIT : 0));
     w.i16(toFixed(pickup.x)).i16(toFixed(pickup.z));
   }
 
@@ -188,6 +194,8 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const orb = optionalFromIndex(POWER_UP_IDS, r.u8(), 'power-up');
   const effectBits = r.u16();
   const effects = POWER_UP_IDS.filter((_, bit) => (effectBits & (1 << bit)) !== 0);
+  const curse = optionalFromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse');
+  const curseLeft = fromFraction(r.u8());
 
   const hidden: number[] = [];
   const players: PlayerView[] = [];
@@ -207,6 +215,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     const action = fromIndex(ACTION_CODES, r.u8(), 'action');
     const downLeft = fromFraction(r.u8());
     const frozen = fromFraction(r.u8());
+    const playerCurse = optionalFromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse');
     players.push({
       x,
       z,
@@ -225,6 +234,8 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
       shield: flag('shield'),
       invisible: flag('invisible'),
       star: flag('star'),
+      curse: playerCurse,
+      vomiting: flag('vomiting'),
     });
   }
 
@@ -243,8 +254,8 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     const kindByte = r.u8();
     return {
       id,
-      kind: fromIndex(PICKUP_KINDS, kindByte & 1, 'pickup'),
-      expiring: (kindByte & 2) !== 0,
+      kind: fromIndex(PICKUP_KINDS, kindByte & (EXPIRING_BIT - 1), 'pickup'),
+      expiring: (kindByte & EXPIRING_BIT) !== 0,
       x: fromFixed(r.i16()),
       z: fromFixed(r.i16()),
     };
@@ -273,7 +284,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     tick,
     status: { phase, phaseTicks, clockSeconds, goldenGoal, score, winner },
     view: { players, balls, pickups, walls, decoys },
-    self: { stamina, health, charge, sprintLocked: (selfFlags & 1) !== 0, down: (selfFlags & 2) !== 0, frozen: (selfFlags & 4) !== 0, orb, effects },
+    self: { stamina, health, charge, sprintLocked: (selfFlags & 1) !== 0, down: (selfFlags & 2) !== 0, frozen: (selfFlags & 4) !== 0, orb, effects, curse, curseLeft },
     hidden,
     events,
   };
@@ -295,6 +306,7 @@ const EVENT_CODES = {
   matchEnd: 13,
   impact: 14,
   receive: 15,
+  cursed: 16,
 } as const satisfies Record<SimEvent['type'], number>;
 
 function writeEvent(w: ByteWriter, event: SimEvent): void {
@@ -326,6 +338,9 @@ function writeEvent(w: ByteWriter, event: SimEvent): void {
       break;
     case 'pickupTaken':
       w.u8(event.playerId).u8(index(PICKUP_KINDS, event.kind, 'pickup')).u8(optionalIndex(POWER_UP_IDS, event.powerUp, 'power-up'));
+      break;
+    case 'cursed':
+      w.u8(event.playerId).u8(index(CURSE_EFFECT_IDS, event.curse, 'curse'));
       break;
     case 'powerUp':
       w.u8(event.playerId).u8(index(POWER_UP_IDS, event.powerUp, 'power-up'));
@@ -379,6 +394,8 @@ function readEvent(r: ByteReader): SimEvent {
         kind: fromIndex(PICKUP_KINDS, r.u8(), 'pickup'),
         powerUp: optionalFromIndex(POWER_UP_IDS, r.u8(), 'power-up'),
       };
+    case EVENT_CODES.cursed:
+      return { type: 'cursed', playerId: r.u8(), curse: fromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse') };
     case EVENT_CODES.powerUp:
       return { type: 'powerUp', playerId: r.u8(), powerUp: fromIndex(POWER_UP_IDS, r.u8(), 'power-up') };
     case EVENT_CODES.signature:

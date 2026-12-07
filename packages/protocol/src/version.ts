@@ -1,8 +1,8 @@
-import { CHARACTERS, KEEPER, POWER_UPS, SIGNATURES } from '@spf/content';
+import { CHARACTERS, CURSE_EFFECT_IDS, KEEPER, POWER_UPS, SIGNATURES } from '@spf/content';
 import { ACTIONS, type ActionKind } from '@spf/sim';
 
 /** Bump when the wire format changes. A client and a server with different versions refuse to play together. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** Message type bytes for the two binary messages. */
 export const INPUT_MESSAGE = 1;
@@ -31,6 +31,7 @@ export const CONTENT_FINGERPRINT = fnv1a(
     KEEPER.id,
     POWER_UPS.map((p) => p.id).join(','),
     SIGNATURES.map((s) => s.id).join(','),
+    CURSE_EFFECT_IDS.join(','),
     ACTION_CODES.join(','),
   ].join('|'),
 );

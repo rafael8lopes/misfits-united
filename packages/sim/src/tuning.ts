@@ -142,6 +142,21 @@ export const ATTRIBUTES = {
   health: 0.1,
 } as const;
 
+/** What each curse does. The content data says how long it lasts. */
+export const CURSE = {
+  /** Speed multiplier of the Slowness curse. */
+  slowFactor: 0.5,
+  /** Fraction of a normal size and of normal strength in a body contact while shrunk. */
+  tinyScale: 0.55,
+  tinyStrengthFactor: 0.5,
+  /** Fraction of normal acceleration on slippery boots, so the player slides and barely steers. */
+  slipperyAccelerationFactor: 0.09,
+  /** A bout of throwing up lasts this long, and the next follows after a seeded random wait in the range. */
+  retchTicks: ticksOf(1.3),
+  retchWaitMinTicks: ticksOf(1.2),
+  retchWaitMaxTicks: ticksOf(3),
+} as const;
+
 export const POWERS = {
   /** Reach for picking up an orb or a star, measured between centres. */
   pickupRadius: 1.4,

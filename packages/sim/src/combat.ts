@@ -3,7 +3,7 @@ import type { TeamId } from './formation';
 import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
-import { ACTIONS, BALL, COMBAT, KEEPER, KICK, PASS, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
+import { ACTIONS, BALL, COMBAT, CURSE, KEEPER, KICK, PASS, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
 import type { PlayerState, PowerWorld, SimEvent } from './types';
 
 export interface CombatContext {
@@ -143,6 +143,11 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
   return false;
 }
 
+/** A shrunk player is light, so they lose body contacts more often. */
+function strengthOf(player: PlayerState): number {
+  return player.effects.tiny > 0 ? player.stats.strength * CURSE.tinyStrengthFactor : player.stats.strength;
+}
+
 function bodyHit(ctx: CombatContext, tackler: PlayerState, target: PlayerState, kind: ActionKind): void {
   const spec = ACTIONS[kind];
 
@@ -155,8 +160,8 @@ function bodyHit(ctx: CombatContext, tackler: PlayerState, target: PlayerState, 
   damage(tackler, spec.damage);
   damage(target, spec.damage);
 
-  const attack = tackler.stats.strength + spec.strengthBonus + ctx.rng.next() * COMBAT.rollRange;
-  const defence = target.stats.strength + ctx.rng.next() * COMBAT.rollRange;
+  const attack = strengthOf(tackler) + spec.strengthBonus + ctx.rng.next() * COMBAT.rollRange;
+  const defence = strengthOf(target) + ctx.rng.next() * COMBAT.rollRange;
   const loser = attack >= defence ? target : tackler;
   const winner = loser === target ? tackler : target;
 

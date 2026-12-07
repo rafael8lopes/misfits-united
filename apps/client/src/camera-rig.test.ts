@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_ALPHA, computeRigPose, screenToWorld, smooth } from './camera-rig';
+import { CAMERA_ALPHA, computeRigPose, screenToWorld, smooth, teamCameraAlpha } from './camera-rig';
 
 describe('screenToWorld', () => {
   it('maps screen up to away from the camera', () => {
@@ -13,6 +13,14 @@ describe('screenToWorld', () => {
     const { x, z } = screenToWorld(1, 1, -Math.PI / 4);
     expect(x).toBeCloseTo(0, 10);
     expect(z).toBeCloseTo(Math.SQRT2, 10);
+  });
+
+  it('maps up + right toward the opposing goal for both teams', () => {
+    for (const team of [0, 1] as const) {
+      const direction = screenToWorld(1, 1, teamCameraAlpha(team));
+      expect(direction.x).toBeCloseTo(0);
+      expect(direction.z).toBeCloseTo(team === 0 ? Math.SQRT2 : -Math.SQRT2);
+    }
   });
 
   it('keeps right perpendicular to up', () => {

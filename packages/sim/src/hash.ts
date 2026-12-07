@@ -1,4 +1,4 @@
-import { EFFECT_IDS, POWER_UPS } from '@spf/content';
+import { CURSE_EFFECT_IDS, EFFECT_IDS, POWER_UPS } from '@spf/content';
 import type { MatchSnapshot } from './simulation';
 import { ACTIONS } from './tuning';
 import { PHASES } from './types';
@@ -7,6 +7,7 @@ const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
 const ACTION_CODES = ['none', ...Object.keys(ACTIONS)];
+const PICKUP_CODES = ['orb', 'star', 'curse'];
 const POWER_UP_CODES = POWER_UPS.map((powerUp) => powerUp.id);
 
 /** Stable 32-bit FNV-1a hash of a snapshot, for replay regression tests. Hex string. */
@@ -67,6 +68,9 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
       player.downTicks,
       player.actionSpeed,
       ...EFFECT_IDS.map((id) => player.effects[id]),
+      ...CURSE_EFFECT_IDS.map((id) => player.effects[id]),
+      player.retch,
+      player.retchWait,
       player.orb === null ? -1 : POWER_UP_CODES.indexOf(player.orb),
       player.star ? 1 : 0,
       player.powerHeld ? 1 : 0,
@@ -75,8 +79,8 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
   }
 
   const { world } = snapshot;
-  [world.orbTicks, world.starTicks, world.nextId].forEach(mix);
-  for (const pickup of world.pickups) [pickup.id, pickup.kind === 'orb' ? 0 : 1, pickup.x, pickup.z, pickup.ticksLeft].forEach(mix);
+  [world.orbTicks, world.starTicks, world.curseTicks, world.nextId].forEach(mix);
+  for (const pickup of world.pickups) [pickup.id, PICKUP_CODES.indexOf(pickup.kind), pickup.x, pickup.z, pickup.ticksLeft].forEach(mix);
   for (const wall of world.walls) [wall.id, wall.minX, wall.maxX, wall.minZ, wall.maxZ, wall.ticksLeft].forEach(mix);
   for (const decoy of world.decoys) [decoy.id, decoy.team, decoy.x, decoy.z, decoy.ticksLeft].forEach(mix);
   for (const meteor of world.meteors) [meteor.ballId, meteor.team, meteor.ticksLeft].forEach(mix);

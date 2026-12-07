@@ -38,12 +38,12 @@ export class KeyboardInput {
     this.tapped.clear();
   }
 
-  read(): PlayerCommand {
+  read(cameraAlpha?: number): PlayerCommand {
     const { keys } = useBindings.getState();
     const down = (codes: readonly string[]): boolean => codes.some((code) => this.held.has(code) || this.tapped.has(code));
     const right = Number(down(keys.right)) - Number(down(keys.left));
     const up = Number(down(keys.up)) - Number(down(keys.down));
-    const move = screenToWorld(right, up);
+    const move = screenToWorld(right, up, cameraAlpha);
     const length = Math.hypot(move.x, move.z);
 
     const command: PlayerCommand = {

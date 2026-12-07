@@ -1,4 +1,4 @@
-import type { EffectId } from '@spf/content';
+import type { CurseEffectId, EffectId } from '@spf/content';
 import type { ActionKind } from './tuning';
 import type { Role, TeamId } from './formation';
 import type { PlayerStats } from './stats';
@@ -7,7 +7,7 @@ export const PHASES = ['countdown', 'playing', 'goal', 'ended'] as const;
 export type Phase = (typeof PHASES)[number];
 
 /** Ticks left on each timed effect; zero means the effect is off. */
-export type EffectTimers = Record<EffectId, number>;
+export type EffectTimers = Record<EffectId | CurseEffectId, number>;
 
 export interface PlayerState {
   readonly id: number;
@@ -59,6 +59,10 @@ export interface PlayerState {
   /** Length of the current knockdown, so the time left can be shown. */
   downTicks: number;
   effects: EffectTimers;
+  /** Ticks left of the current bout of throwing up (the Nausea curse). The player stands still meanwhile. */
+  retch: number;
+  /** Ticks until the next bout begins. Counts only while the player is free to act. */
+  retchWait: number;
   /** Id of the held orb power-up, if any (A15). */
   orb: string | null;
   /** True once a star has charged this character's signature power. */
@@ -67,7 +71,7 @@ export interface PlayerState {
   signatureHeld: boolean;
 }
 
-export type PickupKind = 'orb' | 'star';
+export type PickupKind = 'orb' | 'star' | 'curse';
 
 export interface Pickup {
   readonly id: number;
@@ -130,6 +134,7 @@ export interface PowerWorld {
   releases: Release[];
   orbTicks: number;
   starTicks: number;
+  curseTicks: number;
   nextId: number;
 }
 
@@ -144,6 +149,7 @@ export type SimEvent =
   | { readonly type: 'knockdown'; readonly playerId: number }
   | { readonly type: 'pickupSpawn'; readonly kind: PickupKind }
   | { readonly type: 'pickupTaken'; readonly playerId: number; readonly kind: PickupKind; readonly powerUp: string | null }
+  | { readonly type: 'cursed'; readonly playerId: number; readonly curse: CurseEffectId }
   | { readonly type: 'powerUp'; readonly playerId: number; readonly powerUp: string }
   | { readonly type: 'signature'; readonly playerId: number; readonly signature: string }
   | { readonly type: 'phase'; readonly phase: Phase }

@@ -1,4 +1,4 @@
-import { findCharacter, findPowerUp, findSignature } from '@spf/content';
+import { findCharacter, findCurseByEffect, findPowerUp, findSignature } from '@spf/content';
 import { TICK_RATE, type MatchStatus, type SelfView, type TeamId } from '@spf/sim';
 import type { HudState } from './store';
 
@@ -34,5 +34,6 @@ export function buildHud(status: MatchStatus, self: SelfView, subject: HudSubjec
     orb: self.orb === null ? null : (findPowerUp(self.orb)?.name ?? null),
     signature: subject.signatureId === null ? null : { name: findSignature(subject.signatureId)?.name ?? '', ready: subject.star },
     effects: self.effects.map((id) => findPowerUp(id)?.name ?? id),
+    curse: self.curse === null ? null : { effect: self.curse, name: findCurseByEffect(self.curse)?.name ?? self.curse, left: self.curseLeft },
   };
 }

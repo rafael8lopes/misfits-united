@@ -200,7 +200,8 @@ export class BotDriver {
     let target: Point = shape;
     let best = PICKUP_RANGE;
     for (const pickup of view.pickups) {
-      const wanted = pickup.kind === 'orb' ? player.orb === null : player.signatureId !== null && !player.star;
+      // Nobody goes looking for a curse. Bots only get one by running into it.
+      const wanted = pickup.kind === 'curse' ? false : pickup.kind === 'orb' ? player.orb === null : player.signatureId !== null && !player.star;
       const gap = distance(player, pickup);
       if (wanted && gap < best && this.goesFor(view, memory, pickup)) {
         best = gap;
