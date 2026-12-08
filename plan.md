@@ -54,7 +54,7 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 | A22 | Online seats | A room has two teams of five. Any outfield slot (1 to 4) can be taken by a human who picks a character and a slot, and every other slot is a bot. Goalkeepers stay bots (as offline). A human who leaves, or drops past the reconnect grace period (30 seconds, M4g), is replaced by a bot. |
 | A23 | First online netcode | The server runs the match at 60 Hz and sends snapshots at 30 Hz. Clients send inputs at 60 Hz with the last 3 repeated, and draw other players about 100 ms in the past. **No prediction.** Prediction and reconciliation (M4f) are skipped because the friend playtest found no noticeable delay, and are revisited only if later playtests disagree. |
 | A24 | Online identity | Guests only: a typed nickname of up to 20 characters, no sign-in. Accounts, ratings and history stay in M7. |
-| A25 | Where the server runs | On the host's own computer, reached by friends through a free Cloudflare quick tunnel (`wss://` is required because the page is served over HTTPS). A shared link carries the server address and room code. A paid host (for example Fly.io) is considered only when playing from the host's computer stops being practical (see R11). |
+| A25 | Where the server runs | Fly.io Free plan, one always-on shared-cpu-1x machine in Paris at `wss://super-power-football.fly.dev`. CI deploys the server and page from `main`. Use `pnpm share` for branch testing (see R11). |
 
 ## 3. Game design
 
@@ -253,8 +253,9 @@ Starts with M7. Moderation, privacy, analytics, cost, backups and environments a
   - CI deploys with `wrangler pages deploy` after lint, typecheck, unit and e2e tests pass: `main` goes to production, and pull requests from this repository get a preview URL.
   - Secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` in the GitHub repository.
   - The site is served from the root, so `VITE_BASE_PATH` is left unset. `apps/client/public/_headers` caches the fingerprinted `/assets/*` files for a year.
-- Game server as a container in one region first, with more regions when player numbers justify it.
-  - For v1 the server runs on the host's computer behind a Cloudflare quick tunnel (A25).
+- Fly app `super-power-football` in `cdg` (A25). Rooms live in memory, so keep exactly one machine. See [server setup](server-host-plan.md) for the initial rollout.
+  - After checks pass, `main` deploys the server using the app-scoped GitHub secret `FLY_API_TOKEN`, then publishes Pages. Deploy between matches because a restart ends active games.
+  - The Pages build sets `VITE_SERVER_URL=wss://super-power-football.fly.dev` for production and previews. Preview builds with incompatible game versions need a matching branch server.
 - Supabase hosted project with separate development and production instances (M7).
 
 ## 5. Milestones
@@ -294,12 +295,11 @@ Built. A balance run gave every character a win rate between 44% and 47%. Left: 
 
 Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The simulation already satisfies the rules in 4.3, so the work was a transport, a room and a second source of match state for the client.
 
-**How a friend joins.** The host runs the server on their computer and one tunnel command, then shares a link such as `https://super-power-football.pages.dev/?server=wss://abc.trycloudflare.com&room=KQ7M`. Friends open it, type a nickname, pick a character and a slot, and wait for the host to press Start. Empty slots are bots. The page only accepts a `server` value that is a `wss://` address on `trycloudflare.com` or the configured `VITE_SERVER_URL`, so a stray link cannot point the game at an arbitrary host.
+**How a friend joins.** The host creates a room on the deployed page and copies the lobby invite link. Friends open it, type a nickname, pick a character and a slot, and wait for the host to press Start. Empty slots are bots. The page only accepts a `server` value that is a `wss://` address on `trycloudflare.com` or the configured `VITE_SERVER_URL`, so a stray link cannot point the game at an arbitrary host.
 
-**Will it lag?** There will be some, and it depends mostly on the distance between a friend and the host's computer.
+**Will it lag?** Latency depends mostly on each player’s connection to Paris.
 - With one server and snapshots, what a player sees is a round trip behind: their key press travels to the server, the server steps, the snapshot travels back, and the client draws it about 100 ms in the past so motion looks smooth. With a 40 ms round trip a tap shows on screen after roughly 0.15 to 0.2 s. That is playable for a casual arcade match among friends in the same country and noticeable for precise shots or tackles. A round trip above about 120 ms (friends on another continent) will feel poor.
-- Things that keep it good: the host plays on a wired connection, no VPN, and a decent upload (a snapshot stream is about 0.05 Mbit/s per connected player). The free quick tunnel adds one hop through Cloudflare's nearest data centre, usually 10 to 30 ms, and offers no uptime guarantee.
-- The match itself is light for the host: ten characters and a few balls at 60 Hz is a small fraction of one core.
+- Each connected player receives about 0.05 Mbit/s of snapshots.
 
 **Sub-milestones**, each shippable and tested on its own:
 
@@ -313,11 +313,9 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 | M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Skipped (A23) |
 | M4g | **Reconnect.** See 5.5. | See 5.5. | Built and tested locally |
 
-**How to host a game.**
-1. Once: `brew install cloudflared`.
-2. Make sure the deployed page and your local server are the **same commit**: merge, let the Cloudflare deploy run, then `git pull` the same commit before starting the server. A page and a server from different commits refuse to play together ("different versions"). Or set `SPF_PAGE_URL` to another deployment.
-3. `pnpm share` starts the server and a Cloudflare quick tunnel and prints the page link. Open it, create a room, copy the lobby's invite link, send it to trusted friends, pick seats, Kick off. `PORT`, `SPF_PAGE_URL` and `SPF_CLOUDFLARED` override the defaults.
-4. Keep the window open while you play. Ctrl+C stops the server and the tunnel.
+**How to host a game.** After the first Fly and Pages deployment, open [Super Power Football](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+
+**Testing a branch.** Install `cloudflared`, set `SPF_PAGE_URL` to the matching preview and run `pnpm share`. Open the printed link and create a room. Keep the terminal open during play. Ctrl+C closes the tunnel.
 
 **Open items from M4.**
 - Snapshots do not yet carry a periodic state hash, so there is no cheap desync check. `snapshot`, `restore` and `hashSnapshot` already exist in the simulation.
@@ -325,7 +323,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 - Spectators have no marker on any character (post-v1).
 
 **Risks.**
-- A free quick tunnel changes its address every run and can drop, so the share link is regenerated each session (see R11).
+- A server restart loses all active rooms (R11).
 - Corporate or school networks can block WebSockets, which is outside our control.
 - The simple netcode makes tackles feel late for far-away friends. M4f is the answer if playtests show it; it needs the acknowledged input sequence in the snapshot and a protocol version bump.
 
@@ -395,7 +393,7 @@ These are goals to measure against, not measured results. The v1 playtest record
 | R8 | The game resembles its inspiration too closely. | Low | Original names, silhouettes, logo, colour palette, sounds and interface. Review before any public release. |
 | R9 | Third-party licence terms (free sound and art packs, Mixamo animations, the Havok plugin if used) restrict distribution. | Medium | Check and record the licence of every free asset when it is added, starting with the polish list and the R5 spike in 5.5. |
 | R10 | Cheating in ranked play. | Medium | Authoritative server, input validation, rate limits, hidden-state filtering, server-only result writes. Designed with M7. |
-| R11 | The host's computer is a single point of failure, and the quick tunnel exposes the server to anyone with the link. | Medium | Share invite links only with trusted friends. A paid host is considered when playing from the host's computer stops being practical (A25). A lost server loses the match; that is accepted for friends. |
+| R11 | A crash or deploy ends in-memory matches. Public traffic can exceed the $5 monthly allowance and trigger charges. | Medium | Monitor Fly usage and logs, keep one machine, cap live rooms if needed and deploy between games. Roll back both builds together. Use `pnpm share` during outages. |
 
 ## 9. Next steps
 

@@ -130,19 +130,15 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **M4e is built, except the try with a friend.**
 - **`pnpm share`** (`apps/server/src/share.ts`) starts the game server and a Cloudflare quick tunnel (`cloudflared tunnel --url`), waits for the tunnel to announce its address, and prints the page link with `?server=wss://…trycloudflare.com` for the host. The host opens it, creates a room, and sends friends the lobby's "Copy invite link" (which carries the server and the room code). If `cloudflared` is missing it says so and how to install it. If the tunnel closes it says friends are cut off. `PORT`, `SPF_PAGE_URL` (default `https://super-power-football.pages.dev/`) and `SPF_CLOUDFLARED` override the defaults. The address parsing is a tested pure function in `tunnel.ts`, and I ran the script against a fake `cloudflared` to check the printed link and the error paths.
 - **Latency test.** Playwright starts a third server with `COLYSEUS_LATENCY=100` (Colyseus's own round-trip delay). Two browsers play a whole match through it, and pressing sprint and a direction shows in the HUD within 2 s and both see the same final score.
-- **How to host a game.**
-  1. Once: `brew install cloudflared`.
-  2. Make sure the deployed page has the online build (merge and let the Cloudflare deploy run), or set `SPF_PAGE_URL` to another deployment.
-  3. `pnpm share`, open the printed link, create a room, copy the invite link, send it to friends, pick seats, Kick off.
-  4. Keep the window open while you play. Ctrl+C stops the server and the tunnel.
-- **Not yet done.** I could not run a real tunnel here (`cloudflared` is not installed on this machine), so the try with a friend on another network is yours. Note the page and the server must be the same build, or the join is refused with "different versions".
+- **How to host a game.** After the first Fly and Pages deployment, open [Super Power Football](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+- **Branch testing and fallback.** Use the tunnel above with a matching page build. Track rollout checks in [the hosting plan](../server-host-plan.md).
 
 **Known work inside M4a to M4d.**
 - The sim exposes everything the client draws, but the HUD also reads the controlled player's stamina, health, charge, orb and star. These move into the snapshot as a small block for the receiving player.
 - The simulation is deterministic and snapshot-able (`snapshot`, `restore`, `hashSnapshot`), which gives a cheap desync check: the server can include a hash occasionally, and a debug build compares it.
 - Bots already work from the simulation alone, so the server runs them for free. A human who disconnects is handed to a bot, which creates its memory on its first decision, so it starts clean.
 - Pause stays offline-only. Online, a disconnect does not stop the match.
-- The host's computer is the single point of failure. If the server stops, the match is lost; that is accepted for friends (A25).
+- The single Fly machine stores rooms in memory. A restart ends active matches (A25).
 
 ### Match audio
 

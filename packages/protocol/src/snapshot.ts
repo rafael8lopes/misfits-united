@@ -23,6 +23,7 @@ import {
   toFixed,
   toFraction,
 } from './binary';
+import { PLAYER_COUNT } from './messages';
 import { ACTION_CODES, SNAPSHOT_MESSAGE } from './version';
 
 /** Everything one player needs to draw the match and fill the HUD at one moment. */
@@ -173,7 +174,16 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
   return w.toBytes();
 }
 
+export const MAX_SNAPSHOT_BYTES = 8192;
+export const MAX_SNAPSHOT_EVENTS = 256;
+
+function bounded(value: number, max: number): number {
+  if (value > max) throw new ProtocolError('Snapshot value out of range');
+  return value;
+}
+
 export function decodeSnapshot(bytes: Uint8Array): Snapshot {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_SNAPSHOT_BYTES) throw new ProtocolError('Invalid snapshot payload');
   const r = new ByteReader(bytes);
   if (r.u8() !== SNAPSHOT_MESSAGE) throw new ProtocolError('Not a snapshot');
   const tick = r.u32();
@@ -181,7 +191,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const phase = fromIndex(PHASES, r.u8(), 'phase');
   const phaseTicks = r.u16();
   const clockSeconds = r.u16();
-  const goldenGoal = r.u8() === 1;
+  const goldenGoal = bounded(r.u8(), 1) === 1;
   const score: [number, number] = [r.u8(), r.u8()];
   const winnerByte = r.u8();
   const winner = winnerByte === NONE ? null : (winnerByte as TeamId);
@@ -190,9 +200,9 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const stamina = fromFraction(r.u8());
   const health = fromFraction(r.u8());
   const charge = fromFraction(r.u8());
-  const selfFlags = r.u8();
+  const selfFlags = bounded(r.u8(), 7);
   const orb = optionalFromIndex(POWER_UP_IDS, r.u8(), 'power-up');
-  const effectBits = r.u16();
+  const effectBits = bounded(r.u16(), (1 << POWER_UP_IDS.length) - 1);
   const effects = POWER_UP_IDS.filter((_, bit) => (effectBits & (1 << bit)) !== 0);
   const curse = optionalFromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse');
   const curseLeft = fromFraction(r.u8());
@@ -200,9 +210,11 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const hidden: number[] = [];
   const players: PlayerView[] = [];
   const playerCount = r.u8();
+  if (playerCount !== PLAYER_COUNT) throw new ProtocolError('Invalid roster size');
   for (let at = 0; at < playerCount; at++) {
-    const flags = r.u16();
+    const flags = bounded(r.u16(), (1 << (PLAYER_FLAGS.length + 1)) - 1);
     if ((flags & HIDDEN_BIT) !== 0) {
+      if (flags !== HIDDEN_BIT) throw new ProtocolError('Invalid hidden player flags');
       hidden.push(at);
       players.push(BLANK_PLAYER);
       continue;
@@ -239,19 +251,19 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     });
   }
 
-  const balls = Array.from({ length: r.u8() }, () => ({
+  const balls = Array.from({ length: bounded(r.u8(), 64) }, () => ({
     id: r.u16(),
     x: fromFixed(r.i16()),
     y: fromFixed(r.i16()),
     z: fromFixed(r.i16()),
     vx: fromFixed(r.i16()),
     vz: fromFixed(r.i16()),
-    meteor: (r.u8() & 1) === 1,
+    meteor: bounded(r.u8(), 1) === 1,
   }));
 
-  const pickups = Array.from({ length: r.u8() }, () => {
+  const pickups = Array.from({ length: bounded(r.u8(), 64) }, () => {
     const id = r.u16();
-    const kindByte = r.u8();
+    const kindByte = bounded(r.u8(), 7);
     return {
       id,
       kind: fromIndex(PICKUP_KINDS, kindByte & (EXPIRING_BIT - 1), 'pickup'),
@@ -261,7 +273,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     };
   });
 
-  const walls = Array.from({ length: r.u8() }, () => ({
+  const walls = Array.from({ length: bounded(r.u8(), 64) }, () => ({
     id: r.u16(),
     minX: fromFixed(r.i16()),
     maxX: fromFixed(r.i16()),
@@ -270,14 +282,14 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     height: r.u8() / 10,
   }));
 
-  const decoys = Array.from({ length: r.u8() }, () => {
+  const decoys = Array.from({ length: bounded(r.u8(), 64) }, () => {
     const id = r.u16();
     const team = r.u8();
     if (team !== 0 && team !== 1) throw new ProtocolError(`Bad team ${team}`);
     return { id, team: team as TeamId, x: fromFixed(r.i16()), z: fromFixed(r.i16()), vx: fromFixed(r.i16()), vz: fromFixed(r.i16()) };
   });
 
-  const events = Array.from({ length: r.u16() }, () => readEvent(r));
+  const events = Array.from({ length: bounded(r.u16(), MAX_SNAPSHOT_EVENTS) }, () => readEvent(r));
   r.finish();
 
   return {
@@ -371,35 +383,35 @@ function readEvent(r: ByteReader): SimEvent {
     case EVENT_CODES.impact:
       return { type: 'impact', surface: fromIndex(SURFACES, r.u8(), 'surface'), ballId: r.u32(), speed: r.u16() / 100 };
     case EVENT_CODES.receive:
-      return { type: 'receive', playerId: r.u8(), speed: r.u16() / 100 };
+      return { type: 'receive', playerId: bounded(r.u8(), PLAYER_COUNT - 1), speed: r.u16() / 100 };
     case EVENT_CODES.goal:
       return { type: 'goal', team: readTeam(r), tick: r.u32() };
     case EVENT_CODES.kick:
-      return { type: 'kick', playerId: r.u8(), kind: fromIndex(KICK_KINDS, r.u8(), 'kick'), speed: r.u16() / 100 };
+      return { type: 'kick', playerId: bounded(r.u8(), PLAYER_COUNT - 1), kind: fromIndex(KICK_KINDS, r.u8(), 'kick'), speed: r.u16() / 100 };
     case EVENT_CODES.steal: {
-      const playerId = r.u8();
+      const playerId = bounded(r.u8(), PLAYER_COUNT - 1);
       const from = r.u8();
-      return { type: 'steal', playerId, fromId: from === NONE ? null : from };
+      return { type: 'steal', playerId, fromId: from === NONE ? null : bounded(from, PLAYER_COUNT - 1) };
     }
     case EVENT_CODES.tackle:
-      return { type: 'tackle', tacklerId: r.u8(), targetId: r.u8(), loserId: r.u8() };
+      return { type: 'tackle', tacklerId: bounded(r.u8(), PLAYER_COUNT - 1), targetId: bounded(r.u8(), PLAYER_COUNT - 1), loserId: bounded(r.u8(), PLAYER_COUNT - 1) };
     case EVENT_CODES.knockdown:
-      return { type: 'knockdown', playerId: r.u8() };
+      return { type: 'knockdown', playerId: bounded(r.u8(), PLAYER_COUNT - 1) };
     case EVENT_CODES.pickupSpawn:
       return { type: 'pickupSpawn', kind: fromIndex(PICKUP_KINDS, r.u8(), 'pickup') };
     case EVENT_CODES.pickupTaken:
       return {
         type: 'pickupTaken',
-        playerId: r.u8(),
+        playerId: bounded(r.u8(), PLAYER_COUNT - 1),
         kind: fromIndex(PICKUP_KINDS, r.u8(), 'pickup'),
         powerUp: optionalFromIndex(POWER_UP_IDS, r.u8(), 'power-up'),
       };
     case EVENT_CODES.cursed:
-      return { type: 'cursed', playerId: r.u8(), curse: fromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse') };
+      return { type: 'cursed', playerId: bounded(r.u8(), PLAYER_COUNT - 1), curse: fromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse') };
     case EVENT_CODES.powerUp:
-      return { type: 'powerUp', playerId: r.u8(), powerUp: fromIndex(POWER_UP_IDS, r.u8(), 'power-up') };
+      return { type: 'powerUp', playerId: bounded(r.u8(), PLAYER_COUNT - 1), powerUp: fromIndex(POWER_UP_IDS, r.u8(), 'power-up') };
     case EVENT_CODES.signature:
-      return { type: 'signature', playerId: r.u8(), signature: fromIndex(SIGNATURE_IDS, r.u8(), 'signature') };
+      return { type: 'signature', playerId: bounded(r.u8(), PLAYER_COUNT - 1), signature: fromIndex(SIGNATURE_IDS, r.u8(), 'signature') };
     case EVENT_CODES.phase:
       return { type: 'phase', phase: fromIndex(PHASES, r.u8(), 'phase') };
     case EVENT_CODES.goldenGoal:

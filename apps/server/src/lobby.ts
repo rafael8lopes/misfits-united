@@ -1,5 +1,6 @@
 import {
   MATCH_SECONDS,
+  MAX_MEMBERS,
   type ErrorCode,
   type LobbyState,
   type MemberInfo,
@@ -10,7 +11,7 @@ import {
 } from '@spf/protocol';
 import { OUTFIELD_SLOTS, type TeamId } from '@spf/sim';
 
-export const MAX_MEMBERS = 12;
+export { MAX_MEMBERS } from '@spf/protocol';
 
 /** A seat held by a human. */
 export interface Seat extends SeatChoice {

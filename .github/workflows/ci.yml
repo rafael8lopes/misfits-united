@@ -52,7 +52,7 @@ jobs:
       contents: read
     concurrency:
       group: cloudflare-pages-${{ github.head_ref || github.ref_name }}
-      cancel-in-progress: true
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     environment:
       name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
       url: ${{ steps.deploy.outputs.url }}
@@ -70,6 +70,15 @@ jobs:
 
       # Cloudflare serves the site from the domain root, so the default base path of / is used.
       - run: pnpm build
+
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        if: github.event_name == 'push'
+
+      - name: Deploy the game server to Fly.io
+        if: github.event_name == 'push'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only --ha=false
 
       - id: deploy
         name: Deploy to Cloudflare Pages

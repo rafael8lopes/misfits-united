@@ -1,35 +1,51 @@
 import { DEFAULT_SERVER_PORT, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
+import { isOfficialServer, OFFICIAL_SERVER } from './official-server';
 
 const LOCAL_SERVER = `ws://localhost:${DEFAULT_SERVER_PORT}`;
 const TUNNEL_SUFFIX = '.trycloudflare.com';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 
+export function devServersEnabled(dev: boolean, flag: string | undefined): boolean {
+  return dev && flag === 'true';
+}
+
 export interface ServerSource {
+  readonly allowDevServers: boolean;
   /** The page's query string. A host's share link carries `?server=wss://…&room=CODE`. */
   readonly search: string;
   /** The page's host name. */
   readonly hostname: string;
-  /** A server fixed at build time (`VITE_SERVER_URL`), trusted as it is. */
+  /** A development server (`VITE_SERVER_URL`), trusted as it is. */
   readonly configured: string | undefined;
 }
 
 export type ServerChoice = { readonly url: string; readonly error?: undefined } | { readonly url: null; readonly error: string };
 
-/**
- * Which server the page may talk to. The link in the address bar is chosen by whoever shared it, so it only counts
- * when it points at a Cloudflare quick tunnel (the way friends host) or at this machine. Anything else would let a
- * link send a player's nickname and inputs to an arbitrary server.
- */
-export function chooseServer({ search, hostname, configured }: ServerSource): ServerChoice {
+/** Only development pages support friend-hosted tunnels and local servers. */
+export function chooseServer({ allowDevServers, search, hostname, configured }: ServerSource): ServerChoice {
   const requested = new URLSearchParams(search).get('server');
+  if (!allowDevServers) {
+    if (requested === null) return { url: OFFICIAL_SERVER };
+    if (URL.canParse(requested) && isOfficialServer(new URL(requested))) return { url: OFFICIAL_SERVER };
+    return {
+      url: null,
+      error: 'This link does not point to the official game server.',
+    };
+  }
   if (requested !== null) return parse(requested, hostname, configured);
   if (configured) return { url: configured };
   if (LOCAL_HOSTS.has(hostname)) return { url: LOCAL_SERVER };
-  return { url: null, error: 'There is no game server. Open the link your host sent you.' };
+  return {
+    url: null,
+    error: 'There is no game server. Open the link your host sent you.',
+  };
 }
 
 function parse(text: string, hostname: string, configured: string | undefined): ServerChoice {
-  const rejected: ServerChoice = { url: null, error: 'This link points to a server the game does not trust.' };
+  const rejected: ServerChoice = {
+    url: null,
+    error: 'This link points to a server the game does not trust.',
+  };
   let url: URL;
   try {
     url = new URL(text);

@@ -4,7 +4,7 @@ import { CURSE_EFFECT_IDS } from '@spf/content';
 import { ProtocolError } from './binary';
 import { decodeInput, encodeInput, MAX_INPUT_COMMANDS, quantiseCommand } from './input';
 import { CLIENT_MESSAGES, JoinOptionsSchema, MESSAGE, NICKNAME_MAX_LENGTH, SeatSchema } from './messages';
-import { buildSnapshot, decodeSnapshot, encodeSnapshot, type Snapshot } from './snapshot';
+import { buildSnapshot, decodeSnapshot, encodeSnapshot, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_EVENTS, type Snapshot } from './snapshot';
 import { CONTENT_FINGERPRINT } from './version';
 
 /** A full match with bots everywhere, advanced to `ticks`. Returns what the server would send at each step. */
@@ -256,5 +256,18 @@ describe('room messages', () => {
     expect(join('   ').success).toBe(false);
     expect(join('x'.repeat(NICKNAME_MAX_LENGTH)).success).toBe(true);
     expect(join('x'.repeat(NICKNAME_MAX_LENGTH + 1)).success).toBe(false);
+  });
+});
+
+describe('snapshot safety limits', () => {
+  const snapshot = buildSnapshot(playedMatch(7, 1).sim, [], { team: 0, index: 1 });
+  const decode = (changes: Partial<Snapshot>) => decodeSnapshot(encodeSnapshot({ ...snapshot, ...changes }));
+
+  it('rejects invalid counts, player references and oversized snapshots', () => {
+    expect(() => decode({ view: { ...snapshot.view, players: snapshot.view.players.slice(1) } })).toThrow(ProtocolError);
+    expect(() => decode({ events: [{ type: 'knockdown', playerId: 10 }] })).toThrow(ProtocolError);
+    expect(() => decode({ events: [{ type: 'steal', playerId: 1, fromId: 200 }] })).toThrow(ProtocolError);
+    expect(() => decodeSnapshot(new Uint8Array(MAX_SNAPSHOT_BYTES + 1))).toThrow('Invalid snapshot payload');
+    expect(() => decode({ events: Array.from({ length: MAX_SNAPSHOT_EVENTS + 1 }, () => ({ type: 'goldenGoal' as const })) })).toThrow(ProtocolError);
   });
 });

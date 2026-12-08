@@ -1,4 +1,4 @@
-import { CHARACTERS } from '@spf/content';
+import { CHARACTERS, KEEPER } from '@spf/content';
 import { OUTFIELD_SLOTS, type PlayerLook, type TeamId } from '@spf/sim';
 import { z } from 'zod';
 
@@ -109,3 +109,73 @@ export interface ErrorMessage {
   readonly code: ErrorCode;
   readonly message: string;
 }
+
+export const MAX_MEMBERS = 12;
+export const PLAYER_COUNT = 2 * (OUTFIELD_SLOTS + 1);
+const clientId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const nickname = JoinOptionsSchema.shape.nickname;
+const position = z.strictObject({ team, slot: SeatSchema.shape.slot });
+const roomCode = z.string().length(ROOM_CODE_LENGTH).refine((code) => [...code].every((letter) => ROOM_CODE_ALPHABET.includes(letter)));
+const member = z.strictObject({ clientId, nickname, host: z.boolean(), ready: z.boolean() });
+const seat = z.discriminatedUnion('kind', [
+  position.extend({ kind: z.literal('bot'), clientId: z.null(), nickname: z.null(), character: z.null() }),
+  position.extend({ kind: z.literal('human'), clientId, nickname, character: SeatSchema.shape.character }),
+]);
+
+export const LobbyStateSchema = z.strictObject({
+  code: roomCode,
+  status: z.enum(['lobby', 'playing', 'ended']),
+  matchSeconds: SettingsSchema.shape.matchSeconds,
+  members: z.array(member).min(1).max(MAX_MEMBERS),
+  seats: z.array(seat).length(2 * OUTFIELD_SLOTS),
+  you: position.nullable(),
+}).refine(({ members, seats }) => {
+  const names = new Map(members.map((m) => [m.clientId, m.nickname]));
+  if (names.size !== members.length || members.filter((m) => m.host).length !== 1) return false;
+  const seated = new Set<string>();
+  const picks = new Set<string>();
+  return seats.every((s, i) => {
+    if (s.team !== Math.floor(i / OUTFIELD_SLOTS) || s.slot !== (i % OUTFIELD_SLOTS) + 1) return false;
+    if (s.kind === 'bot') return true;
+    const pick = `${s.team}:${s.character}`;
+    if (names.get(s.clientId) !== s.nickname || seated.has(s.clientId) || picks.has(pick)) return false;
+    seated.add(s.clientId);
+    picks.add(pick);
+    return true;
+  });
+});
+
+const look = z.strictObject({
+  team, slot: z.int().min(0).max(OUTFIELD_SLOTS), keeper: z.boolean(), characterId: z.string(),
+});
+export const MatchStartSchema = z.strictObject({
+  controlled: z.int().min(0).lt(PLAYER_COUNT).nullable(),
+  // Short test matches are supported by the development server.
+  matchSeconds: z.int().positive().max(Math.max(...MATCH_SECONDS)),
+  looks: z.array(look).length(PLAYER_COUNT),
+  nicknames: z.array(nickname.nullable()).length(PLAYER_COUNT),
+}).refine(({ controlled, looks, nicknames }) => {
+  if (controlled !== null && !nicknames[controlled]) return false;
+  const slots = new Set<string>();
+  return looks.every((player, i) => {
+    const key = `${player.team}:${player.slot}`;
+    if (slots.has(key) || player.keeper !== (player.slot === 0)) return false;
+    slots.add(key);
+    return player.keeper
+      ? player.characterId === KEEPER.id && nicknames[i] === null
+      : CHARACTERS.some((character) => character.id === player.characterId);
+  });
+});
+
+export const ErrorMessageSchema = z.strictObject({
+  code: z.enum(['version', 'content', 'roomFull', 'seatTaken', 'characterTaken', 'notHost', 'notReady', 'invalid', 'notInLobby']),
+  message: z.string().trim().min(1).max(256),
+});
+
+export const ReservationSchema = z.object({
+  name: z.literal(ROOM_NAME),
+  roomId: roomCode,
+  sessionId: clientId,
+  processId: clientId,
+  publicAddress: z.string().max(255).regex(/^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$/).optional(),
+});

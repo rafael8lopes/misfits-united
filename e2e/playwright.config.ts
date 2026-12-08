@@ -8,7 +8,7 @@ export default defineConfig({
   retries: isCI ? 2 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: 'http://localhost:5174',
     trace: 'on-first-retry',
   },
   projects: [
@@ -24,9 +24,10 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm --filter @spf/client dev',
-      url: 'http://localhost:5173',
-      reuseExistingServer: !isCI,
+      command: 'pnpm --filter @spf/client dev --port 5174 --strictPort --bypass-lock',
+      env: { VITE_ALLOW_DEV_SERVERS: 'true' },
+      url: 'http://localhost:5174',
+      reuseExistingServer: false,
     },
     {
       // A game server of its own, on another port than the one used for play, with short matches.

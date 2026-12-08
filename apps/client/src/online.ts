@@ -1,4 +1,4 @@
-import { Client, type Room } from '@colyseus/sdk';
+import type { Room } from '@colyseus/sdk';
 import {
   CONTENT_FINGERPRINT,
   decodeSnapshot,
@@ -6,20 +6,25 @@ import {
   PROTOCOL_VERSION,
   ProtocolError,
   ROOM_NAME,
-  type ErrorMessage,
+  ErrorMessageSchema,
+  LobbyStateSchema,
+  MatchStartSchema,
   type LobbyState,
   type MatchStartMessage,
   type SeatChoice,
   type Settings,
 } from '@spf/protocol';
 import type { Game } from './game';
+import { GameClient } from './game-client';
 import { RemoteMatch } from './remote-match';
-import { chooseServer, type ServerChoice } from './server-url';
+import { chooseServer, devServersEnabled, type ServerChoice } from './server-url';
 import { OFFLINE, useGame } from './store';
+
+const allowDevServers = devServersEnabled(import.meta.env.DEV, import.meta.env.VITE_ALLOW_DEV_SERVERS);
 
 /** Whatever the player sees go wrong, in words. */
 function errorText(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof Error && typeof error.message === 'string' && error.message.length > 0 && error.message.length <= 256) return error.message;
   return 'Could not reach the game server.';
 }
 
@@ -37,6 +42,7 @@ export class Online {
   /** The server this page may use, or the reason it may not use any. */
   server(): ServerChoice {
     return chooseServer({
+      allowDevServers,
       search: window.location.search,
       hostname: window.location.hostname,
       configured: import.meta.env.VITE_SERVER_URL,
@@ -100,8 +106,12 @@ export class Online {
 
     store.setOnline({ connecting: true, error: null });
     try {
-      const client = new Client(server.url);
-      const options = { version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT, nickname: nickname.trim() };
+      const client = new GameClient(server.url);
+      const options = {
+        version: PROTOCOL_VERSION,
+        fingerprint: CONTENT_FINGERPRINT,
+        nickname: nickname.trim(),
+      };
       const room = code === null ? await client.create(ROOM_NAME, options) : await client.joinById(code, options);
       this.attach(room);
       store.setOnline({ connecting: false, clientId: room.sessionId });
@@ -113,13 +123,30 @@ export class Online {
 
   private attach(room: Room): void {
     this.room = room;
-    room.onMessage(MESSAGE.lobby, (lobby: LobbyState) => this.onLobby(lobby));
-    room.onMessage(MESSAGE.matchStart, (message: MatchStartMessage) => {
-      // After a reconnect the server repeats the match start for the match already on screen.
-      if (!this.match) this.starting = message;
+    room.onMessage(MESSAGE.lobby, (raw: unknown) => {
+      if (this.room !== room) return;
+      const result = LobbyStateSchema.safeParse(raw);
+      if (!result.success) return;
+      const lobby = result.data;
+      if (lobby.code !== room.roomId || !lobby.members.some((m) => m.clientId === room.sessionId)) return;
+      const mine = lobby.seats.find((seat) => seat.clientId === room.sessionId);
+      if (mine?.team !== lobby.you?.team || mine?.slot !== lobby.you?.slot) return;
+      this.onLobby(lobby);
     });
-    room.onMessage(MESSAGE.snapshot, (bytes: Uint8Array) => this.onSnapshot(bytes));
-    room.onMessage(MESSAGE.error, (error: ErrorMessage) => useGame.getState().setOnline({ error: error.message }));
+    room.onMessage(MESSAGE.matchStart, (raw: unknown) => {
+      // Reconnects repeat the match start for the match already on screen.
+      if (this.room !== room || this.match) return;
+      const result = MatchStartSchema.safeParse(raw);
+      if (result.success) this.starting = result.data;
+    });
+    room.onMessage(MESSAGE.snapshot, (raw: unknown) => {
+      if (this.room === room && raw instanceof Uint8Array) this.onSnapshot(raw);
+    });
+    room.onMessage(MESSAGE.error, (raw: unknown) => {
+      if (this.room !== room) return;
+      const result = ErrorMessageSchema.safeParse(raw);
+      if (result.success) useGame.getState().setOnline({ error: result.data.message });
+    });
     const setConnected = (connected: boolean) => {
       if (this.room !== room) return;
       this.match?.setConnected(connected);
@@ -127,7 +154,9 @@ export class Online {
     };
     room.onDrop(() => setConnected(false));
     room.onReconnect(() => setConnected(true));
-    room.onLeave(() => this.onClosed());
+    room.onLeave(() => {
+      if (this.room === room) this.onClosed();
+    });
   }
 
   private onLobby(lobby: LobbyState): void {
