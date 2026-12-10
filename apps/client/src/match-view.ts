@@ -1,3 +1,4 @@
+import { TEAM_TRIM } from './team-trim';
 import { Color4, ParticleSystem, RawTexture, Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
 import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
 import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
@@ -152,7 +153,7 @@ export class MatchView {
       const skin = Color3.FromHexString(SKIN_TONES[character.id] ?? '#bd896a');
       return {
         kit: shared(`kit-${team}-${keeper}`, () => materials.flat(`kit-${team}-${keeper}`, colour)),
-        shorts: shared(`shorts-${team}-${keeper}`, () => materials.flat(`shorts-${team}-${keeper}`, Color3.FromHexString('#243639'))),
+        shorts: shared(`shorts-${team}-${keeper}`, () => materials.flat(`shorts-${team}-${keeper}`, Color3.FromHexString(TEAM_TRIM[team]))),
         head: shared(`head-${character.id}`, () => materials.flat(`head-${character.id}`, skin)),
         hair: shared(`hair-${character.id}`, () => materials.flat(`hair-${character.id}`, Color3.FromHexString(character.color))),
       };

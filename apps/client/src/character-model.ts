@@ -154,7 +154,7 @@ export class CharacterModel {
       knee.parent = hip;
       this.knees.push(knee);
       this.round('kneecap', knee, [0.18, 0.2, 0.19], [0, 0, 0], palette.head);
-      shape('sock', knee, palette.kit, 1.12,
+      shape('sock', knee, palette.shorts, 1.12,
         [[-0.49, 0.065], [-0.36, 0.067], [-0.19, 0.1], [-0.08, 0.09], [-0.08, 0]]);
       this.round('cleat', knee, [0.19, 0.155, 0.37], [0, -0.485, 0.075], palette.shorts);
       this.round('sole', knee, [0.19, 0.055, 0.38], [0, -0.542, 0.075], palette.hair);
@@ -163,7 +163,7 @@ export class CharacterModel {
     const arm = (side: -1 | 1): TransformNode => {
       const shoulder = this.pivot(name + '-arm', side * 0.32 * bulk, SHOULDER_HEIGHT);
       const r = tank ? 0.115 : 0.09;
-      shape('sleeve', shoulder, palette.kit, 1.1,
+      shape('sleeve', shoulder, palette.shorts, 1.1,
         [[-0.22, 0], [-0.22, r + 0.02], [-0.04, r + 0.04], [0.055, r], [0.09, 0]]);
       this.round('upper-arm', shoulder, [2 * r, 0.36, 2 * r], [0, -0.265, 0], palette.head);
       const elbow = this.pivot('elbow', 0, -0.38);

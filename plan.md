@@ -338,7 +338,7 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 **Polish list.**
 - Built: key rebinding (3.6) and volume controls.
 - Built: **Controls → Reduce camera shake** disables impact shake and zoom while preserving camera tracking. The browser remembers the choice.
-- A team-colour check for colour-blind players.
+- Home players wear dark sleeves, shorts and socks, away players wear ivory, including keepers. A test checks at least 7:1 greyscale contrast between the base colours. Still to check with players in a match under stadium lighting.
 - Match effects are synthesized locally (see [Match audio](docs/status.md#match-audio)). Built: procedural team-colour goal confetti and bursts for power-ups and signatures. The client generates the particle texture locally.
 - Built: the away-team camera flip online (3.8).
 
