@@ -1,12 +1,17 @@
-import { ErrorCode, Room, ServerError, type Client } from '@colyseus/core';
+import { CloseCode, ErrorCode, Room, ServerError, type Client } from '@colyseus/core';
 import { CLIENT_MESSAGES, MESSAGE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
 import { TICK_RATE } from '@spf/sim';
 import { randomInt } from 'node:crypto';
+import { MAX_ROOMS } from './admission';
 import { MAX_MEMBERS } from './lobby';
 import { RoomCore, type Outbox } from './room-core';
 
 /** A player sends 60 inputs a second. This leaves room for the lobby messages and keeps a flood out. */
 const MAX_MESSAGES_PER_SECOND = 200;
+
+const LOBBY_ACTIONS_PER_SECOND = 10;
+const idleSeconds = Number(process.env['SPF_LOBBY_IDLE_SECONDS'] ?? 600);
+if (!Number.isFinite(idleSeconds) || idleSeconds <= 0) throw new Error('Invalid SPF_LOBBY_IDLE_SECONDS');
 
 const liveCodes = new Set<string>();
 
@@ -27,9 +32,11 @@ function newRoomCode(): string {
 export class GameRoom extends Room {
   override maxClients = MAX_MEMBERS;
   override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
+  private readonly activity = new Map<string, { lastAction: number; warned: boolean; actions: number[] }>();
   private core: RoomCore | null = null;
 
   override onCreate(): void {
+    if (liveCodes.size >= MAX_ROOMS) throw new ServerError(503, 'All rooms are occupied. Try again later.');
     this.roomId = newRoomCode();
 
     const outbox: Outbox = {
@@ -40,7 +47,37 @@ export class GameRoom extends Room {
     const core = new RoomCore({ code: this.roomId, outbox, ...(testSeconds > 0 ? { matchSeconds: testSeconds } : {}) });
     this.core = core;
 
-    for (const type of Object.keys(CLIENT_MESSAGES)) this.onMessage(type, (client, payload) => core.message(client.sessionId, type, payload));
+    for (const type of Object.keys(CLIENT_MESSAGES)) {
+      this.onMessage(type, (client, payload) => {
+        const activity = this.activity.get(client.sessionId);
+        if (!activity) return;
+        const now = performance.now();
+        activity.actions = activity.actions.filter((at) => at > now - 1000);
+        if (activity.actions.length >= LOBBY_ACTIONS_PER_SECOND) return;
+        activity.actions.push(now);
+        activity.lastAction = now;
+        activity.warned = false;
+        core.message(client.sessionId, type, payload);
+      });
+    }
+    this.clock.setInterval(() => {
+      const now = performance.now();
+      for (const client of this.clients) {
+        const activity = this.activity.get(client.sessionId);
+        if (!activity) continue;
+        if (!core.inLobby) {
+          activity.lastAction = now;
+          activity.warned = false;
+          continue;
+        }
+        const remaining = idleSeconds * 1000 - (now - activity.lastAction);
+        if (remaining <= 0) client.leave(CloseCode.CONSENTED, 'Lobby idle timeout');
+        else if (!activity.warned && remaining <= 60_000) {
+          activity.warned = true;
+          client.send(MESSAGE.error, { code: 'invalid', message: 'Lobby idle timeout in under a minute. Use a lobby control to stay connected.' });
+        }
+      }
+    }, 1000);
     this.onMessageBytes(MESSAGE.input, (client, bytes: Uint8Array) => core.input(client.sessionId, bytes));
     this.setFixedTimestep(() => core.step(), TICK_RATE);
   }
@@ -48,9 +85,11 @@ export class GameRoom extends Room {
   override onJoin(client: Client, options: unknown): void {
     const joined = this.core?.join(client.sessionId, options);
     if (joined && !joined.ok) throw new ServerError(ErrorCode.APPLICATION_ERROR, joined.message);
+    this.activity.set(client.sessionId, { lastAction: performance.now(), warned: false, actions: [] });
   }
 
-  override onDrop(client: Client): Promise<void> {
+  override onDrop(client: Client, code: number): Promise<void> {
+    if (!this.activity.has(client.sessionId) || code === CloseCode.WITH_ERROR) return Promise.resolve();
     this.core?.disconnect(client.sessionId);
     // A drop that is not reconnected in time rejects; Colyseus then calls `onLeave`, which gives the seat to the bots.
     return this.allowReconnection(client, reconnectGraceSeconds()).then(
@@ -60,10 +99,12 @@ export class GameRoom extends Room {
   }
 
   override onReconnect(client: Client): void {
+    this.activity.set(client.sessionId, { lastAction: performance.now(), warned: false, actions: [] });
     this.core?.reconnect(client.sessionId);
   }
 
   override onLeave(client: Client): void {
+    this.activity.delete(client.sessionId);
     this.core?.leave(client.sessionId);
   }
 

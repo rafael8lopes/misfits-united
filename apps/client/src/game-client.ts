@@ -5,9 +5,27 @@ import { endpointFor } from './official-server';
 export const MAX_FRAME_BYTES = 16 * 1024;
 export const MAX_RESERVATION_BYTES = 4096;
 
+let cooldown: { origin: string; until: number } | undefined;
+
+function retryMessage(seconds: number): string {
+  return `Game server busy. Try again in ${seconds} seconds.`;
+}
+
 // Count decoded bytes as they arrive. Content-Length may be missing or describe compressed bytes.
 export const fetchReservation: FetchFn = async (url, init) => {
+  const origin = new URL(url.toString()).origin;
+  if (cooldown?.origin === origin) {
+    const seconds = Math.ceil((cooldown.until - performance.now()) / 1000);
+    if (seconds > 0) throw new Error(retryMessage(seconds));
+  }
   const response = await fetch(url, { ...init, redirect: 'error' });
+  if (response.status === 429 || response.status === 503) {
+    const seconds = Number(response.headers.get('Retry-After')) || 60;
+    const delay = Math.min(60, Math.max(1, Math.ceil(seconds)));
+    cooldown = { origin, until: performance.now() + delay * 1000 };
+    await response.body?.cancel();
+    throw new Error(retryMessage(delay));
+  }
   const reader = response.body?.getReader();
   if (!reader) throw new Error('Empty matchmaking response.');
   const bytes = new Uint8Array(MAX_RESERVATION_BYTES);

@@ -128,6 +128,23 @@ describe('the Colyseus room', () => {
     await host.leave();
   }, 15_000);
 
+  it('processes at most ten lobby actions per second and restores the allowance', async () => {
+    const host = await client.create(ROOM_NAME, options('Host'));
+    const errors: unknown[] = [];
+    host.onMessage(MESSAGE.error, (error) => errors.push(error));
+    listen(host);
+    try {
+      for (let i = 0; i < 11; i++) host.send(MESSAGE.seat, {});
+      await expect.poll(() => errors.length).toBe(10);
+      await sleep(1050);
+      expect(errors).toHaveLength(10);
+      host.send(MESSAGE.seat, {});
+      await expect.poll(() => errors.length).toBe(11);
+    } finally {
+      await host.leave();
+    }
+  });
+
   it('turns away a client that does not match the server', async () => {
     const host = await client.create(ROOM_NAME, options('Host'));
     await expect(client.joinById(host.roomId, { ...options('Old'), version: PROTOCOL_VERSION + 1 })).rejects.toThrow(/different versions/);

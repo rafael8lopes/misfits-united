@@ -5,6 +5,9 @@ primary_region = "cdg"
   dockerfile = "Dockerfile"
 
 [env]
+  SPF_FLY_PROXY = "1"
+  # On shared-cpu-1x, two active matches averaged 7.3% of a core in staging.
+  SPF_MAX_ROOMS = "1"
   PORT = "2567"
 
 [http_service]

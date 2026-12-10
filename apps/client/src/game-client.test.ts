@@ -26,6 +26,19 @@ describe('matchmaking response', () => {
     },
   );
 
+  it('honors a matchmaking cooldown for the rejected origin', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '5' } })).mockResolvedValue(Response.json(valid));
+    vi.stubGlobal('fetch', fetch);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const endpoint = 'https://busy.example/matchmake/create/match';
+    await expect(fetchReservation(endpoint)).rejects.toThrow('5 seconds');
+    clock.mockReturnValue(2000);
+    await expect(fetchReservation(endpoint)).rejects.toThrow('3 seconds');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(5000);
+    expect(await (await fetchReservation(endpoint)).json()).toEqual(valid);
+  });
+
   it('cancels a chunked body over the limit even when Content-Length lies', async () => {
     const cancel = vi.fn();
     const stream = new ReadableStream({

@@ -48,6 +48,10 @@ export class RoomCore {
     this.lobby = new Lobby(options.code);
   }
 
+  get inLobby(): boolean {
+    return this.lobby.status === 'lobby';
+  }
+
   get empty(): boolean {
     return this.lobby.empty;
   }
