@@ -5,6 +5,7 @@ const isCI = !!process.env.CI;
 export default defineConfig({
   testDir: 'tests',
   forbidOnly: isCI,
+  workers: isCI ? 2 : '50%',
   retries: isCI ? 2 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
@@ -16,6 +17,8 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        // Keep the desktop layout while SwiftShader draws a quarter as many pixels.
+        deviceScaleFactor: 0.5,
         launchOptions: {
           args: ['--mute-audio', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
         },

@@ -8,7 +8,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
@@ -26,8 +26,24 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  e2e:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Install Playwright Chromium
-        run: pnpm --filter @spf/e2e exec playwright install --with-deps chromium
+        run: pnpm --filter @spf/e2e exec playwright install --with-deps --only-shell chromium
 
       - run: pnpm test:e2e
         env:
@@ -42,7 +58,7 @@ jobs:
 
   # Production deploys from main; pull requests from this repository get a preview URL of their own.
   deploy:
-    needs: check
+    needs: [check, e2e]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)

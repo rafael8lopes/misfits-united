@@ -8,7 +8,7 @@ const HOST = 'Hosty McHostface 123';
 const READY_BACKGROUND = 'rgb(27, 88, 62)';
 const UNREADY_BACKGROUND = 'rgb(113, 45, 56)';
 
-async function open(browser: Browser, query: string, server = SERVER): Promise<Page> {
+async function open(browser: Browser, query: string, server: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(`/?server=${encodeURIComponent(server)}${query}`);
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
@@ -16,7 +16,7 @@ async function open(browser: Browser, query: string, server = SERVER): Promise<P
 }
 
 /** The host opens the page, makes a room and waits in its lobby. */
-async function createRoom(browser: Browser, server = SERVER): Promise<{ code: string; host: Page }> {
+async function createRoom(browser: Browser, server: string): Promise<{ code: string; host: Page }> {
   const host = await open(browser, '', server);
   await host.getByRole('button', { name: 'Play with friends' }).click();
   const nickname = host.getByRole('textbox', { name: 'Nickname' });
@@ -28,7 +28,7 @@ async function createRoom(browser: Browser, server = SERVER): Promise<{ code: st
 }
 
 /** A friend opens the invite link, which lands on the join form with the code filled in, and joins. */
-async function joinRoom(browser: Browser, code: string, server = SERVER): Promise<Page> {
+async function joinRoom(browser: Browser, code: string, server: string): Promise<Page> {
   const friend = await open(browser, `&room=${code}`, server);
   await expect(friend.getByRole('textbox', { name: 'Room code' })).toHaveValue(code);
   await friend.getByRole('textbox', { name: 'Nickname' }).fill('Friendly');
@@ -89,12 +89,12 @@ test.describe('online', () => {
     }
   });
 
-  test('two browsers meet in a room, play a match through the server and go back to the lobby', async ({ browser }) => {
+  test('two browsers play a responsive match with 100 ms of delay and return to the lobby', async ({ browser }) => {
     test.setTimeout(180_000);
 
-    const { host, code } = await createRoom(browser);
+    const { host, code } = await createRoom(browser, SLOW_SERVER);
     expect(code).toMatch(/^[A-Z2-9]{4}$/);
-    const friend = await joinRoom(browser, code);
+    const friend = await joinRoom(browser, code, SLOW_SERVER);
     const members = host.getByTestId('members');
     const unseatedHost = members.getByRole('listitem').filter({ hasText: HOST });
     const unseatedFriend = members.getByRole('listitem').filter({ hasText: 'Friendly' });
@@ -140,9 +140,11 @@ test.describe('online', () => {
     }
 
     // What the player presses reaches the server, and the result comes back in the HUD: sprinting spends stamina.
+    await expect(host.getByTestId('banner')).toHaveCount(0, { timeout: 15_000 });
     expect(await stamina(host)).toBeGreaterThan(95);
     await host.keyboard.down('Shift');
     await host.keyboard.down('KeyW');
+    await expect.poll(() => stamina(host), { intervals: [50], timeout: 2000 }).toBeLessThan(97);
     await expect.poll(() => stamina(host), { timeout: 20_000 }).toBeLessThan(80);
     await host.keyboard.up('KeyW');
     await host.keyboard.up('Shift');
@@ -165,31 +167,5 @@ test.describe('online', () => {
     await expect(friend.getByRole('button', { name: 'Play with friends' })).toBeVisible();
     await expect(members).toHaveCount(0);
     await expect(kickoff).toBeEnabled();
-  });
-
-  test('plays through a connection with 100 ms of round-trip delay, and the controls still answer', async ({ browser }) => {
-    test.setTimeout(180_000);
-
-    const { host, code } = await createRoom(browser, SLOW_SERVER);
-    const friend = await joinRoom(browser, code, SLOW_SERVER);
-    await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
-    await friend.getByTestId('seat-1-1').getByRole('button', { name: 'Sit here' }).click();
-    await expect(host.getByTestId('seat-1-1')).toContainText('Friendly');
-    await friend.getByRole('button', { exact: true, name: 'Ready' }).click();
-    await host.getByRole('button', { name: 'Kick off' }).click();
-
-    await expect(host.getByTestId('scoreboard')).toBeVisible({ timeout: 15_000 });
-    await expect(host.getByTestId('banner')).toHaveCount(0, { timeout: 15_000 });
-
-    // Pressing sprint and a direction is seen in the HUD within a fraction of a second of the round trip, not seconds later.
-    await host.keyboard.down('Shift');
-    await host.keyboard.down('KeyW');
-    const pressed = Date.now();
-    await expect.poll(() => stamina(host), { intervals: [50], timeout: 20_000 }).toBeLessThan(97);
-    expect(Date.now() - pressed).toBeLessThan(2000);
-    await host.keyboard.up('KeyW');
-    await host.keyboard.up('Shift');
-
-    await expectSameResult(host, friend);
   });
 });

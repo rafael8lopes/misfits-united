@@ -12,6 +12,7 @@ type DevWindow = {
     game: {
       simulation: {
         phase: string;
+        phaseRemainingTicks: number;
         clockSeconds: number;
         players: { team: number; slot: number; z: number; x: number; characterId: string; carriedBallId: number | null }[];
         world: { pickups: { id: number; kind: string; x: number; z: number; ticksLeft: number }[] };
@@ -38,6 +39,14 @@ function probe(page: Page, team0Slot = 4): Promise<Probe> {
     if (!me) throw new Error('player not found');
     return { phase: sim.phase, clock: sim.clockSeconds, playerZ: me.z, carrying: me.carriedBallId !== null };
   }, team0Slot);
+}
+
+async function finishKickoff(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const { game } = (window as unknown as DevWindow).__spf;
+    if (game.simulation.phase === 'countdown') game.fastForward(game.simulation.phaseRemainingTicks);
+  });
+  expect((await probe(page)).phase).toBe('playing');
 }
 
 async function openMenu(page: Page, query = ''): Promise<void> {
@@ -96,7 +105,7 @@ test.describe('a match', () => {
   test('shows an edge arrow only while the controlled player is out of view', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
     await expect(page.locator('#offscreen-arrow')).toHaveAttribute('hidden', '');
 
     // Teleport the human far from the ball; the camera follows the ball, so they leave the screen.
@@ -132,7 +141,7 @@ test.describe('a match', () => {
       human.carriedBallId = null;
       sim.restore(snap);
     });
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
     expect(await marker()).toBe(false);
     await page.keyboard.down('KeyJ');
     await expect.poll(marker).toBe(true);
@@ -150,7 +159,7 @@ test.describe('a match', () => {
     expect((await probe(page)).carrying).toBe(true);
     await expect.poll(arrow).toBe(true);
 
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
     await page.keyboard.press('KeyJ');
     await expect.poll(async () => (await probe(page)).carrying).toBe(false);
     await expect.poll(arrow).toBe(false);
@@ -159,7 +168,7 @@ test.describe('a match', () => {
   test('announces orb and star pickups and lets the player use the orb', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
     await expect(page.getByTestId('orb-slot')).toContainText('No power-up');
 
     // Keep the bots away so the human is certain to be the one who claims the orb.
@@ -219,7 +228,7 @@ test.describe('a match', () => {
   test('curses the human who touches a cursed orb, shows it in the HUD, and lifts it again', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
     await expect(page.getByTestId('curse-slot')).toHaveCount(0);
 
     // Keep the bots away so the human is certain to be the one who touches it.
@@ -275,7 +284,7 @@ test.describe('a match', () => {
   test('moves the controlled player up the pitch with W and D', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
 
     const before = (await probe(page)).playerZ;
     await page.keyboard.down('KeyW');
@@ -288,7 +297,7 @@ test.describe('a match', () => {
   test('pauses with Escape, freezing the clock, and resumes', async ({ page }) => {
     await openMenu(page, '?matchSeconds=60');
     await page.getByRole('button', { name: 'Kick off' }).click();
-    await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');
+    await finishKickoff(page);
 
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pause')).toBeVisible();
@@ -301,43 +310,30 @@ test.describe('a match', () => {
     await expect.poll(async () => (await probe(page)).clock, { timeout: 15_000 }).toBeLessThan(frozen);
   });
 
-  test('plays to full time, shows the result and starts a rematch', async ({ page }) => {
-    await openMenu(page, '?matchSeconds=5');
-    await page.getByRole('button', { name: 'Kick off' }).click();
-
-    await page.evaluate(() => (window as unknown as DevWindow).__spf.game.fastForward(60 * 80));
-
-    await expect(page.getByTestId('result')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('final-score')).toHaveText(/Home \d+ : \d+ Away/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/You win!|You lose|Draw/);
-
-    await page.getByRole('button', { name: 'Rematch' }).click();
-    await expect(page.getByTestId('result')).toBeHidden();
-    await expect(page.getByTestId('banner')).toBeVisible();
-    await expect(page.getByTestId('score')).toHaveText('0 : 0');
-  });
-
-  test('frees every match mesh and material once the player is back at the menu', async ({ page }) => {
+  test('shows the result, resets the score on rematch and frees match resources on return to the menu', async ({ page }) => {
     await openMenu(page, '?matchSeconds=5');
     const baseline = await sceneCounts(page);
     await page.getByRole('button', { name: 'Kick off' }).click();
 
-    for (let i = 0; i < 3; i++) {
+    const finishMatch = async () => {
       await page.evaluate(() => (window as unknown as DevWindow).__spf.game.fastForward(60 * 80));
       await expect(page.getByTestId('result')).toBeVisible({ timeout: 15_000 });
-      if (i < 2) await page.getByRole('button', { name: 'Rematch' }).click();
-    }
+    };
+    const rematch = page.getByRole('button', { name: 'Rematch' });
+    await finishMatch();
+    await expect(page.getByTestId('final-score')).toHaveText(/Home \d+ : \d+ Away/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/You win!|You lose|Draw/);
+    await rematch.click();
+    await expect(page.getByTestId('result')).toBeHidden();
+    await expect(page.getByTestId('banner')).toBeVisible();
+    await expect(page.getByTestId('score')).toHaveText('0 : 0');
+
+    await finishMatch();
+    await rematch.click();
+    await finishMatch();
     await page.getByRole('button', { name: 'Menu' }).click();
     await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
     expect(await sceneCounts(page)).toEqual(baseline);
-  });
-
-  test('returns to the menu from the pause screen', async ({ page }) => {
-    await openMenu(page, '?matchSeconds=60');
-    await page.getByRole('button', { name: 'Kick off' }).click();
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Quit to menu' }).click();
-    await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
   });
 });
 

@@ -35,6 +35,7 @@ test('audio unlocks on input, persists preferences and stops loops on pause', as
   await expect.poll(loops).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Quit to menu' }).click();
+  await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
   await expect.poll(loops).toBe(0);
   expect(errors).toEqual([]);
 });
