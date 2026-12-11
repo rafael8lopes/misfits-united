@@ -21,6 +21,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - run: python3 -m unittest discover -s scripts
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -87,15 +88,6 @@ jobs:
       # Cloudflare serves the site from the domain root, so the default base path of / is used.
       - run: pnpm build
 
-      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
-        if: github.event_name == 'push'
-
-      - name: Deploy the game server to Fly.io
-        if: github.event_name == 'push'
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only --ha=false
-
       - id: deploy
         name: Deploy to Cloudflare Pages
         env:
@@ -111,3 +103,26 @@ jobs:
           url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.pages\.dev' deploy.log | tail -n 1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed to $url" >> "$GITHUB_STEP_SUMMARY"
+
+  fly-deploy:
+    needs: [check, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      issues: read
+    concurrency:
+      group: fly-production
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with:
+          version: '0.5.31'
+      - name: Deploy unless a shutdown incident is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: python3 scripts/fly_guard.py deploy

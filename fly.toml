@@ -15,7 +15,7 @@ primary_region = "cdg"
   force_https = true
   # Rooms live in memory. Deploy with --ha=false to keep one machine.
   auto_stop_machines = "off"
-  auto_start_machines = true
+  auto_start_machines = false
   min_machines_running = 1
 
 [[vm]]

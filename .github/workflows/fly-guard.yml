@@ -1,0 +1,48 @@
+name: Fly emergency shutdown
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operation
+        type: choice
+        default: preflight
+        options:
+          - preflight
+          - monitor
+          - recover
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  guard:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.FLY_GUARD_ENABLED == 'true')
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: fly-production
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with:
+          version: '0.5.31'
+      - name: Check production thresholds
+        env:
+          MODE: ${{ inputs.operation || 'monitor' }}
+          ENABLED: ${{ vars.FLY_GUARD_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+          FLY_ORG: ${{ vars.FLY_ORG }}
+          FLY_READ_TOKEN: ${{ secrets.FLY_READ_TOKEN }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [[ "$MODE" == monitor && "$ENABLED" != true ]]; then
+            echo "Complete preflight and enable FLY_GUARD_ENABLED before monitoring."
+            exit 1
+          fi
+          python3 scripts/fly_guard.py "$MODE"
