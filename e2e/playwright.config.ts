@@ -5,7 +5,9 @@ const isCI = !!process.env.CI;
 export default defineConfig({
   testDir: 'tests',
   forbidOnly: isCI,
-  workers: isCI ? 2 : '50%',
+  // SwiftShader shares the runner's CPU with the game servers and both online players.
+  workers: isCI ? 1 : '50%',
+  timeout: isCI ? 90_000 : 30_000,
   retries: isCI ? 2 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
