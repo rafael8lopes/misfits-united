@@ -142,11 +142,11 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 
 ### Match audio
 
-- Open **Sound** on the menu, in the lobby or while paused. The master mute and eight sliders are stored under `spf.audio.v1`. A zero slider silences that channel. Releasing a slider plays a preview.
-- **Sources and rights.** All effect recipes in `apps/client/src/audio/mixer.ts` are original Web Audio synthesis. The mixer generates noise, impacts, whistle and crowd buffers locally. No recordings, third-party sound packs or voice files are distributed. Player and announcer lines use installed English voices marked local by the browser. Devices without a suitable voice play effects only.
-- **Timing.** The client consumes the events for the displayed frame. Protocol version 5 adds surface impacts and receptions. Deploy the server and client together. Sound variation never consumes simulation randomness.
-- **Verification.** Run `pnpm test` and `pnpm --filter @spf/e2e test audio.spec.ts online.spec.ts`. For a listening check, compare a tap and a fully charged shot, trigger each signature, listen for pickup proximity, and check that the whistle and calls cut through the crowd. Try the announcer and player sliders independently.
-- **Remaining production work.** Recorded performances, listening tests across devices and future stadium ambience remain open. Several actions share layered effects. Goal-frame contacts are classified from geometry and near misses from the ball trajectory.
+- Open **Sound** on the menu, in the lobby or while paused. The master mute and nine sliders persist under `spf.audio.v1`. Existing settings inherit the new Music slider at 55%.
+- The client plays a two-layer score, stadium recordings, ball and player contacts, designed powers and pre-rendered English dialogue for each character, the keeper and the announcer. The [audio notes](../apps/client/src/audio/README.md) list the sources, credits and clip format.
+- Audio follows the displayed frame. Stereo positions follow the home or away camera. Sound variation uses no simulation randomness. A first click or keypress enables audio. Pause and hidden tabs stop playback.
+- Run `pnpm --filter @spf/client test` and `pnpm --filter @spf/e2e test audio.spec.ts online.spec.ts`. After a production build, run `node e2e/check-csp.mjs` to check same-origin audio and the external connection policy.
+- For listening checks, compare a tap with a charged shot, trigger each signature, check the approach to a pickup and listen for the mix changes during a close finish. Try the voice and music sliders separately.
 
 ### Curses
 

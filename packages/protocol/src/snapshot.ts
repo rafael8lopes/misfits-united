@@ -3,6 +3,7 @@ import {
   captureSelf,
   captureStatus,
   captureView,
+  goalView,
   PHASES,
   type MatchStatus,
   type PickupKind,
@@ -123,6 +124,10 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
   w.u8(SNAPSHOT_MESSAGE).u32(snapshot.tick);
   w.u8(index(PHASES, status.phase, 'phase')).u16(status.phaseTicks).u16(status.clockSeconds);
   w.u8(status.goldenGoal ? 1 : 0).u8(status.score[0]).u8(status.score[1]).u8(status.winner ?? NONE);
+  if (status.phase === 'goal') {
+    if (!view.goal) throw new ProtocolError('Missing goal information');
+    w.u8(view.goal.team).u8(view.goal.scorerId ?? NONE);
+  }
 
   w.u8(toFraction(self.stamina)).u8(toFraction(self.health)).u8(toFraction(self.charge));
   w.u8((self.sprintLocked ? 1 : 0) | (self.down ? 2 : 0) | (self.frozen ? 4 : 0));
@@ -196,6 +201,12 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const winnerByte = r.u8();
   const winner = winnerByte === NONE ? null : (winnerByte as TeamId);
   if (winner !== null && winner !== 0 && winner !== 1) throw new ProtocolError(`Bad winner ${winnerByte}`);
+  let goal = null;
+  if (phase === 'goal') {
+    const team = readTeam(r);
+    const id = r.u8();
+    goal = goalView(team, id === NONE ? null : bounded(id, PLAYER_COUNT - 1), tick, phaseTicks);
+  }
 
   const stamina = fromFraction(r.u8());
   const health = fromFraction(r.u8());
@@ -295,7 +306,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   return {
     tick,
     status: { phase, phaseTicks, clockSeconds, goldenGoal, score, winner },
-    view: { players, balls, pickups, walls, decoys },
+    view: { goal, players, balls, pickups, walls, decoys },
     self: { stamina, health, charge, sprintLocked: (selfFlags & 1) !== 0, down: (selfFlags & 2) !== 0, frozen: (selfFlags & 4) !== 0, orb, effects, curse, curseLeft },
     hidden,
     events,

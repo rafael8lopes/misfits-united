@@ -22,6 +22,7 @@ const close = (a: number, b: number, tolerance: number): void => expect(Math.abs
 function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
   expect(decoded.tick).toBe(original.tick);
   expect(decoded.status).toEqual(original.status);
+  expect(decoded.view.goal).toEqual(original.view.goal);
   expect(decoded.hidden).toEqual(original.hidden);
   expect(decoded.events).toHaveLength(original.events.length);
   expect(decoded.self.orb).toBe(original.self.orb);
@@ -107,6 +108,29 @@ describe('input messages', () => {
 });
 
 describe('snapshots', () => {
+  it('keeps the scorer and the goal clock when the scoring event is no longer in the packet', () => {
+    const sim = new Simulation({ seed: 1, startPhase: 'playing' });
+    const snapshot = sim.snapshot();
+    const shooter = snapshot.players[8]!;
+    sim.restore({
+      ...snapshot,
+      players: snapshot.players.map((p) => ({
+        ...p, carriedBallId: null, effects: { ...p.effects, invisible: p.id === shooter.id ? 90 : 0 },
+      })),
+      physics: {
+        ...snapshot.physics,
+        balls: [{ ...snapshot.physics.balls[0]!, z: -sim.arena.halfLength - 1, releasedBy: shooter.id }],
+      },
+    });
+    sim.step([]);
+    for (let i = 0; i < 37; i++) sim.step([]);
+    const packet = buildSnapshot(sim, [], { team: 0, index: 1 });
+    const decoded = decodeSnapshot(encodeSnapshot(packet));
+    expect(decoded.view.goal).toEqual({ team: 1, scorerId: shooter.id, tick: 0, elapsedTicks: 37 });
+    expect(decoded.hidden).not.toContain(shooter.id);
+    expect(decoded.view.players[shooter.id]?.speed).toBe(0);
+  });
+
   it('round-trips real match state through the binary format', () => {
     const { sim, events } = playedMatch(7, 60 * 40);
     const viewer = { team: 0, index: 4 } as const;

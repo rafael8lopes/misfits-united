@@ -18,6 +18,7 @@ interface MatchSettings {
 
 export interface HudState {
   readonly phase: Phase;
+  readonly goal?: { readonly team: TeamId; readonly caption: string };
   /** Whole seconds left on the countdown, or 0. */
   readonly countdown: number;
   readonly clockSeconds: number;

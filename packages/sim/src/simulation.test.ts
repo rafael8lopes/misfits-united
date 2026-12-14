@@ -3,7 +3,8 @@ import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
 import { hashSnapshot } from './hash';
 import type { Simulation } from './simulation';
 import { forward, pickUpBall, player, run, scenario, solo } from './test-helpers';
-import { BALL, KICK, PLAYER } from './tuning';
+import { BALL, KICK, MATCH, PLAYER } from './tuning';
+import { captureView } from './view';
 
 describe('Simulation (one player)', () => {
   it('picks up a loose ball automatically and keeps it in front of the player', () => {
@@ -27,6 +28,11 @@ describe('Simulation (one player)', () => {
 
     expect(events.filter((event) => event.type === 'goal')).toEqual([{ type: 'goal', team: 0, tick: expect.any(Number) }]);
     expect(sim.goals).toEqual([1, 0]);
+    const goal = captureView(sim).goal;
+    expect(goal).toMatchObject({ team: 0, scorerId: 0 });
+    expect(goal?.tick).toBe(events.find((event) => event.type === 'goal')?.tick);
+    run(sim, NEUTRAL_COMMAND, MATCH.celebrationTicks);
+    expect(captureView(sim).goal).toBeNull();
   });
 
   it('shoots harder after a longer charge', () => {

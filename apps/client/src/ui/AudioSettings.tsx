@@ -11,7 +11,7 @@ export function AudioSettings() {
   return (
     <>
       <button onClick={() => dialog.current?.showModal()}>Sound{settings.muted ? ' · Off' : ''}</button>
-      <dialog ref={dialog} aria-label="Sound settings">
+      <dialog ref={dialog} aria-label="Sound settings" onClose={() => audio.endPreview()}>
         <h2>Sound</h2>
         <label>
           <input type="checkbox" checked={settings.muted} onChange={(e) => update({ ...settings, muted: e.target.checked })} /> Mute all
@@ -29,20 +29,16 @@ export function AudioSettings() {
                 max="100"
                 value={settings[key]}
                 onChange={(e) => update({ ...settings, [key]: Number(e.target.value) })}
-                onPointerUp={() => {
-                  if (key === 'Players' || key === 'Announcer') audio.say('Game on!', 3, key === 'Players' ? 'volt' : '');
-                  else
-                    audio.play(
-                      key === 'Crowd' ? 'cheer' : key === 'Powers' ? 'orb' : key === 'Stadium' ? 'air' : 'kick',
-                      key === 'Master' ? 'Gameplay' : key,
-                    );
+                onPointerUp={() => audio.previewChannel(key)}
+                onKeyUp={(e) => {
+                  if (e.key.startsWith('Arrow')) audio.previewChannel(key);
                 }}
               />
               <span>{settings[key]}%</span>
             </label>
           );
         })}
-        <p>Voices use English speech installed on this device. Set a volume to zero to turn it off.</p>
+        <p>Players and the announcer speak English. Set any volume to zero to turn it off.</p>
         <button onClick={() => update({ ...defaults })}>Reset</button>{' '}
         <button className="primary" onClick={() => dialog.current?.close()}>
           Done

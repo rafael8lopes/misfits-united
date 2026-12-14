@@ -117,6 +117,7 @@ export function afterShot(ctx: CombatContext, player: PlayerState, ballId: numbe
 
   const spread = rotate(ball.vx, ball.vz, POWERS.doubleBallSpread);
   const spareId = ctx.physics.addBall(ball.x, ball.y, ball.z);
+  ctx.physics.getBall(spareId)!.releasedBy = player.id;
   ctx.physics.setBall(spareId, [ball.x, ball.y, ball.z], [spread.x, ball.vy, spread.z]);
   ctx.world.spares.push({ ballId: spareId, ticksLeft: POWERS.spareBallTicks });
 }

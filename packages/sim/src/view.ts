@@ -1,7 +1,7 @@
 import { CURSE_EFFECT_IDS, findCurseByEffect, POWER_UPS, type CurseEffectId } from '@spf/content';
 import type { TeamId } from './formation';
 import type { Simulation } from './simulation';
-import { PLAYER, TICK_RATE, ticksOf, type ActionKind } from './tuning';
+import { MATCH, PLAYER, TICK_RATE, ticksOf, type ActionKind } from './tuning';
 import type { Phase, PickupKind, PlayerState } from './types';
 
 export interface PlayerView {
@@ -70,8 +70,23 @@ export interface DecoyView {
   readonly vz: number;
 }
 
+export interface GoalView {
+  readonly team: TeamId;
+  /** Null for an own goal or a ball with no recorded touch. */
+  readonly scorerId: number | null;
+  readonly tick: number;
+  readonly elapsedTicks: number;
+}
+
+/** Reconstruct the same goal clock from any snapshot, even after reconnecting. */
+export function goalView(team: TeamId, scorerId: number | null, tick: number, phaseTicks: number): GoalView {
+  const elapsedTicks = MATCH.celebrationTicks - phaseTicks;
+  return { team, scorerId, tick: tick - elapsedTicks - 1, elapsedTicks };
+}
+
 /** A cheap copy of the parts of the simulation state the renderer draws. The renderer only ever reads. It is also what the server sends. */
 export interface ViewState {
+  readonly goal: GoalView | null;
   readonly players: readonly PlayerView[];
   readonly balls: readonly BallView[];
   readonly pickups: readonly PickupView[];
@@ -111,16 +126,17 @@ export function activeCurse(player: PlayerState): CurseEffectId | null {
 }
 
 export function captureView(sim: Simulation): ViewState {
-  const { world } = sim;
+  const { world, goal } = sim;
   const meteors = new Set(world.meteors.map((m) => m.ballId));
 
   return {
+    goal: goal && goalView(goal.team, goal.scorerId, sim.tick, sim.phaseRemainingTicks),
     players: sim.players.map((p) => ({
       x: p.x,
       z: p.z,
       facingX: p.facingX,
       facingZ: p.facingZ,
-      speed: Math.hypot(p.vx, p.vz),
+      speed: goal || sim.phase === 'ended' ? 0 : Math.hypot(p.vx, p.vz),
       action: p.action,
       carrying: p.carriedBallId !== null,
       charging: p.carriedBallId !== null && p.shootCharge > 0,
@@ -131,7 +147,8 @@ export function captureView(sim: Simulation): ViewState {
       frozen: p.whiffTicks > 0 ? p.recovery / p.whiffTicks : 0,
       immune: p.immunity > 0,
       shield: p.effects.shield > 0,
-      invisible: p.effects.invisible > 0,
+      // Play is over and timed effects reset at kick-off. Show everyone for the celebration.
+      invisible: !goal && p.effects.invisible > 0,
       star: p.star,
       curse: activeCurse(p),
       vomiting: p.retch > 0,

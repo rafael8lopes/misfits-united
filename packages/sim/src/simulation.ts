@@ -174,6 +174,14 @@ export class Simulation {
     return this.score;
   }
 
+  /** During the celebration only the scoring ball remains, even after a double shot. */
+  get goal(): { team: TeamId; scorerId: number | null } | null {
+    if (this.currentPhase !== 'goal' || this.lastScorer === null) return null;
+    const id = this.balls[0]?.releasedBy;
+    const scorerId = id !== undefined && this.players[id]?.team === this.lastScorer ? id : null;
+    return { team: this.lastScorer, scorerId };
+  }
+
   /** Pickups, ice walls, decoys and spare balls currently on the pitch. */
   get world(): PowerWorld {
     return this.powerWorld;

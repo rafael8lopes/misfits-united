@@ -220,6 +220,44 @@ button:focus-visible {
   text-shadow: 0 6px 0 rgba(0, 0, 0, 0.5);
 }
 
+.celebrating .clock {
+  display: none;
+}
+
+.goal {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  display: flex;
+  align-items: center;
+  background: var(--panel);
+  box-shadow: 0 5px 0 #08102066;
+  border-radius: 6px;
+  overflow: hidden;
+  font-weight: 900;
+  font-size: clamp(16px, 3.2vh, 30px);
+  white-space: nowrap;
+}
+
+.goal strong {
+  background: var(--home);
+  color: #081020;
+  font-size: 1.45em;
+  padding: 0.1em 0.5em;
+}
+
+.goal.away strong {
+  background: var(--away);
+}
+
+.goal span {
+  padding: 0 1em;
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .bars {
   position: absolute;
   left: 16px;

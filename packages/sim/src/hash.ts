@@ -35,6 +35,7 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
   mix(snapshot.physics.nextBallId);
   for (const ball of snapshot.physics.balls) {
     [ball.id, ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.vz].forEach(mix);
+    if (ball.releasedBy !== undefined) mix(ball.releasedBy);
   }
   for (const player of snapshot.players) {
     [

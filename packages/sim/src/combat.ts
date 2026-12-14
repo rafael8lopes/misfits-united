@@ -75,6 +75,7 @@ function dropBall(ctx: CombatContext, player: PlayerState): void {
   if (ballId === null) return;
   const ball = ctx.physics.getBall(ballId);
   if (ball) {
+    ball.releasedBy = player.id;
     ctx.physics.setBall(ballId, [ball.x, ball.y, ball.z], [player.facingX * 2, 2, player.facingZ * 2]);
   }
   player.carriedBallId = null;
@@ -242,6 +243,7 @@ export function kickBall(
   carryBall(ctx, player);
   const ball = ctx.physics.getBall(ballId);
   if (!ball) return;
+  ball.releasedBy = player.id;
   ctx.physics.setBall(ballId, [ball.x, ball.y, ball.z], [player.facingX * speed, speed * loft, player.facingZ * speed]);
   player.carriedBallId = null;
   if (player.role === 'keeper') ctx.world.releases.push({ ballId, team: player.team, ticksLeft: KEEPER.releaseGraceTicks });

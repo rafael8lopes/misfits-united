@@ -16,7 +16,7 @@ export default defineConfig({
             tag: 'meta',
             attrs: {
               'http-equiv': 'Content-Security-Policy',
-              content: `connect-src ${MATCHMAKING} ${OFFICIAL_SERVER}`,
+              content: `connect-src 'self' ${MATCHMAKING} ${OFFICIAL_SERVER}`,
             },
             injectTo: 'head-prepend',
           },

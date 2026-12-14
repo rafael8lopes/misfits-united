@@ -1,11 +1,12 @@
 import { MatchAudio } from './audio/match';
 import { audio } from './audio/mixer';
 import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
-import { findCurseByEffect, findPowerUp } from '@spf/content';
+import { findCharacter, findCurseByEffect, findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
-import { teamCameraAlpha } from './camera-rig';
+import { CAMERA_BETA, teamCameraAlpha } from './camera-rig';
 import { CameraFx } from './camera-fx';
+import { GoalCelebration } from './goal-celebration';
 import { OffscreenArrow } from './offscreen-arrow';
 import type { KeyboardInput } from './input';
 import { LocalMatch } from './local-match';
@@ -34,6 +35,7 @@ export class Game {
   private pickupNotice: { message: string; expiresAt: number } | null = null;
   private endedAtMs: number | undefined;
   private snapCamera = true;
+  private celebration: GoalCelebration | undefined;
   private readonly loop: FixedStepLoop;
   private readonly fx = new CameraFx();
   private readonly arrow: OffscreenArrow;
@@ -83,6 +85,8 @@ export class Game {
     audio.stop();
     this.sounds = new MatchAudio(source);
     this.source = source;
+    this.celebration = undefined;
+    resetCamera(this.camera);
     this.camera.alpha = teamCameraAlpha(source.team);
     this.view = new MatchView(this.scene, source, source.team);
     this.previous = this.current = source.view();
@@ -127,6 +131,7 @@ export class Game {
     audio.stop();
     this.sounds = undefined;
     this.source = undefined;
+    this.celebration = undefined;
     resetCamera(this.camera);
     this.fx.reset(this.camera);
     this.arrow.hide();
@@ -153,12 +158,27 @@ export class Game {
     const { source } = this;
     if (source && this.view && this.previous && this.current) {
       const dtSeconds = this.engine.getDeltaTime() / 1000;
-      this.view.update(this.previous, this.current, alpha, dtSeconds);
-      followAction(this.camera, this.current, source.controlled, dtSeconds, this.snapCamera);
+      const { goal } = this.current;
+      if (goal) {
+        if (this.celebration?.tick !== goal.tick) {
+          this.celebration = new GoalCelebration(goal, this.current.players, source.looks, this.camera);
+        }
+        const before = useGame.getState().screen === 'paused' ? goal.elapsedTicks : this.previous.goal?.elapsedTicks ?? goal.elapsedTicks;
+        this.celebration.update(this.camera, before + (goal.elapsedTicks - before) * alpha);
+      } else {
+        if (this.celebration) {
+          this.celebration = undefined;
+          this.camera.alpha = teamCameraAlpha(source.team);
+          this.camera.beta = CAMERA_BETA;
+          this.camera.target.y = 0;
+        }
+        followAction(this.camera, this.current, source.controlled, dtSeconds, this.snapCamera);
+      }
+      this.view.update(this.previous, this.current, alpha, dtSeconds, this.celebration);
       this.snapCamera = false;
       this.fx.apply(this.camera, dtSeconds, useGame.getState().reducedShake);
       const me = source.controlled === null ? undefined : this.current.players[source.controlled];
-      if (me && useGame.getState().screen === 'playing') this.arrow.update(me.x, me.z);
+      if (me && !goal && useGame.getState().screen === 'playing') this.arrow.update(me.x, me.z);
       else this.arrow.hide();
 
       const now = performance.now();
@@ -196,6 +216,15 @@ export class Game {
     this.lastHudMs = now;
 
     const hud = source.hud();
+    const goal = this.current?.goal;
+    if (goal && hud.phase === 'goal') {
+      const { team, scorerId } = goal;
+      const caption = scorerId === null
+        ? team === 0 ? 'Home' : 'Away'
+        : `#${scorerId + 1}  ${source.nicknames[scorerId] ?? findCharacter(source.looks[scorerId]!.characterId)?.name ?? 'Keeper'}`;
+      useGame.getState().setHud({ ...hud, goal: { team, caption } }, null);
+      return;
+    }
     const messages: string[] = [];
     for (const event of events) {
       if (event.type === 'cursed' && event.playerId === source.controlled) {

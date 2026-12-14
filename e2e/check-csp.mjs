@@ -7,7 +7,7 @@ const dist = new URL('../apps/client/dist/', import.meta.url);
 const html = readFileSync(new URL('index.html', dist), 'utf8');
 const headers = readFileSync(new URL('_headers', dist), 'utf8');
 const policy = headers.match(/^ {2}Content-Security-Policy: (.+)$/m)?.[1];
-assert.ok(policy && html.includes(`content="${policy}"`));
+assert.ok(policy && html.replaceAll('&#39;', "'").includes(`content="${policy}"`));
 
 const browser = await chromium.launch();
 try {
@@ -23,7 +23,9 @@ try {
           })
         : route.abort(),
     );
+    await page.route('https://game.example/assets/sample.mp3', (route) => route.fulfill({ contentType: 'audio/mpeg', body: 'sample' }));
     await page.goto('https://game.example/');
+    assert.equal(await page.evaluate(async () => (await fetch('/assets/sample.mp3')).text()), 'sample');
     const blocked = await page.evaluate(() => new Promise((resolve, reject) => {
       const violations = new Set();
       const timeout = setTimeout(() => reject(new Error('Expected both connections to be blocked')), 3000);

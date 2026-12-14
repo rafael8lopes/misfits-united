@@ -3,6 +3,8 @@ import type { Box } from '../arena';
 
 export interface BallState {
   readonly id: number;
+  /** Player who last kicked or dropped this ball. Survives bounces and replay restores. */
+  releasedBy?: number;
   x: number;
   y: number;
   z: number;

@@ -35,8 +35,8 @@ export function Hud() {
   const message = reconnecting ? 'Connection lost. Reconnecting…' : banner(hud.phase, hud.countdown, hud.down, hud.frozen);
 
   return (
-    <div className="hud">
-      {!hud.spectating && hud.curse?.effect === 'fog' && <div className="fog" data-testid="fog" aria-hidden="true" />}
+    <div className={hud.goal ? 'hud celebrating' : 'hud'}>
+      {!hud.goal && !hud.spectating && hud.curse?.effect === 'fog' && <div className="fog" data-testid="fog" aria-hidden="true" />}
       <div className="scoreboard" data-testid="scoreboard">
         <span className="team home">Home{online && !hud.spectating && hud.team === 0 ? ' (you)' : ''}</span>
         <span className="score" data-testid="score">
@@ -54,13 +54,18 @@ export function Hud() {
         )}
       </div>
 
-      {message && (
+      {hud.goal && !reconnecting ? (
+        <div className={hud.goal.team === 0 ? 'goal home' : 'goal away'}>
+          <strong data-testid="banner">{message}</strong>
+          <span>{hud.goal.caption}</span>
+        </div>
+      ) : message && (
         <div className="banner" data-testid="banner">
           {message}
         </div>
       )}
 
-      {!hud.spectating && (
+      {!hud.spectating && !hud.goal && (
         <>
         <div className="bars">
           <div className="role">
@@ -103,7 +108,7 @@ export function Hud() {
         </>
       )}
 
-      <div className="help">{controlsText(keys, online)}</div>
+      {!hud.goal && <div className="help">{controlsText(keys, online)}</div>}
     </div>
   );
 }

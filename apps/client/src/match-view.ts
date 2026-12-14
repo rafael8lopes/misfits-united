@@ -4,6 +4,7 @@ import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@s
 import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
 import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
 import { createFootballTexture } from './football-texture';
+import type { GoalCelebration } from './goal-celebration';
 import type { MatchSource } from './match-source';
 import { Materials } from './materials';
 import { Nameplate } from './nameplate';
@@ -142,22 +143,17 @@ export class MatchView {
     });
     const ringMaterial = materials.glow('ring', MARKER_COLOUR);
 
-    const cache = new Map<string, StandardMaterial>();
-    const shared = (key: string, make: () => StandardMaterial): StandardMaterial => {
-      let found = cache.get(key);
-      if (!found) cache.set(key, (found = make()));
-      return found;
-    };
-    const palette = (team: TeamId, keeper: boolean, character: CharacterDef | typeof KEEPER_CHARACTER): Palette => {
-      const colour = (keeper ? KEEPER_COLOURS : OUTFIELD_COLOURS)[team];
-      const skin = Color3.FromHexString(SKIN_TONES[character.id] ?? '#bd896a');
-      return {
-        kit: shared(`kit-${team}-${keeper}`, () => materials.flat(`kit-${team}-${keeper}`, colour)),
-        shorts: shared(`shorts-${team}-${keeper}`, () => materials.flat(`shorts-${team}-${keeper}`, Color3.FromHexString(TEAM_TRIM[team]))),
-        head: shared(`head-${character.id}`, () => materials.flat(`head-${character.id}`, skin)),
-        hair: shared(`hair-${character.id}`, () => materials.flat(`hair-${character.id}`, Color3.FromHexString(character.color))),
-      };
-    };
+    // A soft fill keeps faces and team colours readable on the side facing away from the sun.
+    const fabric = materials.flat('player', new Color3(0.65, 0.65, 0.65), (material) => {
+      material.emissiveColor.setAll(0.43);
+    });
+    const palette = (team: TeamId, keeper: boolean, character: CharacterDef | typeof KEEPER_CHARACTER): Palette => ({
+      fabric,
+      kit: (keeper ? KEEPER_COLOURS : OUTFIELD_COLOURS)[team],
+      trim: Color3.FromHexString(TEAM_TRIM[team]),
+      skin: Color3.FromHexString(SKIN_TONES[character.id] ?? '#bd896a'),
+      accent: Color3.FromHexString(character.color),
+    });
 
     looks.forEach((look, index) => {
       const character = characterOf(look);
@@ -192,7 +188,7 @@ export class MatchView {
     this.props = new PropsView(scene, materials, (team, name) => this.ghost(team, name));
   }
 
-  update(previous: ViewState, current: ViewState, alpha: number, dtSeconds: number): void {
+  update(previous: ViewState, current: ViewState, alpha: number, dtSeconds: number, celebration?: GoalCelebration): void {
     current.players.forEach((player, index) => {
       const meshes = this.players[index];
       const before = previous.players[index] ?? player;
@@ -204,16 +200,18 @@ export class MatchView {
 
       const presence = this.presence(meshes.team, player);
       const yaw = Math.atan2(player.facingX, player.facingZ);
-      meshes.model.update(x, z, yaw, { ...player, presence }, dtSeconds);
+      const reaction = celebration?.pose(index, player, yaw);
+      meshes.model.update(x, z, reaction?.yaw ?? yaw, { ...player, presence }, dtSeconds, reaction?.pose);
       meshes.shadow.position.set(x, 0.03, z);
       meshes.shadow.setEnabled(presence > 0);
       meshes.ring?.position.set(x, 0.05, z);
+      meshes.ring?.setEnabled(!celebration);
       if (meshes.aim) {
-        meshes.aim.setEnabled(player.carrying && !player.down);
+        meshes.aim.setEnabled(!celebration && player.carrying && !player.down);
         meshes.aim.position.set(x, AIM_HEIGHT, z);
         meshes.aim.rotation.y = yaw;
       }
-      meshes.nameplate?.place(x, nameplateHeight(player), z, presence);
+      meshes.nameplate?.place(x, nameplateHeight(player), z, celebration ? 0 : presence);
     });
 
     syncById(
@@ -245,7 +243,7 @@ export class MatchView {
       },
     );
 
-    this.props.update(current, dtSeconds);
+    this.props.update(celebration ? { ...current, pickups: [], walls: [], decoys: [] } : current, dtSeconds);
   }
 
   private readonly bursts = new Set<ParticleSystem>();
@@ -255,6 +253,9 @@ export class MatchView {
       if (event.type === 'goal') {
         const z = attackSign(event.team) * DEFAULT_ARENA.halfLength;
         this.burst('goal', new Vector3(0, 0.6, z), OUTFIELD_COLOURS[event.team]);
+        const id = view.goal?.scorerId;
+        const scorer = id == null ? undefined : view.players[id];
+        if (scorer) this.burst('celebration', new Vector3(scorer.x, 0.3, scorer.z), Color3.FromHexString('#ffbc22'));
       } else if (event.type === 'powerUp' || event.type === 'signature') {
         const player = view.players[event.playerId];
         const model = this.players[event.playerId];
@@ -265,9 +266,10 @@ export class MatchView {
     }
   }
 
-  private burst(kind: 'goal' | 'powerUp' | 'signature', origin: Vector3, colour: Color3): void {
-    const goal = kind === 'goal';
-    const count = goal ? 100 : kind === 'signature' ? 44 : 24;
+  private burst(kind: 'goal' | 'celebration' | 'powerUp' | 'signature', origin: Vector3, colour: Color3): void {
+    const close = kind === 'celebration';
+    const goal = kind === 'goal' || close;
+    const count = { goal: 100, celebration: 54, signature: 44, powerUp: 24 }[kind];
     const particles = new ParticleSystem(kind, count, this.scene);
     this.bursts.add(particles);
     particles.onDisposeObservable.addOnce(() => this.bursts.delete(particles));
@@ -282,14 +284,14 @@ export class MatchView {
     particles.color1 = new Color4(colour.r, colour.g, colour.b, 1);
     particles.color2 = new Color4(1, 1, 1, 1);
     particles.colorDead = new Color4(colour.r, colour.g, colour.b, 0);
-    const width = goal ? DEFAULT_ARENA.goalHalfWidth : 0.45;
+    const width = close ? 2 : goal ? DEFAULT_ARENA.goalHalfWidth : 0.45;
     particles.minEmitBox = new Vector3(-width, 0, -0.35);
     particles.maxEmitBox = new Vector3(width, 0, 0.35);
     particles.direction1 = new Vector3(-3, goal ? 5 : 2, -3);
     particles.direction2 = new Vector3(3, goal ? 10 : 6, 3);
     particles.gravity = new Vector3(0, -10, 0);
-    particles.minSize = 0.12;
-    particles.maxSize = goal ? 0.32 : 0.22;
+    particles.minSize = close ? 0.06 : 0.12;
+    particles.maxSize = close ? 0.13 : goal ? 0.32 : 0.22;
     particles.minScaleX = 0.35;
     particles.maxScaleX = 0.55;
     particles.minAngularSpeed = -9;

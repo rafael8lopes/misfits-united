@@ -43,6 +43,9 @@ function blendById<T extends { id: number; x: number; z: number }>(before: reado
 export function blendViews(a: ViewState, b: ViewState, t: number): ViewState {
   const nearer = t < 0.5 ? a : b;
   return {
+    goal: a.goal && b.goal && a.goal.tick === b.goal.tick
+      ? { ...a.goal, elapsedTicks: lerp(a.goal.elapsedTicks, b.goal.elapsedTicks, t) }
+      : nearer.goal,
     players: a.players.length === b.players.length ? a.players.map((player, index) => blendPlayer(player, b.players[index] ?? player, t)) : nearer.players,
     balls: blendById(a.balls, b.balls, t, (from, to) => ({
       ...to,

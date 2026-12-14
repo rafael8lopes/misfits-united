@@ -1,7 +1,10 @@
 import { Color3, DynamicTexture, Vector3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from '@babylonjs/core';
 import type { CurseEffectId } from '@spf/content';
 import { CURSE, type ActionKind } from '@spf/sim';
+import type { GoalPose } from './goal-reactions';
 import type { Materials } from './materials';
+import { playerFace, playerHead } from './player-head';
+import { arm, leg, torso } from './player-kit';
 import { createStarMesh } from './props';
 
 export type Crest = 'none' | 'spikes' | 'bolt' | 'flat' | 'halo' | 'beanie';
@@ -16,10 +19,11 @@ export const CREST_BY_CHARACTER: Readonly<Record<string, Crest>> = {
 };
 
 export interface Palette {
-  readonly kit: StandardMaterial;
-  readonly shorts: StandardMaterial;
-  readonly head: StandardMaterial;
-  readonly hair: StandardMaterial;
+  readonly fabric: StandardMaterial;
+  readonly kit: Color3;
+  readonly trim: Color3;
+  readonly skin: Color3;
+  readonly accent: Color3;
 }
 
 export interface CharacterLook {
@@ -57,7 +61,13 @@ export interface Pose {
 }
 
 const HIP_HEIGHT = 1.04;
-const SHOULDER_HEIGHT = 1.72;
+const CELEBRATION_POSE: Pose = {
+  speed: 0, action: 'none', charging: false, kicking: false, calling: false, down: false, downLeft: 0,
+  frozen: 0, immune: false, shield: false, star: false, curse: null, vomiting: false, presence: 1,
+};
+const THIGH_LENGTH = 0.47;
+const SHIN_LENGTH = 0.45;
+const SHOULDER_HEIGHT = 1.625;
 const OUTLINE_WIDTH = 0.025;
 const STRIDE_RATE = 1.5;
 /** How fast a knocked-down character falls over and gets back up, in poses per second. */
@@ -67,7 +77,7 @@ const DIZZY_STARS = 3;
 const DIZZY_RADIUS = 0.5;
 const DIZZY_RATE = 5;
 /** Where the head lies once the body has fallen forward. */
-const FALLEN_HEAD = { y: 0.75, z: 1.5 } as const;
+const FALLEN_HEAD = { y: 0.4, z: 1.5 } as const;
 /** In the last part of a knockdown the character wriggles, about to get up. */
 const GETTING_UP = 0.2;
 const ICE_HEIGHT = 1.5;
@@ -93,13 +103,25 @@ interface CurseVisuals {
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 
+/** Distance from hip to the lower of the heel and toe, using the boot profile in player-kit. */
+function bootReach(pitch: number, shin: number, stance: number, foot: number): number {
+  const reach = THIGH_LENGTH * Math.cos(pitch) + SHIN_LENGTH * Math.cos(shin);
+  const sole = 0.118 * Math.cos(foot) + Math.sin(foot) * (foot < 0 ? -0.122 : 0.298);
+  return reach * Math.cos(stance) + sole;
+}
+
 /** Procedural footballer with articulated limbs and roster-specific accessories. */
 export class CharacterModel {
   private readonly shirtTexture?: DynamicTexture;
   private readonly root: TransformNode;
   private readonly body: TransformNode;
+  private readonly upperBody: TransformNode;
+  private readonly head: Mesh;
+  private readonly faces: Record<'normal' | GoalPose['expression'], Mesh>;
+  private readonly keeper: boolean;
   private readonly legs: readonly [TransformNode, TransformNode];
   private readonly knees: TransformNode[] = [];
+  private readonly boots: Mesh[] = [];
   private readonly elbows: TransformNode[] = [];
   private readonly arms: readonly [TransformNode, TransformNode];
   private readonly shieldBubble: Mesh;
@@ -127,81 +149,81 @@ export class CharacterModel {
   ) {
     const { palette, bulk, height } = look;
     this.height = height;
+    this.clock = (look.shirtNumber ?? 0) * 0.63;
     this.root = new TransformNode(name, scene);
     this.root.scaling.set(1, height, 1);
     this.body = new TransformNode(`${name}-body`, scene);
     this.body.parent = this.root;
+    this.upperBody = new TransformNode(name + '-upper', scene);
+    this.upperBody.parent = this.body;
+    this.upperBody.setPivotPoint(new Vector3(0, HIP_HEIGHT, 0));
 
-    const tank = look.crest === 'flat';
-    // Cross sections run from bottom to top. Radius is measured across the body.
-    const shape = (part: string, parent: TransformNode, material: StandardMaterial,
-      depth: number, rings: [number, number][]): Mesh => {
-      const mesh = MeshBuilder.CreateLathe(part, {
-        shape: rings.map(([y, radius]) => new Vector3(radius, y, 0)), tessellation: 16, invertUV: true,
-      }, scene);
-      mesh.parent = parent;
-      mesh.scaling.z = depth;
-      mesh.material = material;
-      this.register(mesh);
-      return mesh;
-    };
-    const leg = (side: -1 | 1): TransformNode => {
-      const hip = this.pivot(name + '-leg', side * 0.14 * bulk, HIP_HEIGHT);
-      shape('shorts-leg', hip, palette.shorts, 1.14,
-        [[-0.29, 0], [-0.29, 0.145], [-0.08, 0.16], [0.08, 0.12]]).scaling.x = bulk;
-      this.round('thigh', hip, [0.236 * bulk, 0.46, 0.26], [0, -0.31, 0], palette.head);
-      const knee = this.pivot('knee', 0, -0.47);
-      knee.parent = hip;
+    this.keeper = !!look.keeper;
+    const { fabric } = palette;
+    const buildLeg = (side: -1 | 1): TransformNode => {
+      const hip = this.pivot(name + '-leg', side * 0.147 * bulk, HIP_HEIGHT);
+      const knee = this.pivot('knee', 0, -THIGH_LENGTH, hip);
       this.knees.push(knee);
-      this.round('kneecap', knee, [0.18, 0.2, 0.19], [0, 0, 0], palette.head);
-      shape('sock', knee, palette.shorts, 1.12,
-        [[-0.49, 0.065], [-0.36, 0.067], [-0.19, 0.1], [-0.08, 0.09], [-0.08, 0]]);
-      this.round('cleat', knee, [0.19, 0.155, 0.37], [0, -0.485, 0.075], palette.shorts);
-      this.round('sole', knee, [0.19, 0.055, 0.38], [0, -0.542, 0.075], palette.hair);
+      const [thigh, shin, foot] = leg(look, side);
+      this.register(thigh.build('thigh', hip, fabric));
+      this.register(shin.build('shin', knee, fabric));
+      const boot = foot.build('boot', knee, fabric);
+      boot.position.y = -SHIN_LENGTH;
+      this.boots.push(boot);
+      this.register(boot);
       return hip;
     };
-    const arm = (side: -1 | 1): TransformNode => {
-      const shoulder = this.pivot(name + '-arm', side * 0.32 * bulk, SHOULDER_HEIGHT);
-      const r = tank ? 0.115 : 0.09;
-      shape('sleeve', shoulder, palette.shorts, 1.1,
-        [[-0.22, 0], [-0.22, r + 0.02], [-0.04, r + 0.04], [0.055, r], [0.09, 0]]);
-      this.round('upper-arm', shoulder, [2 * r, 0.36, 2 * r], [0, -0.265, 0], palette.head);
-      const elbow = this.pivot('elbow', 0, -0.38);
-      elbow.parent = shoulder;
+    const buildArm = (side: -1 | 1): TransformNode => {
+      const shoulder = this.pivot(name + '-arm', side * 0.335 * bulk, SHOULDER_HEIGHT, this.upperBody);
+      const elbow = this.pivot('elbow', 0, -0.38, shoulder);
       this.elbows.push(elbow);
-      shape('forearm', elbow, palette.head, 1,
-        [[-0.32, 0.055], [-0.13, r], [0, r * 0.83], [0.055, 0]]);
-      if (tank || look.keeper) this.round('wrist-wrap', elbow, [0.16, 0.14, 0.16], [0, -0.28, 0], palette.hair);
-      this.round('hand', elbow, look.keeper ? [0.2, 0.25, 0.21] : [0.13, 0.19, 0.15],
-        [0, -0.385, 0.015], look.keeper ? palette.shorts : palette.head);
+      const [upper, lower] = arm(look);
+      this.register(upper.build('upper-arm', shoulder, fabric));
+      this.register(lower.build('forearm', elbow, fabric));
       return shoulder;
     };
-    this.legs = [leg(-1), leg(1)];
-    this.arms = [arm(-1), arm(1)];
+    this.legs = [buildLeg(-1), buildLeg(1)];
+    this.arms = [buildArm(-1), buildArm(1)];
+    this.register(torso(look).build('torso', this.upperBody, fabric));
 
-    this.round('shorts', this.body, [0.59 * bulk, 0.36, 0.41], [0, 1.05, 0], palette.shorts);
-    const jersey = shape('jersey', this.body, palette.kit, 0.68, [
-      [1.12, 0], [1.12, 0.298], [1.19, 0.28], [1.28, 0.27], [1.57, 0.345],
-      [1.7, 0.36], [1.77, 0.295], [1.82, 0.14], [1.82, 0],
-    ]);
-    jersey.scaling.x = bulk;
+    const waist = look.crest === 'halo' || look.crest === 'spikes' ? 0.241 : 0.271;
+    const jersey = MeshBuilder.CreateLathe('jersey', {
+      shape: [[1.12, 0], [1.12, 0.307], [1.17, 0.302], [1.28, waist], [1.51, 0.349],
+        [1.625, 0.383], [1.701, 0.339], [1.756, 0.161], [1.756, 0]]
+        .map(([y, radius]) => new Vector3(radius, y, 0)),
+      tessellation: 24, invertUV: true,
+    }, scene);
+    jersey.parent = this.upperBody;
+    jersey.scaling.set(bulk, 1, 0.7);
+    this.register(jersey);
     if (look.shirtNumber !== undefined) {
-      this.shirtTexture = this.printNumber(jersey, look.shirtNumber, palette.kit);
+      this.shirtTexture = this.printNumber(jersey, look.shirtNumber, palette);
+    } else {
+      const colors: number[] = [];
+      for (let i = 0; i < jersey.getTotalVertices(); i++) colors.push(palette.kit.r, palette.kit.g, palette.kit.b, 1);
+      jersey.setVerticesData('color', colors);
+      jersey.material = fabric;
     }
-    this.round('collar', this.body, [0.34, 0.09, 0.29], [0, 1.8, 0], palette.shorts);
-    this.round('neck', this.body, [0.215, 0.32, 0.22], [0, 1.87, 0], palette.head);
-    const head = this.round(name + '-head', this.body, [0.71, 0.75, 0.69], [0, 2.07, 0.02], palette.head);
-    head.scaling.set(0.49, 0.57, 0.56);
-    this.round('jaw', head, [0.54, 0.42, 0.53], [0, -0.17, 0.06], palette.head);
-    this.round('nose', head, [0.1, 0.15, 0.13], [0, -0.065, 0.33], palette.head);
-    const features = materials.flat(name + '-features', new Color3(0.065, 0.04, 0.035));
-    this.round('mouth', head, [0.165, 0.023, 0.035], [0, -0.206, 0.318], features);
-    for (const side of [-1, 1]) {
-      this.round('ear', head, [0.115, 0.19, 0.12], [side * 0.337, -0.045, 0], palette.head);
-      this.round('eye', head, [0.075, 0.052, 0.045], [side * 0.135, 0, 0.319], features);
-      this.round('brow', head, [0.15, 0.035, 0.05], [side * 0.135, 0.065, 0.31], features).rotation.z = side * 0.15;
+
+    this.head = playerHead(look).build(name + '-head', this.upperBody, fabric);
+    this.head.position.set(0, 2.013, 0.046);
+    this.head.scaling.x = look.crest === 'flat' ? 1.15 : 1;
+    this.register(this.head);
+    const face = (expression: keyof typeof this.faces): Mesh => {
+      const mesh = playerFace(look, expression).build(name + '-' + expression, this.head, fabric);
+      this.register(mesh);
+      mesh.setEnabled(expression === 'normal');
+      return mesh;
+    };
+    this.faces = { normal: face('normal'), happy: face('happy'), upset: face('upset') };
+    if (look.crest === 'halo') {
+      const halo = MeshBuilder.CreateTorus(name + '-halo', { diameter: 0.69, thickness: 0.053, tessellation: 28 }, scene);
+      halo.parent = this.head;
+      halo.position.y = 0.422;
+      halo.rotation.set(0.15, 0, -0.18);
+      halo.material = materials.glow(name + '-halo', Color3.Lerp(palette.accent, Color3.White(), 0.28));
+      this.register(halo);
     }
-    this.addCrest(scene, head, look.crest, palette.hair, name);
 
     this.shieldBubble = MeshBuilder.CreateSphere(`${name}-shield`, { diameter: 2.6, segments: 16 }, scene);
     this.shieldBubble.parent = this.root;
@@ -257,63 +279,18 @@ export class CharacterModel {
   }
 
   /** Places and poses the character. `yaw` is the direction it faces, in radians. */
-  update(x: number, z: number, yaw: number, pose: Pose, dtSeconds: number): void {
+  update(x: number, z: number, yaw: number, pose: Pose, dtSeconds: number, reaction?: GoalPose): void {
     this.root.position.set(x, 0, z);
 
+    if (reaction) pose = CELEBRATION_POSE;
+    this.faces.normal.setEnabled(!reaction);
+    this.faces.happy.setEnabled(reaction?.expression === 'happy');
+    this.faces.upset.setEnabled(reaction?.expression === 'upset');
     this.clock += dtSeconds;
     this.phase += pose.speed * dtSeconds * STRIDE_RATE;
-    const amplitude = Math.min(1, pose.speed / 8) * 0.9;
-    const swing = Math.sin(this.phase) * amplitude;
-
-    let lean = Math.min(1, pose.speed / 10) * 0.18;
-    let drop = 0;
-    let legR = -swing;
-    const legL = swing;
-    let armR = swing * 0.8;
-    let armL = -swing * 0.8;
-
-    if (pose.charging) legR = 0.9;
-    if (pose.kicking) legR = -1.3;
-
-    switch (pose.action) {
-      case 'standing':
-        legR = -1.2;
-        lean = 0.15;
-        break;
-      case 'slide':
-        lean = -1.15;
-        drop = 0.35;
-        legR = -0.3;
-        break;
-      case 'lightning':
-        lean = 0.65;
-        armL = armR = 1.0;
-        break;
-      case 'none':
-        break;
-    }
-    if (pose.calling && pose.action === 'none') armR = -2.6 + Math.sin(this.clock * 12) * 0.35;
-    if (pose.vomiting && pose.action === 'none') {
-      lean = 0.75;
-      armL = armR = 0.35;
-    }
-
     this.root.rotation.y = yaw;
-    this.poseFall(pose, dtSeconds, lean, drop, [legL, legR], [armL, armR]);
-    const running = pose.action === 'none';
-    const stride = running ? amplitude * (1 - this.fallen) : 0;
-    for (const [i, knee] of this.knees.entries()) {
-      // The trailing foot folds up during recovery, then extends before landing.
-      const recovery = Math.max(0, Math.cos(this.phase) * (i === 0 ? -1 : 1));
-      knee.rotation.x = i === 1 && (pose.kicking || pose.charging)
-        ? (pose.charging ? 0.85 : 0) : stride * recovery * 1.25;
-      const elbow = this.elbows[i];
-      if (elbow) elbow.rotation.x = (pose.calling && i === 1 ? -0.1 : -0.22 - stride) * (1 - this.fallen);
-    }
-    if (pose.vomiting) {
-      this.body.rotation.z = Math.sin(this.clock * 28) * 0.07;
-      this.body.rotation.x += Math.sin(this.clock * 14) * 0.08;
-    }
+    if (reaction) this.poseReaction(reaction);
+    else this.poseBody(pose, dtSeconds);
     this.poseFrozen(pose.frozen);
     this.poseCurse(pose, dtSeconds);
 
@@ -326,42 +303,126 @@ export class CharacterModel {
     this.setPresence(pose.immune ? Math.min(pose.presence, 0.6) : pose.presence);
   }
 
-  /**
-   * Falls flat on the front over a few frames, arms and legs splayed, with dizzy stars circling the head. One star
-   * goes out each third of the knockdown, so the stars count down to getting up.
-   */
-  private poseFall(
-    pose: Pose,
-    dtSeconds: number,
-    lean: number,
-    drop: number,
-    legs: readonly [number, number],
-    arms: readonly [number, number],
-  ): void {
-    const target = pose.down ? 1 : 0;
-    const rate = pose.down ? FALL_RATE : GET_UP_RATE;
-    this.fallen = target > this.fallen ? Math.min(target, this.fallen + dtSeconds * rate) : Math.max(target, this.fallen - dtSeconds * rate);
-    const t = easeOut(this.fallen);
-    const wriggle = pose.down && pose.downLeft < GETTING_UP ? Math.sin(this.clock * 30) * 0.08 : 0;
+  /** The upper body can swivel freely while the supporting foot stays on the grass. */
+  private poseReaction(pose: GoalPose): void {
+    const { lean = 0, tilt = 0, twist = 0, nod = 0, look = 0, squat = 0.18, knee = 0, jump = 0, sway = 0 } = pose;
+    this.fallen = 0;
+    this.size = 1;
+    this.dizzy.setEnabled(false);
+    this.body.rotation.setAll(0);
+    this.upperBody.rotation.set(lean, twist, tilt);
+    this.head.rotation.set(nod, look, -tilt * 0.5);
+    this.positionHead();
+    let height = 0;
+    for (const [i, leg] of this.legs.entries()) {
+      const side = i === 0 ? -1 : 1;
+      const lift = Math.max(0, side * knee);
+      const pitch = -squat - lift;
+      const bend = 2 * squat + lift * 0.85;
+      const stance = side * 0.21 - sway;
+      leg.rotation.set(pitch, 0, stance);
+      this.knees[i]!.rotation.x = bend;
+      this.boots[i]!.rotation.set(-pitch - bend, 0, -stance);
+      height = Math.max(height, bootReach(pitch, pitch + bend, stance, 0));
 
-    this.body.rotation.x = lean + (Math.PI / 2 - lean) * t;
-    this.body.rotation.z = wriggle;
-    this.body.position.y = drop + (0.65 - drop) * t;
-    this.body.position.z = -0.4 * t;
-    this.legs[0].rotation.x = legs[0] * (1 - t);
-    this.legs[1].rotation.x = legs[1] * (1 - t);
-    this.legs[0].rotation.z = -0.35 * t;
-    this.legs[1].rotation.z = 0.35 * t;
-    this.arms[0].rotation.x = arms[0] * (1 - t) - 2.2 * t;
-    this.arms[1].rotation.x = arms[1] * (1 - t) - 2.2 * t;
-    this.arms[0].rotation.z = -0.115 + 0.615 * t;
-    this.arms[1].rotation.z = 0.115 - 0.615 * t;
+      const { raise, reach = 0, curl = 0, bend: elbow = 0 } = pose.arm(side);
+      this.arms[i]!.rotation.set(reach, 0, side * raise);
+      this.elbows[i]!.rotation.set(-elbow, 0, side * curl);
+    }
+    this.body.position.set(sway, height + jump - HIP_HEIGHT, 0);
+  }
+
+  private poseBody(pose: Pose, dtSeconds: number): void {
+    this.upperBody.rotation.setAll(0);
+    this.body.position.x = 0;
+    this.head.rotation.z = 0;
+    this.fallen = pose.down ? Math.min(1, this.fallen + dtSeconds * FALL_RATE) : Math.max(0, this.fallen - dtSeconds * GET_UP_RATE);
+    const fall = easeOut(this.fallen);
+    const upright = 1 - fall;
+    const slide = pose.action === 'slide';
+    const dash = pose.action === 'lightning';
+    const strike = pose.kicking || pose.charging || pose.action === 'standing';
+    const stride = slide || strike ? 0 : Math.min(1, pose.speed / 8);
+    const swing = Math.sin(this.phase) * stride;
+    const breath = Math.sin(this.clock * 3.4) * (1 - stride);
+    const ready = this.keeper && !strike ? 1 - stride : 0;
+    let lean = 0.085 + 0.2 * stride + 0.18 * ready + breath * 0.018;
+    if (slide) lean = -0.98;
+    else if (dash) lean = 0.65;
+    else if (pose.vomiting) lean = 0.75 + Math.sin(this.clock * 14) * 0.08;
+    else if (strike) lean = pose.charging ? 0.26 : -0.13;
+
+    const stance = 0.13 + ready * 0.19 - stride * 0.07;
+    let hipHeight = 0;
+    for (const [i, leg] of this.legs.entries()) {
+      const side = i === 0 ? -1 : 1;
+      const kicking = strike && i === 1;
+      const waving = pose.calling && i === 1 && pose.action === 'none';
+      const recovery = Math.max(0, Math.cos(this.phase) * side);
+      let pitch = -0.14 - 0.25 * ready - side * (0.74 * swing + 0.055 * (1 - stride));
+      let bend = 0.22 + 0.45 * ready + stride * (1.24 * recovery - 0.12);
+      if (slide) {
+        pitch = i === 0 ? -1.72 : -1.4;
+        bend = i === 0 ? 0.62 : 0;
+      } else if (kicking) {
+        pitch = pose.charging ? 0.65 : -1.34;
+        bend = pose.charging ? 1.08 : 0.05;
+      }
+
+      // Rotate the torso about the hips. Leg angles stay relative to the pitch.
+      leg.rotation.x = (pitch - lean) * upright;
+      leg.rotation.z = side * (stance * upright + 0.35 * fall);
+      this.knees[i]!.rotation.x = bend * upright;
+      // Plant the sole on the supporting leg and point the toe on the backswing.
+      const shin = pitch + bend;
+      const foot = slide || kicking ? shin : shin * stride * (0.35 + 0.65 * recovery);
+      const boot = this.boots[i]!;
+      boot.rotation.x = (foot - shin) * upright;
+      boot.rotation.z = -side * stance * upright;
+      hipHeight = Math.max(hipHeight, bootReach(pitch, shin, stance, foot));
+
+      let armPitch = 0.08 + side * swing * 0.83 - ready * 0.23;
+      let spread = 0.24 + 0.25 * ready + breath * 0.023;
+      let elbow = -0.48 - 0.72 * stride - 0.34 * ready;
+      if (waving) {
+        armPitch = -2.63 + Math.sin(this.clock * 12) * 0.33;
+        elbow = -0.13;
+      } else if (dash || slide) {
+        armPitch = dash ? 0.94 : 1.26;
+        elbow = -0.14;
+        spread = slide ? 0.83 : 0.45;
+      } else if (strike) {
+        spread = i === 0 ? 1.05 : 0.57;
+        armPitch = side * (pose.charging ? -0.55 : 0.55);
+      } else if (pose.vomiting) armPitch = 0.35;
+      const arm = this.arms[i]!;
+      arm.rotation.x = armPitch * upright - 2.2 * fall;
+      arm.rotation.z = side * (spread * upright - 0.5 * fall);
+      this.elbows[i]!.rotation.set(elbow * upright, 0, 0);
+    }
+
+    // Limit vertical travel during the airborne part of a sprint.
+    const height = slide ? 0.293 : Math.max(0.935, hipHeight);
+    const wriggle = pose.down && pose.downLeft < GETTING_UP ? Math.sin(this.clock * 30) * 0.08 : 0;
+    this.body.rotation.x = lean * upright + Math.PI / 2 * fall;
+    this.body.rotation.z = wriggle + (pose.vomiting ? Math.sin(this.clock * 28) * 0.07 : 0.035 * swing) * upright;
+    this.body.position.y = height * upright + 0.319 * fall - HIP_HEIGHT * Math.cos(this.body.rotation.x);
+    this.body.position.z = 0.64 * fall - HIP_HEIGHT * Math.sin(this.body.rotation.x);
+    this.head.rotation.x = (pose.vomiting ? 0 : -lean * 0.78) * upright;
+    this.head.rotation.y = (0.07 * swing + 0.065 * breath) * upright;
+    this.positionHead();
 
     this.dizzy.setEnabled(pose.down);
     if (!pose.down) return;
     this.dizzy.rotation.y = this.clock * DIZZY_RATE;
     const lit = Math.ceil(pose.downLeft * DIZZY_STARS);
     this.dizzyStars.forEach((star, i) => star.setEnabled(i < lit));
+  }
+
+  /** Pivot below the chin so the player can look up during a slide. */
+  private positionHead(): void {
+    this.head.position.y = 1.83 + 0.183 * Math.cos(this.head.rotation.x);
+    this.head.position.z = 0.046 + 0.183 * Math.sin(this.head.rotation.x);
   }
 
   /**
@@ -376,8 +437,8 @@ export class CharacterModel {
       m.alpha = 0.7;
     });
     const iceBoots: Mesh[] = [];
-    for (const knee of this.knees) {
-      const boot = this.box(`${name}-ice-boot`, knee, [0.36, 0.3, 0.58], [0, -0.5, 0.075], iceBoot);
+    for (const foot of this.boots) {
+      const boot = this.box(`${name}-ice-boot`, foot, [0.36, 0.3, 0.58], [0, -0.05, 0.075], iceBoot);
       boot.renderOutline = true;
       boot.outlineColor = new Color3(0.85, 0.95, 1);
       boot.outlineWidth = OUTLINE_WIDTH;
@@ -494,25 +555,50 @@ export class CharacterModel {
     this.meshes.length = 0;
   }
 
-  private printNumber(jersey: Mesh, number: number, kit: StandardMaterial): DynamicTexture {
+  private printNumber(jersey: Mesh, number: number, palette: Palette): DynamicTexture {
     // The lathe wraps U around the torso. Map V by height so the print stays clear of the collar and hem.
     const uv = jersey.getVerticesData('uv');
     const positions = jersey.getVerticesData('position');
     if (!uv || !positions) throw new Error('Missing jersey geometry');
     for (let i = 0; i < positions.length / 3; i++) {
-      uv[2 * i + 1] = (positions[3 * i + 1]! - 1.12) / 0.7;
+      uv[2 * i + 1] = (positions[3 * i + 1]! - 1.12) / 0.636;
     }
     jersey.setVerticesData('uv', uv);
 
     const texture = new DynamicTexture('shirt-' + number, { width: 1024, height: 512 }, jersey.getScene(), true);
     const ctx = texture.getContext();
-    ctx.fillStyle = kit.diffuseColor.toHexString();
+    ctx.fillStyle = palette.kit.toHexString();
     ctx.fillRect(0, 0, 1024, 512);
-    ctx.strokeStyle = '#172337';
+    // The seams meet at the sides of the shirt. Keep the centre clear for the number.
+    for (const x of [0, 512, 1024]) {
+      ctx.fillStyle = palette.trim.toHexString();
+      ctx.beginPath();
+      ctx.moveTo(x - 126, 0);
+      ctx.lineTo(x + 126, 0);
+      ctx.lineTo(x + 53, 246);
+      ctx.lineTo(x + 99, 512);
+      ctx.lineTo(x - 99, 512);
+      ctx.lineTo(x - 53, 246);
+      ctx.fill();
+    }
+    for (const x of [256, 768]) {
+      ctx.fillStyle = palette.kit.scale(0.76).toHexString();
+      ctx.beginPath();
+      ctx.moveTo(x - 126, 0);
+      ctx.lineTo(x - 18, 0);
+      ctx.lineTo(x + 98, 228);
+      ctx.lineTo(x + 48, 228);
+      ctx.lineTo(x + 161, 512);
+      ctx.lineTo(x + 38, 512);
+      ctx.lineTo(x - 86, 192);
+      ctx.lineTo(x - 32, 192);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#142130';
     ctx.fillStyle = '#ffffff';
     const digits = String(number);
     // Front at a quarter turn, back at three quarters.
-    for (const [x, size] of [[256, 186], [768, 348]] as const) {
+    for (const [x, size] of [[256, 272], [768, 364]] as const) {
       ctx.font = '900 ' + size + 'px Arial, sans-serif';
       ctx.lineWidth = size * 0.085;
       const width = Math.min(ctx.measureText(digits).width, size * 0.76);
@@ -521,7 +607,8 @@ export class CharacterModel {
       ctx.fillText(digits, x - width / 2, baseline, width);
     }
     texture.update();
-    jersey.material = this.materials.flat('shirt-' + number, Color3.White(), (material) => {
+    jersey.material = this.materials.flat('shirt-' + number, palette.fabric.diffuseColor, (material) => {
+      material.emissiveColor = palette.fabric.emissiveColor;
       material.diffuseTexture = texture;
     });
     return texture;
@@ -534,25 +621,11 @@ export class CharacterModel {
     for (const mesh of this.meshes) mesh.visibility = presence;
   }
 
-  private pivot(name: string, x: number, y: number): TransformNode {
+  private pivot(name: string, x: number, y: number, parent = this.body): TransformNode {
     const node = new TransformNode(name, this.root.getScene());
-    node.parent = this.body;
+    node.parent = parent;
     node.position.set(x, y, 0);
     return node;
-  }
-
-  private round(
-    name: string, parent: TransformNode, size: readonly [number, number, number],
-    position: readonly [number, number, number], material: StandardMaterial,
-  ): Mesh {
-    const mesh = MeshBuilder.CreateSphere(name, {
-      diameterX: size[0], diameterY: size[1], diameterZ: size[2], segments: 6,
-    }, this.root.getScene());
-    mesh.parent = parent;
-    mesh.position.set(...position);
-    mesh.material = material;
-    this.register(mesh);
-    return mesh;
   }
 
   private box(
@@ -573,51 +646,5 @@ export class CharacterModel {
   private register(mesh: Mesh): void {
     mesh.isPickable = false;
     this.meshes.push(mesh);
-  }
-
-  private addCrest(scene: Scene, head: Mesh, crest: Crest, material: StandardMaterial, name: string): void {
-    const add = (mesh: Mesh, x: number, y: number, z: number, rotX = 0, rotZ = 0): void => {
-      mesh.parent = head;
-      mesh.position.set(x, y, z);
-      mesh.rotation.set(rotX, 0, rotZ);
-      mesh.material = material;
-      this.register(mesh);
-    };
-
-    // Tapered locks project beyond the skull so the cut reads from the overhead camera.
-    const lock = (x: number, y: number, z: number, length: number, pitch: number, roll: number): void => {
-      add(MeshBuilder.CreateCylinder(`${name}-lock`, {
-        diameterTop: 0, diameterBottom: 0.33, height: length, tessellation: 4,
-      }, scene), x, y, z, pitch, roll);
-    };
-    switch (crest) {
-      case 'spikes':
-        this.round('flame-crown', head, [0.75, 0.46, 0.78], [0, 0.17, -0.07], material);
-        for (const side of [-1, 1]) lock(side * 0.28, 0.08, -0.28, 0.82, -2.05, side * 0.55);
-        lock(0, 0.29, -0.34, 0.76, -1.32, 0);
-        break;
-      case 'bolt':
-        this.round('swept-fringe', head, [0.73, 0.38, 0.71], [0, 0.21, 0], material);
-        lock(0.13, 0.42, -0.16, 0.74, -0.86, -0.56);
-        lock(-0.15, 0.31, -0.26, 0.68, -1.18, 0.46);
-        break;
-      case 'flat':
-        add(MeshBuilder.CreateCylinder(`${name}-flat-top`, {
-          diameterTop: 0.93, diameterBottom: 0.76, height: 0.29, tessellation: 4,
-        }, scene), 0, 0.26, 0);
-        break;
-      case 'halo':
-        this.round('bob', head, [0.83, 0.72, 0.66], [0, 0.05, -0.13], material);
-        this.round('side-fringe', head, [0.29, 0.54, 0.36], [-0.28, 0.02, 0.12], material);
-        add(MeshBuilder.CreateTorus(`${name}-halo`, { diameter: 0.91, thickness: 0.085, tessellation: 24 }, scene), 0, 0.57, 0, 0.14, -0.16);
-        break;
-      case 'beanie':
-        this.round('knit-cap', head, [0.76, 0.59, 0.76], [0, 0.17, 0], material);
-        add(MeshBuilder.CreateCylinder(`${name}-cuff`, { diameter: 0.78, height: 0.14, tessellation: 12 }, scene), 0, 0.14, 0);
-        this.round('pom', head, [0.29, 0.29, 0.29], [0, 0.50, -0.06], material);
-        break;
-      case 'none':
-        break;
-    }
   }
 }

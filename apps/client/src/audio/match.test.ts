@@ -61,3 +61,26 @@ it('projects world positions along camera right and limits stereo range', () => 
   expect(stereo({ x: -30, z: -20 }, focus)).toBe(-1);
   expect(stereo({ x: 30, z: 20 }, focus)).toBe(1);
 });
+
+it('mirrors audio for the away camera', () => {
+  const point = { x: 4, z: 8 },
+    focus = { x: 0, z: 0 };
+  expect(stereo(point, focus, 1)).toBe(-stereo(point, focus, 0));
+});
+
+it('separates turf bounces from passes and gives a local signature its character line', () => {
+  const { source, sound, view, play, say } = fixture();
+  const playerId = source.controlled;
+  sound.update(
+    view,
+    view,
+    [
+      { type: 'impact', ballId: 0, surface: 'grass', speed: 8 },
+      { type: 'kick', playerId, kind: 'pass', speed: 15 },
+      { type: 'signature', playerId, signature: 'meteorShot' },
+    ],
+    NEUTRAL_COMMAND,
+  );
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual(expect.arrayContaining(['bounce', 'tap', 'meteorShot']));
+  expect(say.mock.calls.some(([line, , character]) => line === 'signature' && character === 'ember')).toBe(true);
+});

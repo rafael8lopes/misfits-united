@@ -339,7 +339,7 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 - Built: key rebinding (3.6) and volume controls.
 - Built: **Controls → Reduce camera shake** disables impact shake and zoom while preserving camera tracking. The browser remembers the choice.
 - Home players wear dark sleeves, shorts and socks, away players wear ivory, including keepers. A test checks at least 7:1 greyscale contrast between the base colours. Still to check with players in a match under stadium lighting.
-- Match effects are synthesized locally (see [Match audio](docs/status.md#match-audio)). Built: procedural team-colour goal confetti and bursts for power-ups and signatures. The client generates the particle texture locally.
+- Match audio uses bundled effects, voices and adaptive music (see [Match audio](docs/status.md#match-audio)). Built: procedural team-colour goal confetti and bursts for power-ups and signatures. The client generates the particle texture locally.
 - Built: the away-team camera flip online (3.8).
 
 **R5 spike.** Time-boxed: import one free, licensed, rigged character with a shared animation set, check the licence (R9) and report. It runs before M5. If it works, M5 builds the skinned `.glb` pipeline behind `CharacterModel`. If it fails, M5 ships polished procedural characters and no skinned pipeline.

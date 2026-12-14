@@ -208,6 +208,7 @@ describe('power-ups', () => {
     run(sim, idle, 1);
 
     expect(sim.balls).toHaveLength(2);
+    expect(sim.balls.map((ball) => ball.releasedBy)).toEqual([0, 0]);
     expect(player(sim).effects.doubleBall).toBe(0);
 
     run(sim, idle, POWERS.spareBallTicks + 5);

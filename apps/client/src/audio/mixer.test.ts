@@ -1,66 +1,118 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { audio } from './mixer';
+import { defaults, Mixer } from './mixer';
+import { Samples, type Bank } from './samples';
 
-function speechDevice() {
+function fixture() {
+  const sources: { name: Bank; end: () => void; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] = [];
+  const param = () => ({ value: 0, setTargetAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
   class Context {
-    destination = {};
-    sampleRate = 8000;
+    currentTime = 0;
+    node() {
+      return { context: this, connect: (node: AudioNode) => node, disconnect() {} };
+    }
     createDynamicsCompressor() {
-      return { connect() {} };
+      return { ...this.node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() };
     }
-    createBuffer() {
-      return { getChannelData: () => new Float32Array(8) };
+    createGain() {
+      return { ...this.node(), gain: param() };
+    }
+    createWaveShaper() {
+      return this.node();
+    }
+    createStereoPanner() {
+      return { ...this.node(), pan: param() };
+    }
+    createBufferSource() {
+      const v = {
+        ...this.node(),
+        buffer: { name: 'effects' as Bank },
+        get name(): Bank {
+          return this.buffer.name;
+        },
+        playbackRate: param(),
+        start: vi.fn(),
+        stop: vi.fn(),
+        end: () => {},
+        addEventListener(_type: string, fn: () => void) {
+          v.end = fn;
+        },
+      };
+      sources.push(v);
+      return v;
     }
   }
-  class Utterance {
-    constructor(readonly text: string) {}
-  }
-  const speech = {
-    cancel: vi.fn(),
-    speak: vi.fn<(line: SpeechSynthesisUtterance) => void>(),
-    getVoices: () => [{ lang: 'en-US', localService: false }, { lang: 'en-GB', localService: true }],
-  };
   vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('AudioContext', Context);
-  vi.stubGlobal('speechSynthesis', speech);
-  vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
+  const samples = new Samples();
+  for (const name of ['players', 'announcer', 'crowd', 'effects', 'rhythm', 'anthem'] as const) {
+    samples.buffers.set(name, { name } as unknown as AudioBuffer);
+  }
+  const audio = new Mixer(samples);
   audio.unlock();
-  return speech;
+  return { audio, sources, samples };
 }
 
 afterEach(() => {
-  audio.stop();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 it('prioritizes goals and ignores stale callbacks from cancelled lines', () => {
-  const device = speechDevice();
-  audio.say('Pass!', 2, 'volt');
-  audio.say('Another player', 2, 'mist');
-  audio.say('Goal!', 5, '', { line: 'Yes!', character: 'brick' });
-  expect(device.cancel).toHaveBeenCalledOnce();
-  const [first, second] = device.speak.mock.calls;
-  expect(first?.[0].voice?.localService).toBe(true);
-  first?.[0].onend?.({} as SpeechSynthesisEvent);
-  audio.say('Low priority', 1);
-  expect(device.speak).toHaveBeenCalledTimes(2);
-  second?.[0].onend?.({} as SpeechSynthesisEvent);
-  expect(device.speak.mock.calls.map(([line]) => line.text)).toEqual(['Pass!', 'Goal!', 'Yes!']);
+  const { audio, sources } = fixture();
+  audio.say('call', 2, 'volt');
+  audio.say('call', 2, 'mist');
+  audio.say('goal', 5, '', { line: 'score', character: 'brick' });
+  expect(sources[0]!.stop).toHaveBeenCalledOnce();
+  sources[0]!.end();
+  audio.say('close');
+  expect(sources).toHaveLength(2);
+  sources[1]!.end();
+  expect(sources.map((v) => v.name)).toEqual(['players', 'announcer', 'players']);
 });
 
-it('spaces optional commentary, rotates lines and skips unavailable local voices', () => {
+it('spaces optional commentary and varies consecutive takes', () => {
   vi.useFakeTimers();
-  const device = speechDevice();
-  const comment = () => audio.say('Close!|Just wide!');
-  comment();
-  device.speak.mock.calls[0]?.[0].onend?.({} as SpeechSynthesisEvent);
-  comment();
-  expect(device.speak).toHaveBeenCalledOnce();
+  const { audio, sources } = fixture();
+  audio.say('close');
+  sources[0]!.end();
+  audio.say('close');
+  expect(sources).toHaveLength(1);
   vi.advanceTimersByTime(8100);
-  comment();
-  expect(device.speak.mock.calls[1]?.[0].text).toBe('Just wide!');
-  device.getVoices = () => [{ lang: 'en-US', localService: false }];
-  audio.say('Full time!', 6);
-  expect(device.speak).toHaveBeenCalledTimes(2);
+  audio.say('close');
+  expect(sources[1]!.start.mock.calls[0]![1]).not.toEqual(sources[0]!.start.mock.calls[0]![1]);
+});
+
+it('plays the player response independently when commentary is off and discards it on stop', () => {
+  const { audio, sources } = fixture();
+  audio.configure({ ...defaults, Announcer: 0 });
+  audio.say('goal', 5, '', { line: 'score', character: 'mist' });
+  expect(sources.map((v) => v.name)).toEqual(['players']);
+  audio.configure(defaults);
+  audio.say('goal', 5, '', { line: 'score', character: 'mist' });
+  audio.stop();
+  sources[1]!.end();
+  expect(sources).toHaveLength(2);
+});
+
+it('crossfades in place, silences both layers and starts only the desired loops', () => {
+  const { audio, sources, samples } = fixture();
+  audio.music('menu');
+  audio.music('match');
+  audio.music('pressure');
+  expect(sources.map((v) => v.name)).toEqual(['rhythm', 'anthem']);
+  expect(sources[0]!.start.mock.calls).toEqual(sources[1]!.start.mock.calls);
+  audio.configure({ ...defaults, Music: 0 });
+  expect(sources.every((v) => v.stop.mock.calls.length === 1)).toBe(true);
+  samples.buffers.delete('anthem');
+  audio.configure(defaults);
+  expect(sources).toHaveLength(3);
+  audio.stop();
+  audio.configure(defaults);
+  expect(sources).toHaveLength(3);
+});
+
+it('upgrades preferences from before the music slider existed', () => {
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ Crowd: 21, muted: true }) });
+  expect(new Mixer().settings).toEqual({ ...defaults, Crowd: 21, muted: true });
 });
