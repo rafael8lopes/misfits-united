@@ -9,13 +9,54 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-test('renders the empty pitch on WebGL 2 by default', async ({ page }, testInfo) => {
+test('opens the pub with WebGL 2 by default', async ({ page }, testInfo) => {
   const errors = collectErrors(page);
 
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   await expect(page.locator('body')).toHaveAttribute('data-renderer', 'webgl2');
 
-  await testInfo.attach('pitch', { body: await page.screenshot(), contentType: 'image/png' });
+  await expect(page).toHaveTitle('The Loose Screw');
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'The Loose Screw');
+  await expect(page.getByRole('heading', { name: 'The Loose Screw' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play offline' })).toBeVisible();
+  await testInfo.attach('pub', { body: await page.screenshot(), contentType: 'image/png' });
+  expect(errors).toEqual([]);
+});
+
+test('lets guests use the menus while the 3D pitch is downloading', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = collectErrors(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/src/runtime.ts*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await page.goto('/?room=ABCD', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByLabel('Room code')).toHaveValue('ABCD');
+    await page.getByLabel('Nickname').fill('Early bird');
+    await page.getByRole('button', { name: 'Join', exact: true }).click();
+    const waiting = page.getByRole('dialog', { name: 'Getting the pitch ready' });
+    await waiting.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByLabel('Nickname')).toHaveValue('Early bird');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Play offline' }).click();
+    await page.getByRole('radio', { name: '5 min' }).click();
+    await page.getByRole('button', { name: 'Kick off' }).click();
+    await expect(waiting).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(waiting).toBeHidden();
+    await page.getByRole('button', { name: 'Meet the regulars' }).click();
+    await expect(waiting).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Disco Ron' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Back to squad' }).click();
+  await expect(page.getByRole('radio', { name: '5 min' })).toBeChecked();
   expect(errors).toEqual([]);
 });

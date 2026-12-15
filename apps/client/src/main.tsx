@@ -1,77 +1,61 @@
-import { useBindings } from './bindings';
-import { installAudio } from './audio/ui';
-import type { Scene } from '@babylonjs/core';
-import { DEFAULT_STADIUM } from '@spf/content';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCamera } from './camera';
-import { createEngine } from './engine';
-import { Game } from './game';
-import { KeyboardInput } from './input';
-import { Online } from './online';
-import { buildPitchScene } from './pitch';
+import { installAudio } from './audio/ui';
+import { audio } from './audio/mixer';
+import type { Runtime } from './runtime';
 import { roomFromSearch } from './server-url';
 import { useGame } from './store';
 import { App } from './ui/App';
+import pub from './ui/art/pub.webp';
+import door from './ui/art/door.webp';
 import './ui/styles.css';
 
-declare global {
-  interface Window {
-    /** Exposed in development so end-to-end tests can read the simulation and scene. */
-    __spf?: { game: Game; scene: Scene };
-  }
-}
+const canvas = document.getElementById('game-canvas');
+const root = document.getElementById('root');
+if (!(canvas instanceof HTMLCanvasElement) || !root) throw new Error('Missing #game-canvas or #root element');
 
-async function boot(): Promise<void> {
-  const canvas = document.getElementById('game-canvas');
-  const root = document.getElementById('root');
-  if (!(canvas instanceof HTMLCanvasElement) || !root) {
-    throw new Error('Missing #game-canvas or #root element');
-  }
-
-  const preferWebGPU = new URLSearchParams(window.location.search).get('renderer') === 'webgpu';
-  const { engine, renderer } = await createEngine(canvas, preferWebGPU);
-
-  const scene = buildPitchScene(engine, DEFAULT_STADIUM);
-  const camera = createCamera(scene);
-  installAudio();
-  const input = new KeyboardInput(window);
-  useGame.subscribe((state, previous) => {
-    if (state.screen !== previous.screen) input.setEnabled(state.screen === 'playing');
-  });
-  const game = new Game(engine, scene, camera, input);
-  const online = new Online(game);
-  // A friend's invite link opens straight on the join form.
-  if (roomFromSearch(window.location.search)) useGame.getState().setScreen('online');
-  if (import.meta.env.DEV) window.__spf = { game, scene };
-
-  window.addEventListener('keydown', (event) => {
-    const { screen } = useGame.getState();
-    if (screen !== 'playing' && screen !== 'paused') return;
-    if (event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return;
-    if (event.code === useBindings.getState().keys.pause[0]) {
-      event.preventDefault();
-      if (!event.repeat) game.togglePause();
-    }
-  });
-  window.addEventListener('blur', () => game.pause());
-  window.addEventListener('resize', () => engine.resize());
-
-  createRoot(root).render(
+// A friend's invite opens the join form immediately, even while the renderer downloads.
+const invited = roomFromSearch(window.location.search) !== null;
+if (invited) useGame.getState().setScreen('online');
+const app = createRoot(root);
+function render(runtime: Runtime | null, failed = false) {
+  app.render(
     <StrictMode>
-      <App game={game} online={online} />
+      <App runtime={runtime} failed={failed} />
     </StrictMode>,
   );
-
-  engine.runRenderLoop(() => game.tick(performance.now()));
-
-  document.body.dataset.renderer = renderer;
-  scene.executeWhenReady(() => {
-    document.body.dataset.ready = 'true';
-  });
 }
 
-boot().catch((error: unknown) => {
-  document.body.dataset.error = error instanceof Error ? error.message : String(error);
-  console.error(error);
+installAudio();
+render(null);
+
+// Context creation can block painting on software renderers. Let the first poster paint
+// while the engine downloads, with a timeout for a missing image or background tab.
+const poster = new Image();
+poster.fetchPriority = 'high';
+poster.src = invited ? door : pub;
+const painted = new Promise<void>((resolve) => {
+  const timeout = window.setTimeout(resolve, 1200);
+  void poster.decode().then(
+    () =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          window.clearTimeout(timeout);
+          resolve();
+        }),
+      ),
+    resolve,
+  );
 });
+const loading = Promise.all([import('./runtime'), painted]).then(([{ prepareGame }]) => {
+  audio.prepare();
+  return prepareGame(canvas);
+});
+loading.then(
+  (runtime) => render(runtime),
+  (error: unknown) => {
+    document.body.dataset.error = error instanceof Error ? error.message : String(error);
+    render(null, true);
+    console.error(error);
+  },
+);

@@ -29,8 +29,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm --filter @spf/client dev --port 5174 --strictPort --bypass-lock',
-      env: { VITE_ALLOW_DEV_SERVERS: 'true' },
+      command: 'pnpm --filter @spf/client dev --port 5174 --strictPort',
+      env: { VITE_ALLOW_DEV_SERVERS: 'true', SPF_E2E: 'true' },
       url: 'http://localhost:5174',
       reuseExistingServer: false,
     },

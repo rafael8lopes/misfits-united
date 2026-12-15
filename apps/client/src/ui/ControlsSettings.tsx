@@ -1,3 +1,4 @@
+import { Icon, portraits } from './Art';
 import { useGame } from '../store';
 import { useRef, useState } from 'react';
 import { actions, defaults, keyName, rebind, supported, useBindings, type Action } from '../bindings';
@@ -24,7 +25,10 @@ export function ControlsSettings() {
   const [error, warn] = useState(false);
   return (
     <>
-      <button onClick={() => dialog.current?.showModal()}>Controls</button>{' '}
+      <button className="dark" onClick={() => dialog.current?.showModal()}>
+        <Icon name="keys" />
+        Controls
+      </button>{' '}
       <dialog
         ref={dialog}
         aria-label="Keyboard controls"
@@ -41,7 +45,10 @@ export function ControlsSettings() {
           select(null);
         }}
       >
-        <h2>Controls</h2>
+        <h2>
+          Controls
+          <img src={portraits.tundra} alt="" />
+        </h2>
         <label>
           <input type="checkbox" checked={reducedShake} onChange={(event) => setReducedShake(event.target.checked)} />
           Reduce camera shake

@@ -9,7 +9,9 @@ import announcerUrl from './banks/announcer.mp3';
 import rhythm from './banks/rhythm.mp3';
 import anthem from './banks/anthem.mp3';
 
-const files = { effects: effectsUrl, announcer: announcerUrl, players: playersUrl, crowd: crowdUrl, rhythm, anthem };
+// Start with the menu music and player previews, leaving connections free for the pitch and its shaders.
+const files = { rhythm, anthem, players: playersUrl, effects: effectsUrl, announcer: announcerUrl, crowd: crowdUrl };
+const MAX_DOWNLOADS = 3;
 export type Bank = keyof typeof files;
 export type Cue = keyof typeof effects | keyof typeof crowd;
 export type Bed =
@@ -43,19 +45,23 @@ export class Samples {
   prepare(loaded: (name: Bank) => void) {
     if (typeof OfflineAudioContext === 'undefined') return;
     for (const name of Object.keys(files) as Bank[]) {
+      if (this.loading.size >= MAX_DOWNLOADS) break;
       if (this.buffers.has(name) || this.loading.has(name) || performance.now() < (this.retryAt.get(name) ?? 0)) continue;
       const task = this.load(name)
         .then(() => loaded(name))
         .catch(() => {
           this.retryAt.set(name, performance.now() + 15000);
         })
-        .finally(() => this.loading.delete(name));
+        .finally(() => {
+          this.loading.delete(name);
+          this.prepare(loaded);
+        });
       this.loading.set(name, task);
     }
   }
 
   private async load(name: Bank) {
-    const response = await fetch(files[name]);
+    const response = await fetch(files[name], { priority: 'low' });
     if (!response.ok) throw new Error('Audio unavailable');
     this.decoder ??= new OfflineAudioContext(1, 1, 32000);
     this.buffers.set(name, await this.decoder.decodeAudioData(await response.arrayBuffer()));

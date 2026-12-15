@@ -92,7 +92,7 @@ export interface Wall {
   ticksLeft: number;
 }
 
-/** A Mirror Images clone running with a fake ball. */
+/** A Secondhand Smoke clone running with a fake ball. */
 export interface Decoy {
   readonly id: number;
   readonly team: TeamId;

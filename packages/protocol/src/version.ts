@@ -23,14 +23,15 @@ function fnv1a(text: string): string {
 /**
  * The wire format refers to power-ups, signatures and actions by their position in the content lists. The page is
  * deployed separately from a host's server, so the two can be built from different commits; this fingerprint lets
- * them notice before a match starts instead of showing the wrong power.
+ * them notice before a match starts instead of showing the wrong power. Check stats and signature tuning too,
+ * since a new roster can reuse the same IDs while playing very differently.
  */
 export const CONTENT_FINGERPRINT = fnv1a(
   [
-    CHARACTERS.map((c) => c.id).join(','),
+    JSON.stringify(CHARACTERS.map(({ id, attributes, signature }) => [id, attributes, signature])),
     KEEPER.id,
     POWER_UPS.map((p) => p.id).join(','),
-    SIGNATURES.map((s) => s.id).join(','),
+    JSON.stringify(SIGNATURES),
     CURSE_EFFECT_IDS.join(','),
     ACTION_CODES.join(','),
   ].join('|'),

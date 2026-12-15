@@ -17,10 +17,8 @@ import {
 import type { Game } from './game';
 import { GameClient } from './game-client';
 import { RemoteMatch } from './remote-match';
-import { chooseServer, devServersEnabled, type ServerChoice } from './server-url';
+import { pageServer } from './server-url';
 import { OFFLINE, useGame } from './store';
-
-const allowDevServers = devServersEnabled(import.meta.env.DEV, import.meta.env.VITE_ALLOW_DEV_SERVERS);
 
 /** Whatever the player sees go wrong, in words. */
 function errorText(error: unknown): string {
@@ -38,16 +36,6 @@ export class Online {
   private starting: MatchStartMessage | null = null;
 
   constructor(private readonly game: Game) {}
-
-  /** The server this page may use, or the reason it may not use any. */
-  server(): ServerChoice {
-    return chooseServer({
-      allowDevServers,
-      search: window.location.search,
-      hostname: window.location.hostname,
-      configured: import.meta.env.VITE_SERVER_URL,
-    });
-  }
 
   create(nickname: string): Promise<void> {
     return this.connect(null, nickname);
@@ -98,7 +86,7 @@ export class Online {
 
   private async connect(code: string | null, nickname: string): Promise<void> {
     const store = useGame.getState();
-    const server = this.server();
+    const server = pageServer();
     if (server.url === null) {
       store.setOnline({ error: server.error });
       return;

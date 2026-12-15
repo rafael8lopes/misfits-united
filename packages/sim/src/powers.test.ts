@@ -244,7 +244,7 @@ describe('signature powers', () => {
     expect(events.some((e) => e.type === 'signature')).toBe(false);
   });
 
-  it('Lightning Dash carries Volt through an opponent without a tackle', () => {
+  it('Disco Dash carries Disco Ron through an opponent without a tackle', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: -6, character: 'volt' },
       { team: 1, slot: 1, x: 0, z: -3.5 },
@@ -258,7 +258,7 @@ describe('signature powers', () => {
     expect(player(sim, 0).health).toBe(player(sim, 0).stats.maxHealth);
   });
 
-  it('Quake Stomp knocks down nearby opponents only', () => {
+  it('Full House knocks down nearby opponents only', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: 0, character: 'brick' },
       { team: 1, slot: 1, x: 3, z: 0 },
@@ -273,7 +273,7 @@ describe('signature powers', () => {
     expect(player(sim, 3).down).toBe(0);
   });
 
-  it('Quake Stomp cannot knock down a keeper who is holding the ball', () => {
+  it('Full House cannot knock down a keeper who is holding the ball', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: 26, character: 'brick' },
       { team: 1, slot: 0, x: 0, z: 29 },
@@ -288,7 +288,7 @@ describe('signature powers', () => {
     expect(player(sim, 1).carriedBallId).not.toBeNull();
   });
 
-  it('Quake Stomp is absorbed by a shield', () => {
+  it('Full House is absorbed by a shield', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: 0, character: 'brick' },
       { team: 1, slot: 1, x: 3, z: 0 },
@@ -300,7 +300,7 @@ describe('signature powers', () => {
     expect(player(sim, 1).effects.shield).toBe(0);
   });
 
-  it('Meteor Shot needs the ball, then knocks the keeper down', () => {
+  it('Hot Sauce needs the ball, then knocks the keeper down', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: 10, character: 'ember' },
       { team: 1, slot: 0 },
@@ -322,7 +322,7 @@ describe('signature powers', () => {
     expect(player(sim, 1).carriedBallId).toBeNull();
   });
 
-  it('Mirror Images spawn decoys that run ahead and fade', () => {
+  it('Secondhand Smoke spawns decoys that run ahead and fade', () => {
     const sim = arena([{ team: 0, slot: 1, x: 0, z: -10, character: 'mist' }]);
     patchPlayer(sim, 0, { star: true, facingX: 0, facingZ: 1 });
     run(sim, press, 1);
@@ -333,7 +333,7 @@ describe('signature powers', () => {
     expect(sim.world.decoys).toHaveLength(0);
   });
 
-  it('Ice Wall blocks the ball and players until it melts', () => {
+  it('Last Orders blocks the ball and players until it melts', () => {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: -12, character: 'tundra' },
       { team: 1, slot: 1, x: 0, z: 2 },

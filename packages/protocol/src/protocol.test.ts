@@ -43,7 +43,9 @@ function expectSameSnapshot(decoded: Snapshot, original: Snapshot): void {
     if (!got) throw new Error('missing player');
     close(got.x, player.x, 0.01);
     close(got.z, player.z, 0.01);
-    close(Math.atan2(got.facingX, got.facingZ), Math.atan2(player.facingX, player.facingZ), 0.001);
+    // Facing directly downfield can round-trip as either +π or -π.
+    const delta = Math.atan2(got.facingX, got.facingZ) - Math.atan2(player.facingX, player.facingZ);
+    close(Math.atan2(Math.sin(delta), Math.cos(delta)), 0, 0.001);
     close(got.speed, Math.min(player.speed, 31.875), 0.07);
     close(got.downLeft, player.downLeft, 1 / 255);
     close(got.frozen, player.frozen, 1 / 255);
@@ -172,7 +174,8 @@ describe('snapshots', () => {
   });
 
   it('sends curses, vomiting and cursed orbs, including an expiring one', () => {
-    const { sim } = playedMatch(7, 60 * 40);
+    // Start clean so a bot cannot already have a different curse.
+    const sim = new Simulation({ seed: 7, startPhase: 'playing' });
     const state = sim.snapshot();
     sim.restore({
       ...state,

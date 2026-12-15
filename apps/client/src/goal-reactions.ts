@@ -1,4 +1,4 @@
-import { Rng, type GoalView, type TeamId } from '@spf/sim';
+import { Rng, type GoalView, type PlayerLook } from '@spf/sim';
 
 interface ArmPose {
   /** Rotate out from the side, then bend the elbow in the same plane or forward. */
@@ -10,6 +10,7 @@ interface ArmPose {
 
 /** Angles in radians, translations in metres. A signed knee lift alternates the supporting leg. */
 interface ReactionPose {
+  showProp?: boolean;
   lean?: number;
   tilt?: number;
   twist?: number;
@@ -31,6 +32,7 @@ const discoKnees: Reaction = (t) => {
   const step = Math.sin(beat);
   const point = Math.tanh(2.4 * step);
   return {
+    showProp: true,
     knee: 1.15 * step,
     sway: -0.15 * step,
     squat: 0.18 + 0.34 * Math.cos(beat) ** 2,
@@ -114,19 +116,98 @@ const protest: Reaction = (t) => {
   };
 };
 
-export const CELEBRATIONS = [discoKnees, chickenHop] as const;
+// Rita slides a hand across the table, then sweeps the pot back towards herself.
+const rakeThePot: Reaction = (t) => {
+  const turn = Math.sin(t * 5);
+  const pull = (1 - Math.cos(t * 10)) / 2;
+  return {
+    showProp: true,
+    squat: 0.24 + 0.26 * (1 - pull),
+    lean: 0.34 - 0.54 * pull,
+    twist: turn * 0.41,
+    look: -turn * 0.34,
+    nod: 0.15 - 0.38 * pull,
+    arm: (side) => ({
+      raise: 0.68 + side * turn * 0.52,
+      reach: -1.32 + 1.05 * pull,
+      bend: 0.16 + 1.22 * pull,
+    }),
+  };
+};
+
+// Pepper shakes up the hot sauce.
+const sauceShake: Reaction = (t) => {
+  const toss = (1 - Math.cos(t * 7.5)) / 2;
+  return {
+    showProp: true,
+    squat: 0.58 - 0.48 * toss,
+    twist: -0.24 + 0.46 * toss,
+    nod: 0.35 - 0.72 * toss,
+    knee: 0.48 * toss,
+    arm: (side) =>
+      side > 0
+        ? { raise: 0.37 + 0.28 * toss, reach: -0.47 - 1.06 * toss, bend: 0.9 + 0.44 * toss }
+        : { raise: 1.3, reach: -0.23, curl: -1.49 },
+  };
+};
+
+// Ash coasts through a lazy, off-balance aeroplane with a delayed head roll.
+const cloudNine: Reaction = (t) => {
+  const drift = Math.sin(t * 3.8);
+  return {
+    showProp: true,
+    tilt: 0.4 * drift,
+    sway: -0.18 * drift,
+    twist: 0.37 * Math.cos(t * 3.8),
+    knee: 0.67 * drift,
+    nod: -0.21 + 0.13 * Math.sin(t * 7.6),
+    look: -0.41 * Math.cos(t * 3.8 - 0.45),
+    arm: (side) => ({ raise: 1.51 + side * 0.23 * drift, curl: 0.28 * Math.sin(t * 3.8 - 0.7) }),
+  };
+};
+
+// Frosty heaves his spanner overhead, then holds the pose for the crowd.
+const spannerLift: Reaction = (t) => {
+  const lift = Math.min(1, (1 - Math.cos(t * 4.2)) * 0.75);
+  return {
+    showProp: true,
+    squat: 0.75 - 0.62 * lift,
+    lean: 0.33 - 0.48 * lift,
+    nod: 0.16 - 0.37 * lift,
+    arm: () => ({ raise: 0.46 + 1.99 * lift, reach: -0.88 * (1 - lift), bend: 0.97 - 0.76 * lift }),
+  };
+};
+
+const scorerMoves: Readonly<Record<string, Reaction>> = {
+  volt: discoKnees,
+  brick: rakeThePot,
+  ember: sauceShake,
+  mist: cloudNine,
+  tundra: spannerLift,
+};
+
+export const CELEBRATIONS = [...Object.values(scorerMoves), chickenHop];
 export const TEAMMATE_REACTIONS = [victoryJump, fistPump, overheadWave] as const;
 export const OPPONENT_REACTIONS = [headShake, handsOnHead, protest] as const;
 
+/** Show the regular's own move in the roster. The keeper joins in with his teammate jump. */
+export function showcasePose(characterId: string, seconds: number): GoalPose {
+  const move = scorerMoves[characterId] ?? victoryJump;
+  return { ...move(seconds), expression: 'happy' };
+}
+
 /** A separate cosmetic RNG keeps picks stable across viewers, replays and reconnects. */
-export function chooseReactions(goal: GoalView, players: readonly { team: TeamId }[]) {
+export function chooseReactions(goal: GoalView, players: readonly Pick<PlayerLook, 'team' | 'characterId'>[]) {
   const rng = new Rng(goal.tick);
-  return players.map(({ team }, id) => {
-    const list = team !== goal.team ? OPPONENT_REACTIONS : id === goal.scorerId ? CELEBRATIONS : TEAMMATE_REACTIONS;
+  return players.map(({ team, characterId }, id) => {
+    const list = team !== goal.team ? OPPONENT_REACTIONS : TEAMMATE_REACTIONS;
+    // Keep an occasional chicken dance, without changing how many random numbers a goal uses.
+    const roll = rng.next();
+    const scorer = team === goal.team && id === goal.scorerId;
     const expression: GoalPose['expression'] = team === goal.team ? 'happy' : 'upset';
     return {
       expression,
-      move: list[Math.floor(rng.next() * list.length)]!,
+      move: scorer ? (roll < 0.75 ? (scorerMoves[characterId] ?? discoKnees) : chickenHop) : list[Math.floor(roll * list.length)]!,
       offset: id === goal.scorerId ? 0 : rng.next() * 0.55,
     };
   });

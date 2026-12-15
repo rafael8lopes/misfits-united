@@ -1,4 +1,4 @@
-import { Matrix, Vector3, type AbstractEngine, type Scene } from '@babylonjs/core';
+import { Matrix, Vector3, type AbstractEngine, type Scene } from './babylon';
 import { edgeIndicator } from './edge-indicator';
 
 const MARGIN_PX = 48;

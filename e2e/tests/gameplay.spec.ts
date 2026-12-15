@@ -19,9 +19,31 @@ type DevWindow = {
       };
       fastForward(ticks: number): void;
     };
-    scene: { particleSystems: { name: string; getActiveCount(): number }[]; materials: unknown[]; meshes: unknown[]; getMeshByName(name: string): { isEnabled(): boolean } | null };
+    scene: {
+      getFrameId(): number;
+      particleSystems: { name: string; getActiveCount(): number }[];
+      materials: unknown[];
+      meshes: unknown[];
+      getMeshByName(name: string): { isEnabled(): boolean } | null;
+    };
   };
 };
+
+function frameId(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as DevWindow).__spf.scene.getFrameId());
+}
+
+/** Give freshly compiled materials a chance to appear before checking idle rendering. */
+async function expectStillFrame(page: Page): Promise<void> {
+  await expect.poll(() =>
+    page.evaluate(async () => {
+      const { scene } = (window as unknown as DevWindow).__spf;
+      const before = scene.getFrameId();
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      return scene.getFrameId() === before;
+    }),
+  ).toBe(true);
+}
 
 function sceneCounts(page: Page): Promise<{ materials: number; meshes: number }> {
   return page.evaluate(() => {
@@ -52,6 +74,7 @@ async function finishKickoff(page: Page): Promise<void> {
 async function openMenu(page: Page, query = ''): Promise<void> {
   await page.goto(`/${query}`);
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Play offline' }).click();
   await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
 }
 
@@ -71,13 +94,57 @@ test.describe('menu', () => {
 });
 
 test.describe('team select', () => {
+  test('browses the regulars without starting a match or changing the squad', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openMenu(page);
+    await page.getByRole('radio', { name: '5 min' }).click();
+    await page.getByRole('radio', { name: 'Defender' }).click();
+    await page.getByTestId('character-volt').click();
+    const baseline = await sceneCounts(page);
+    await page.getByRole('button', { name: 'Meet the regulars' }).click();
+    await expect(page.getByRole('heading', { name: 'Disco Ron' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play dance' })).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as DevWindow).__spf.scene.getMeshByName('regular-goal-prop')?.isEnabled()))
+      .toBe(true);
+    await expectStillFrame(page);
+    const portrait = await frameId(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => frameId(page)).toBeGreaterThan(portrait);
+    await expectStillFrame(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('heading', { name: 'Bouncer' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ash', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Secondhand Smoke' })).toBeVisible();
+    await page.getByRole('button', { name: 'Play dance' }).click();
+    await expect(page.getByRole('button', { name: 'Pause dance' })).toBeVisible();
+    const dancing = await frameId(page);
+    await expect.poll(() => frameId(page)).toBeGreaterThan(dancing + 1);
+    await page.getByRole('button', { name: 'Hear voice' }).click();
+    expect(await page.evaluate(() => !!(window as unknown as DevWindow).__spf.game.simulation)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Your team (3/4)' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Defender' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: '5 min' })).toBeChecked();
+    await expect(page.getByTestId('character-volt')).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Kick off' })).toBeDisabled();
+    expect(await sceneCounts(page)).toEqual(baseline);
+  });
+
   test('picks four of the five characters and shows what each one does', async ({ page }) => {
     await openMenu(page);
 
-    for (const name of ['Volt', 'Brick', 'Ember', 'Mist', 'Tundra']) {
-      await expect(page.getByTestId(`character-${name.toLowerCase()}`)).toContainText(name);
+    for (const [id, name] of Object.entries({
+      volt: 'Disco Ron',
+      brick: 'Big Rita',
+      ember: 'Pepper',
+      mist: 'Ash',
+      tundra: 'Frosty',
+    })) {
+      await expect(page.getByTestId(`character-${id}`)).toContainText(name);
     }
-    await expect(page.getByTestId('character-brick')).toContainText('Quake Stomp');
+    await expect(page.getByTestId('character-brick')).toContainText('Full House');
     await expect(page.getByRole('heading', { name: 'Your team (4/4)' })).toBeVisible();
     await expect(page.getByTestId('character-brick')).toBeDisabled();
 
@@ -98,6 +165,10 @@ test.describe('team select', () => {
       return game.simulation.players.filter((p) => p.team === 0 && p.slot > 0).map((p) => p.characterId);
     });
     expect(mine).toEqual(['brick', 'volt', 'mist', 'ember']);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const score = page.getByTestId('score');
+    await expect(score).toBeVisible();
+    expect(await score.evaluate((el) => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
   });
 });
 
@@ -111,9 +182,18 @@ test.describe('a match', () => {
     // Teleport the human far from the ball; the camera follows the ball, so they leave the screen.
     await page.evaluate(() => {
       const { game } = (window as unknown as DevWindow).__spf;
-      const sim = game.simulation as unknown as { players: { team: number; slot: number; x: number; z: number }[]; restore(s: unknown): void; snapshot(): { players: unknown[] } };
+      const sim = game.simulation as unknown as {
+        players: { team: number; slot: number; x: number; z: number }[];
+        restore(s: unknown): void;
+        snapshot(): { players: unknown[] };
+      };
       const snap = sim.snapshot();
-      sim.restore({ ...snap, players: (snap.players as { team: number; slot: number; x: number; z: number }[]).map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: -18, z: -28 } : p)) });
+      sim.restore({
+        ...snap,
+        players: (snap.players as { team: number; slot: number; x: number; z: number }[]).map((p) =>
+          p.team === 0 && p.slot === 4 ? { ...p, x: -18, z: -28 } : p,
+        ),
+      });
     });
     await expect(page.locator('#offscreen-arrow')).not.toHaveAttribute('hidden', '');
   });
@@ -183,7 +263,9 @@ test.describe('a match', () => {
       const snap = sim.snapshot();
       sim.restore({
         ...snap,
-        players: snap.players.map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: 0, z: -10 } : { ...p, x: 18, z: 28 - p.slot * 3 })),
+        players: snap.players.map((p) =>
+          p.team === 0 && p.slot === 4 ? { ...p, x: 0, z: -10 } : { ...p, x: 18, z: 28 - p.slot * 3 },
+        ),
       });
       sim.world.pickups.push({ id: 9999, kind: 'orb', x: 0, z: -10, ticksLeft: 600 });
     });
@@ -206,9 +288,11 @@ test.describe('a match', () => {
     });
     await page.keyboard.press('KeyE');
     await expect(page.locator('body')).toHaveAttribute('data-power-burst', 'visible');
-    await expect.poll(() => page.evaluate(() =>
-      (window as unknown as DevWindow).__spf.scene.particleSystems.some((system) => system.name === 'powerUp'),
-    )).toBe(false);
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as DevWindow).__spf.scene.particleSystems.some((system) => system.name === 'powerUp')),
+      )
+      .toBe(false);
     await expect(orb).toContainText('No power-up');
     await expect(page.locator('.slot.effect')).toHaveCount(1);
 
@@ -242,7 +326,9 @@ test.describe('a match', () => {
       const snap = sim.snapshot();
       sim.restore({
         ...snap,
-        players: snap.players.map((p) => (p.team === 0 && p.slot === 4 ? { ...p, x: 0, z: -10 } : { ...p, x: 18, z: 28 - p.slot * 3 })),
+        players: snap.players.map((p) =>
+          p.team === 0 && p.slot === 4 ? { ...p, x: 0, z: -10 } : { ...p, x: 18, z: 28 - p.slot * 3 },
+        ),
       });
       sim.world.pickups.push({ id: 9998, kind: 'curse', x: 0, z: -10, ticksLeft: 600 });
     });
@@ -301,9 +387,13 @@ test.describe('a match', () => {
 
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pause')).toBeVisible();
+    await expect(page.getByTestId('pause')).toContainText('Hot Sauce FC');
+    await expectStillFrame(page);
+    const pausedAt = await frameId(page);
     const frozen = (await probe(page)).clock;
     await page.waitForTimeout(1500);
     expect((await probe(page)).clock).toBe(frozen);
+    expect(await frameId(page)).toBe(pausedAt);
 
     await page.getByRole('button', { name: 'Resume' }).click();
     await expect(page.getByTestId('pause')).toBeHidden();
@@ -332,7 +422,7 @@ test.describe('a match', () => {
     await rematch.click();
     await finishMatch();
     await page.getByRole('button', { name: 'Menu' }).click();
-    await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play offline' })).toBeVisible();
     expect(await sceneCounts(page)).toEqual(baseline);
   });
 });
@@ -348,7 +438,9 @@ test('custom controls swap, survive reload and reset while paused', async ({ pag
   await page.keyboard.press('KeyP');
   await button('Done').click();
   await openMenu(page);
-  await expect(page.locator('.controls')).toContainText('P pause');
+  await button('Controls').click();
+  await expect(button('Pause P')).toBeVisible();
+  await button('Done').click();
   await button('Kick off').click();
   await expect(page.locator('.help')).toContainText('F power-up');
   await page.keyboard.press('Escape');
@@ -381,4 +473,39 @@ test('reduced shake persists and can be changed while paused', async ({ page }) 
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByTestId('pause')).toBeHidden();
+});
+
+test('teaches six drills and takes the player straight to the squad', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'How to play' }).click({ timeout: 30000 });
+  const prompt = page.locator('.lesson h2');
+  await expect(prompt).toContainText('Move');
+  await page.keyboard.down('KeyW');
+  await expect(prompt).toContainText('Sprint', { timeout: 15000 });
+  await page.keyboard.down('Shift');
+  await expect(prompt).toContainText('Pass', { timeout: 15000 });
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('KeyW');
+  for (const [key, lesson] of [
+    ['KeyJ', 'Shoot'],
+    ['KeyK', 'Power-up'],
+    ['KeyE', 'Signature'],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(prompt).toContainText(lesson, { timeout: 15000 });
+  }
+  await page.evaluate(() => {
+    const { scene } = (window as unknown as DevWindow).__spf;
+    const check = () => {
+      if (scene.getMeshByName('chilli-flame')?.isEnabled()) document.body.dataset.hotSauce = 'visible';
+      else requestAnimationFrame(check);
+    };
+    check();
+  });
+  await page.keyboard.press('KeyF');
+  await expect(page.locator('body')).toHaveAttribute('data-hot-sauce', 'visible');
+  await expect(page.getByRole('heading', { name: 'Ready!' })).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Play offline' }).click();
+  await expect(page.getByRole('button', { name: 'Kick off' })).toBeEnabled();
 });

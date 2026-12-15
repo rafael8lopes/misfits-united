@@ -70,6 +70,7 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
   await expect.poll(async () => (await playback()).loaded).toBe(6);
   await expect.poll(music).toBe(2);
   await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Play offline' }).click();
   await page.getByTestId('character-volt').click();
   await page.getByTestId('character-brick').click();
   await expect.poll(async () => (await playback()).played).toContain('players');
@@ -82,7 +83,7 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
   await expect.poll(loops).toBeGreaterThanOrEqual(5);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Quit to menu' }).click();
-  await expect(page.getByRole('button', { name: 'Kick off' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play offline' })).toBeVisible();
   await expect.poll(loops).toBe(2);
   expect(await music()).toBe(2);
   expect(errors).toEqual([]);

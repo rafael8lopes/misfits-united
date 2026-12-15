@@ -21,6 +21,14 @@ describe('shipped content', () => {
     }
   });
 
+  it('makes Ash the fastest and weakest regular, with Rita strongest and Pepper the hardest shot', () => {
+    const rank = (key: 'speed' | 'strength' | 'powerShot') => [...CHARACTERS].sort((a, b) => b.attributes[key] - a.attributes[key]);
+    expect(rank('speed')[0]?.name).toBe('Ash');
+    expect(rank('strength').at(-1)?.name).toBe('Ash');
+    expect(rank('strength')[0]?.name).toBe('Big Rita');
+    expect(rank('powerShot')[0]?.name).toBe('Pepper');
+  });
+
   it('gives every character a different signature power', () => {
     const ids = CHARACTERS.map((c) => c.signature);
     expect(new Set(ids).size).toBe(ids.length);

@@ -11,7 +11,7 @@ describe('LocalMatch', () => {
     expect(match.looks).toHaveLength(10);
     expect(match.looks[match.controlled]).toMatchObject({ team: HUMAN_TEAM, characterId: 'ember', keeper: false });
     expect(match.view().players).toHaveLength(10);
-    expect(match.hud()).toMatchObject({ slot: 4, characterName: 'Ember', phase: 'countdown' });
+    expect(match.hud()).toMatchObject({ slot: 4, characterName: 'Pepper', phase: 'countdown' });
   });
 
   it('advances with the human input and reports a result only after full time', () => {

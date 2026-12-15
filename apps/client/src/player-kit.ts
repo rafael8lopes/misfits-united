@@ -1,4 +1,4 @@
-import { Color3 } from '@babylonjs/core';
+import { Color3 } from './babylon';
 import type { CharacterLook } from './character-model';
 import { PlayerPart } from './player-geometry';
 
@@ -17,7 +17,7 @@ export function torso({ palette: { trim, skin, kit }, bulk }: CharacterLook): Pl
 
 export function arm({ crest, palette, keeper, bulk }: CharacterLook): [PlayerPart, PlayerPart] {
   const { trim, skin, accent, kit } = palette;
-  const tank = crest === 'flat';
+  const tank = crest === 'bouffant';
   const r = tank ? 0.148 : 0.105 * bulk;
   const sleeve = r + 0.05;
   const upper = new PlayerPart();

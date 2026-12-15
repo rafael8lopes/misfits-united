@@ -4,7 +4,7 @@ import type { Phase, TeamId } from '@spf/sim';
 import { create } from 'zustand';
 import type { MatchResult } from './match-source';
 
-type Screen = 'menu' | 'online' | 'lobby' | 'playing' | 'paused' | 'result';
+type Screen = 'menu' | 'setup' | 'online' | 'lobby' | 'playing' | 'paused' | 'result';
 
 /** The human's formation slot (1 to 4), or random. The keeper is always a bot. */
 export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
@@ -17,6 +17,9 @@ interface MatchSettings {
 }
 
 export interface HudState {
+  readonly lesson?: import('./tutorial').Lesson;
+  readonly passed?: boolean;
+  readonly impact?: { readonly word: string; readonly tick: number };
   readonly phase: Phase;
   readonly goal?: { readonly team: TeamId; readonly caption: string };
   /** Whole seconds left on the countdown, or 0. */
@@ -37,6 +40,7 @@ export interface HudState {
   readonly frozen: boolean;
   /** Formation slot the human plays, for the label. */
   readonly slot: number;
+  readonly characterId: string;
   readonly characterName: string;
   /** Name of the held orb power-up (E), if any. */
   readonly orb: string | null;
@@ -108,6 +112,7 @@ const INITIAL_HUD: HudState = {
   down: false,
   frozen: false,
   slot: 4,
+  characterId: '',
   characterName: '',
   orb: null,
   signature: null,
@@ -142,7 +147,6 @@ export const useGame = create<GameStore>((set) => ({
   setOnline: (online) => set((state) => ({ online: { ...state.online, ...online } })),
   setNotice: (notice) => set({ notice }),
 }));
-
 
 /** Whether this player hosts the room they are in. */
 export const isHost = ({ lobby, clientId }: OnlineState): boolean =>

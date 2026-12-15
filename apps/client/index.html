@@ -3,11 +3,49 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Super Power Football</title>
+    <meta name="theme-color" content="#071920" />
+    <meta name="application-name" content="The Loose Screw" />
+    <meta property="og:site_name" content="The Loose Screw" />
+    <meta property="og:title" content="The Loose Screw" />
+    <meta property="og:type" content="website" />
+    <meta property="og:description" content="Pick four pub regulars and take on your mates in a 5v5 scrapyard football match." />
+    <meta
+      name="description"
+      content="Play The Loose Screw, a 5v5 arcade football brawl in a scrapyard pub. Pick four regulars and play offline or with friends."
+    />
+    <link rel="icon" href="/screw.svg" />
+    <link rel="preload" href="/fonts/bangers-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 18px;
+        background: radial-gradient(ellipse at center, #14444a, #05141a);
+        color: #ffefc9;
+        font:
+          bold 18px system-ui,
+          sans-serif;
+        text-align: center;
+        padding: 20px;
+      }
+      .boot img {
+        width: min(58vw, 42vh);
+        transform: rotate(-4deg);
+      }
+    </style>
+    <title>The Loose Screw</title>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <img src="/src/ui/art/title.webp" alt="The Loose Screw" />
+        <span>Wiring up the floodlights…</span>
+      </div>
+    </div>
     <div id="offscreen-arrow" hidden></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

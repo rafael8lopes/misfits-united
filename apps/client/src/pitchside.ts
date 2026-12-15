@@ -8,9 +8,10 @@ import {
   Vector3,
   type Scene,
   type StandardMaterial,
-} from '@babylonjs/core';
+} from './babylon';
 import type { StadiumDef } from '@spf/content';
 import { Materials } from './materials';
+import { sponsors } from './sponsors';
 
 type Shape = 'box' | 'round' | 'tube';
 type Point = [number, number, number];
@@ -37,7 +38,7 @@ export function buildPitchside({ arena }: StadiumDef, scene: Scene, materials: M
     const key = mat.name + '-' + shape;
     let mesh = templates.get(key);
     if (!mesh) {
-      if (shape === 'round') mesh = MeshBuilder.CreateSphere(key, { diameter: 1, segments: 6 }, scene);
+      if (shape === 'round') mesh = MeshBuilder.CreateIcoSphere(key, { radius: 0.5, subdivisions: 2, flat: true }, scene);
       else if (shape === 'tube')
         mesh = MeshBuilder.CreateCylinder(key, { diameter: 1, height: 1, tessellation: 8 }, scene);
       else mesh = MeshBuilder.CreateBox(key, {}, scene);
@@ -138,15 +139,25 @@ export function buildPitchside({ arena }: StadiumDef, scene: Scene, materials: M
     }
   }
 
-  // Three original sponsor designs share materials across both faces of the boards.
-  const sponsors = [
-    ['VOLT ENERGY', '#242144', '#efef53'],
-    ['ORBIT SPORT', '#127177', '#edfffb'],
-    ['METEOR FC', '#a63044', '#fff1db'],
-  ] as const;
-  sponsors.forEach(([name, background, ink], i) => {
+  // Match the stamps on the bar receipts. One material per sponsor on both faces.
+  sponsors.forEach(({ name, paper, ink, mark }, i) => {
     const texture = new DynamicTexture(name, { width: 512, height: 64 }, scene, false);
-    texture.drawText(name, null, 47, 'bold italic 42px sans-serif', ink, background, true);
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, 512, 64);
+    ctx.fillStyle = ink;
+    ctx.font = '48px Bangers, Impact, sans-serif';
+    const width = Math.min(380, ctx.measureText(name).width);
+    ctx.fillText(name, 256 - width / 2, 50, width);
+    const stamp = new Path2D(mark);
+    for (const x of [10, 454]) {
+      ctx.save();
+      ctx.translate(x, 8);
+      ctx.scale(2, 2);
+      ctx.fill(stamp, 'evenodd');
+      ctx.restore();
+    }
+    texture.update();
     const ad = materials.create('ad-' + i, (m) => {
       m.diffuseTexture = texture;
       m.emissiveColor = Color3.FromHexString('#555555');
@@ -171,11 +182,15 @@ export function buildPitchside({ arena }: StadiumDef, scene: Scene, materials: M
         face(side * (w - 0.015), z, (side * Math.PI) / 2, l * 0.204);
         face(side * (w + 0.515), z, (-side * Math.PI) / 2, l * 0.204);
       }
+      // Three boards fit on either side of each goal. Offset the far end's rotation.
       const width = (w - goal) / 3;
       for (const flank of [-1, 1]) {
-        const x = flank * (goal + (i + 0.5) * width);
-        face(x, side * (l - 0.015), side > 0 ? 0 : Math.PI, width * 0.94);
-        face(x, side * (l + 0.515), side > 0 ? Math.PI : 0, width * 0.94);
+        for (let slot = 0; slot < 3; slot++) {
+          if ((slot + (side === flank ? 2 : 0)) % sponsors.length !== i) continue;
+          const x = flank * (goal + (slot + 0.5) * width);
+          face(x, side * (l - 0.015), side > 0 ? 0 : Math.PI, width * 0.94);
+          face(x, side * (l + 0.515), side > 0 ? Math.PI : 0, width * 0.94);
+        }
       }
     }
     panel.thinInstanceSetBuffer('matrix', new Float32Array(transforms), 16, true);

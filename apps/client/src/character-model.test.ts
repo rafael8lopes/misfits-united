@@ -13,7 +13,7 @@ function player(crest: Crest, keeper = false) {
   const engine = new NullEngine();
   const scene = new Scene(engine);
   const materials = new Materials(scene);
-  const model = new CharacterModel(scene, materials, {
+  const model = new CharacterModel(scene, {
     crest, keeper, bulk: 1, height: 1,
     palette: {
       fabric: materials.flat('player', Color3.White()),
@@ -53,7 +53,7 @@ it.each([false, true])('plants both boots at rest and clears the pitch through a
 });
 
 it('grounds every goal pose, clears gameplay effects and returns to idle after the goal', () => {
-  const { scene, model, engine } = player('bolt');
+  const { scene, model, engine } = player('quiff');
   try {
     const boots = scene.meshes.filter((mesh) => mesh.name === 'boot');
     const running = { ...idle, speed: 10, calling: true, star: true, shield: true, presence: 0 };
@@ -67,10 +67,12 @@ it('grounds every goal pose, clears gameplay effects and returns to idle after t
         expect(Math.abs(clearance - (pose.jump ?? 0))).toBeLessThan(0.03);
       }
       expect(scene.getMeshByName('test-' + expression)?.isEnabled()).toBe(true);
+      expect(scene.getMeshByName('test-goal-prop')?.isEnabled()).toBe(!!move(0).showProp);
       for (const part of ['star', 'call', 'shield', 'normal']) expect(scene.getMeshByName('test-' + part)?.isEnabled()).toBe(false);
     }
     model.update(0, 0, 0, idle, 0);
     expect(scene.getMeshByName('test-normal')?.isEnabled()).toBe(true);
+    expect(scene.getMeshByName('test-goal-prop')?.isEnabled()).toBe(false);
     expect(scene.getMeshByName('test-upset')?.isEnabled()).toBe(false);
     for (const boot of boots) expect(Math.abs(groundClearance(boot))).toBeLessThan(0.025);
   } finally {
@@ -78,17 +80,18 @@ it('grounds every goal pose, clears gameplay effects and returns to idle after t
   }
 });
 
-it('hides the entire player, including the halo, then restores and disposes it', () => {
-  const { scene, model, engine } = player('halo');
+it('hides the entire player, including the bucket hat, then restores and disposes it', () => {
+  const { scene, model, engine } = player('bucket');
   try {
     model.update(0, 0, 0, { ...idle, presence: 0 }, 0);
     expect(scene.meshes.some((mesh) => mesh.isEnabled())).toBe(false);
     model.update(0, 0, 0, { ...idle, presence: 0.3 }, 0);
     const visible = scene.meshes.filter((mesh) => mesh.isEnabled());
-    expect(visible.map((mesh) => mesh.name)).toContain('test-halo');
+    expect(visible.map((mesh) => mesh.name)).toContain('test-head');
     expect(visible.every((mesh) => mesh.visibility === 0.3)).toBe(true);
     model.dispose();
     expect(scene.meshes).toHaveLength(0);
+    expect(scene.materials.map((m) => m.name)).toEqual(['player']);
   } finally {
     engine.dispose();
   }

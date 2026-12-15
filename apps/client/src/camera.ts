@@ -1,4 +1,4 @@
-import { ArcRotateCamera, Scene, Vector3 } from '@babylonjs/core';
+import { ArcRotateCamera, Scene, Vector3 } from './babylon';
 import { CAMERA_ALPHA, CAMERA_BETA, CAMERA_FOV, computeRigPose, smooth } from './camera-rig';
 import type { ViewState } from '@spf/sim';
 

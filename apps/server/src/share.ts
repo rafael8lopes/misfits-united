@@ -7,7 +7,7 @@ const PAGE = process.env['SPF_PAGE_URL'] ?? 'https://super-power-football.pages.
 const CLOUDFLARED = process.env['SPF_CLOUDFLARED'] ?? 'cloudflared';
 
 await createGameServer('local-tunnel').listen(PORT, '127.0.0.1');
-console.log(`Game server running on port ${PORT}. Opening a Cloudflare tunnel...`);
+console.log(`The Loose Screw server running on port ${PORT}. Opening a Cloudflare tunnel...`);
 
 const tunnel = spawn(CLOUDFLARED, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { stdio: ['ignore', 'pipe', 'pipe'] });
 

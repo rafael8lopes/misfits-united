@@ -30,6 +30,7 @@ export function buildHud(status: MatchStatus, self: SelfView, subject: HudSubjec
     down: self.down,
     frozen: self.frozen,
     slot: subject.slot,
+    characterId: subject.characterId,
     characterName: findCharacter(subject.characterId)?.name ?? '',
     orb: self.orb === null ? null : (findPowerUp(self.orb)?.name ?? null),
     signature: subject.signatureId === null ? null : { name: findSignature(subject.signatureId)?.name ?? '', ready: subject.star },

@@ -6,12 +6,13 @@ import {
   MeshBuilder,
   Quaternion,
   Vector3,
+  VertexBuffer,
   type Scene,
   type StandardMaterial,
-} from "@babylonjs/core";
+} from "./babylon";
 import type { StadiumDef } from "@spf/content";
-import { buildNeighbourhood } from "./neighbourhood";
-import { buildConcourse } from "./concourse";
+import { buildNeighbourhood, type FixturePaint } from "./neighbourhood";
+import { buildConcourse, concourseBounds } from "./concourse";
 import { buildPitchside } from "./pitchside";
 import { Materials } from "./materials";
 
@@ -22,31 +23,21 @@ export function buildStadium(
   materials: Materials,
 ): void {
   const { halfWidth: w, halfLength: l, goalDepth } = stadium.arena;
-  const concrete = materials.flat(
-    "precast-concrete",
-    Color3.FromHexString("#aeb5bc"),
-  );
-  const steel = materials.flat(
-    "grandstand-steel",
-    Color3.FromHexString("#26354a"),
-  );
-  const trim = materials.flat("club-gold", Color3.FromHexString("#ffbe43"));
-  const blue = materials.flat(
-    "club-seats",
-    Color3.FromHexString(stadium.standColor),
-  );
-  const white = materials.flat("away-seats", Color3.FromHexString("#e1e9e9"));
-  const coral = materials.flat(
-    "supporter-red",
-    Color3.FromHexString("#ce5850"),
-  );
-  const skin = ["#b77856", "#e7b08a", "#805238"].map((color, i) =>
-    materials.flat("crowd-skin-" + i, Color3.FromHexString(color)),
-  );
-  const lamps = materials.glow("floodlight-lenses", new Color3(1, 0.96, 0.78));
-  const batches = new Map<StandardMaterial, number[]>();
+  const concrete = Color3.FromHexString("#435261");
+  const steel = Color3.FromHexString("#112334");
+  const trim = Color3.FromHexString("#ffbe43");
+  const blue = Color3.FromHexString(stadium.standColor);
+  const white = Color3.FromHexString("#d9be96");
+  const coral = Color3.FromHexString("#ce5850");
+  const skin = ["#b77856", "#e7b08a", "#805238"].map((hex) => Color3.FromHexString(hex));
+  const lamps = materials.glow("floodlight-lenses", new Color3(1, 0.82, 0.38));
+  // A thin-instance batch is culled as a whole. Batch by area and give each
+  // seat or spectator its own colour, so the opposite terraces can stay off the GPU.
+  const { outerX, outerZ } = concourseBounds(stadium.arena);
+  const painted = materials.flat("painted-fixtures", Color3.White());
+  const batches = new Map<string, { material: StandardMaterial; matrices: number[]; colors: number[] }>();
   function box(
-    mat: StandardMaterial,
+    mat: FixturePaint,
     x: number,
     y: number,
     z: number,
@@ -55,17 +46,25 @@ export function buildStadium(
     depth: number,
     tilt = 0,
   ): void {
-    let instances = batches.get(mat);
-    if (!instances) {
-      instances = [];
-      batches.set(mat, instances);
+    // Lamps use emissive materials. Long beams and roads span several areas.
+    const size = Math.abs(x) < outerX && Math.abs(z) < outerZ ? 6 : 24;
+    const sector = !(mat instanceof Color3)
+      ? mat.name
+      : Math.max(width, depth) > size
+        ? "long"
+        : `${size}m-${Math.floor(x / size)},${Math.floor(z / size)}`;
+    let batch = batches.get(sector);
+    if (!batch) {
+      batch = { material: mat instanceof Color3 ? painted : mat, matrices: [], colors: [] };
+      batches.set(sector, batch);
     }
+    if (mat instanceof Color3) batch.colors.push(mat.r, mat.g, mat.b, 1);
     const transform = Matrix.Compose(
       new Vector3(width, height, depth),
       Quaternion.RotationAxis(Vector3.Forward(), tilt),
       new Vector3(x, y, z),
     );
-    instances.push(...transform.asArray());
+    batch.matrices.push(...transform.asArray());
   }
 
   buildPitchside(stadium, scene, materials);
@@ -82,7 +81,7 @@ export function buildStadium(
     for (const side of [-1, 1]) {
       const front = touchline ? w + 4 : l + endApron;
       function fixture(
-        mat: StandardMaterial,
+        mat: FixturePaint,
         along: number,
         out: number,
         y: number,
@@ -107,7 +106,7 @@ export function buildStadium(
             fixture(fabric, along, out, level + 0.13, 0.65, 0.57, 0.16);
             fixture(fabric, along, out + 0.23, level + 0.34, 0.65, 0.13, 0.4);
             const pattern = (seat * 37 + row * 17 + block * 11) % 23;
-            if (pattern < 14) {
+            if (pattern < 18) {
               const shirt = [blue, white, coral, trim, steel][pattern % 5]!;
               fixture(shirt, along, out - 0.05, level + 0.46, 0.44, 0.36, 0.5);
               fixture(
@@ -115,10 +114,67 @@ export function buildStadium(
                 along,
                 out - 0.05,
                 level + 0.84,
-                0.26,
-                0.26,
-                0.26,
+                0.31,
+                0.3,
+                0.32,
               );
+              const cap = [steel, trim, coral, blue][pattern % 4]!;
+              fixture(cap, along, out - 0.04, level + 1.01, 0.36, 0.33, 0.13);
+              fixture(cap, along, out - 0.21, level + 0.98, 0.29, 0.12, 0.045);
+              for (const hand of [-1, 1]) {
+                const raised =
+                  pattern % 3 === 0 || (hand === 1 && pattern % 2 === 1);
+                const y = level + (raised ? 0.78 : 0.49);
+                fixture(
+                  shirt,
+                  along + hand * 0.273,
+                  out - 0.07,
+                  y,
+                  0.13,
+                  0.16,
+                  0.4,
+                );
+                fixture(
+                  skin[pattern % 3]!,
+                  along + hand * 0.273,
+                  out - 0.07,
+                  y + (raised ? 0.24 : -0.2),
+                  0.12,
+                  0.13,
+                  0.14,
+                );
+              }
+              if (pattern % 3 === 0) {
+                fixture(cap, along, out - 0.08, level + 1.13, 0.77, 0.1, 0.16);
+                fixture(
+                  white,
+                  along,
+                  out - 0.14,
+                  level + 1.13,
+                  0.54,
+                  0.04,
+                  0.055,
+                );
+              } else if (pattern % 2 === 1) {
+                fixture(
+                  trim,
+                  along + 0.28,
+                  out - 0.1,
+                  level + 1.14,
+                  0.14,
+                  0.13,
+                  0.2,
+                );
+                fixture(
+                  white,
+                  along + 0.28,
+                  out - 0.1,
+                  level + 1.26,
+                  0.15,
+                  0.14,
+                  0.05,
+                );
+              }
             }
           }
           // Half steps bridge the terrace risers. Gold nosings mark the aisles.
@@ -129,6 +185,31 @@ export function buildStadium(
           }
         }
       }
+      // Bulbs on sagging cable and painted safety stripes along the scrap-metal railing.
+      for (let i = 0; i < blocks; i++) {
+        const start = i * bay - span / 2;
+        fixture(steel, start, 0.04, 1.98, 0.09, 0.11, 3.96);
+        for (let j = 0; j < 24; j++) {
+          const along = start + ((j + 0.5) * bay) / 24;
+          const height = 3.92 - 0.85 * Math.sin((Math.PI * (j + 0.5)) / 24);
+          fixture(steel, along, 0.04, height, bay / 24 + 0.035, 0.05, 0.058);
+          if (j % 2 === 1) {
+            fixture(steel, along, 0.04, height - 0.11, 0.07, 0.07, 0.21);
+            fixture(lamps, along, 0.04, height - 0.25, 0.16, 0.15, 0.21);
+          }
+          fixture(
+            j % 2 ? steel : trim,
+            along,
+            -0.06,
+            0.31,
+            bay / 24,
+            0.15,
+            0.42,
+          );
+        }
+      }
+      fixture(steel, span / 2, 0.04, 1.98, 0.09, 0.11, 3.96);
+
       // Split the rear enclosure around the concourse entrance.
       for (const half of [-1, 1]) {
         fixture(
@@ -146,12 +227,12 @@ export function buildStadium(
 
       // Cover the far grandstand. The camera-side terraces stay open.
       if (touchline && side === -1) {
-        const seam = materials.flat("roof-seams", Color3.FromHexString("#345779"));
-        const glass = materials.flat("roof-glazing", Color3.FromHexString("#97cddd"));
+        const seam = Color3.FromHexString("#a25836");
+        const glass = Color3.FromHexString("#294359");
         const slope = 0.1;
         const roofY = (out: number) => 8.25 - (out - 0.5) * slope;
         // The sheet metal falls towards the rear gutter. All ribs follow its pitch.
-        function panel(mat: StandardMaterial, along: number, out: number, length: number, depth: number, lift: number, thickness: number) {
+        function panel(mat: FixturePaint, along: number, out: number, length: number, depth: number, lift: number, thickness: number) {
           box(mat, -front - out, roofY(out) + lift, along, depth * Math.hypot(1, slope), thickness, length, Math.atan(slope));
         }
         panel(blue, 0, 4.5, span + 1, 8, 0, 0.18);
@@ -234,11 +315,13 @@ export function buildStadium(
     }
   }
 
-  for (const [material, instances] of batches) {
-    const mesh = MeshBuilder.CreateBox(material.name + "-fixtures", {}, scene);
+  for (const [sector, { material, matrices, colors }] of batches) {
+    const mesh = MeshBuilder.CreateBox(sector + "-fixtures", {}, scene);
     mesh.material = material;
     mesh.isPickable = false;
-    mesh.thinInstanceSetBuffer("matrix", new Float32Array(instances), 16, true);
+    mesh.cullingStrategy = Mesh.CULLINGSTRATEGY_STANDARD;
+    mesh.thinInstanceSetBuffer("matrix", new Float32Array(matrices), 16, true);
+    if (colors.length) mesh.thinInstanceSetBuffer(VertexBuffer.ColorInstanceKind, new Float32Array(colors), 4, true);
     mesh.freezeWorldMatrix();
   }
 
@@ -252,9 +335,9 @@ export function buildStadium(
     stadium.name.toUpperCase(),
     null,
     94,
-    "bold 84px sans-serif",
+    "84px Bangers, Impact, sans-serif",
     "#ffce67",
-    "#1d314a",
+    "#09151b",
     true,
   );
   const sign = MeshBuilder.CreatePlane(

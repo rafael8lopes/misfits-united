@@ -1,20 +1,21 @@
-import { Color3, DynamicTexture, Vector3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from '@babylonjs/core';
+import { Color3, DynamicTexture, Vector3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from './babylon';
 import type { CurseEffectId } from '@spf/content';
 import { CURSE, type ActionKind } from '@spf/sim';
 import type { GoalPose } from './goal-reactions';
-import type { Materials } from './materials';
+import { goalProp } from './goal-props';
+import { Materials } from './materials';
 import { playerFace, playerHead } from './player-head';
 import { arm, leg, torso } from './player-kit';
 import { createStarMesh } from './props';
 
-export type Crest = 'none' | 'spikes' | 'bolt' | 'flat' | 'halo' | 'beanie';
+export type Crest = 'none' | 'ponytail' | 'quiff' | 'bouffant' | 'bucket' | 'beanie';
 
 /** Silhouette details for each roster character. The simulation never reads these. */
 export const CREST_BY_CHARACTER: Readonly<Record<string, Crest>> = {
-  volt: 'bolt',
-  brick: 'flat',
-  ember: 'spikes',
-  mist: 'halo',
+  volt: 'quiff',
+  brick: 'bouffant',
+  ember: 'ponytail',
+  mist: 'bucket',
   tundra: 'beanie',
 };
 
@@ -61,7 +62,7 @@ export interface Pose {
 }
 
 const HIP_HEIGHT = 1.04;
-const CELEBRATION_POSE: Pose = {
+export const CELEBRATION_POSE: Pose = {
   speed: 0, action: 'none', charging: false, kicking: false, calling: false, down: false, downLeft: 0,
   frozen: 0, immune: false, shield: false, star: false, curse: null, vomiting: false, presence: 1,
 };
@@ -114,6 +115,7 @@ function bootReach(pitch: number, shin: number, stance: number, foot: number): n
 export class CharacterModel {
   private readonly shirtTexture?: DynamicTexture;
   private readonly root: TransformNode;
+  private readonly materials: Materials;
   private readonly body: TransformNode;
   private readonly upperBody: TransformNode;
   private readonly head: Mesh;
@@ -124,6 +126,7 @@ export class CharacterModel {
   private readonly boots: Mesh[] = [];
   private readonly elbows: TransformNode[] = [];
   private readonly arms: readonly [TransformNode, TransformNode];
+  private readonly prop: Mesh | undefined;
   private readonly shieldBubble: Mesh;
   private readonly starMarker: Mesh;
   private readonly callMarker: Mesh;
@@ -141,12 +144,9 @@ export class CharacterModel {
   private phase = 0;
   private appliedPresence = 1;
 
-  constructor(
-    scene: Scene,
-    private readonly materials: Materials,
-    look: CharacterLook,
-    name: string,
-  ) {
+  constructor(scene: Scene, look: CharacterLook, name: string) {
+    // A decoy can disappear many times during one match. Only the fabric is shared.
+    this.materials = new Materials(scene);
     const { palette, bulk, height } = look;
     this.height = height;
     this.clock = (look.shirtNumber ?? 0) * 0.63;
@@ -184,9 +184,18 @@ export class CharacterModel {
     };
     this.legs = [buildLeg(-1), buildLeg(1)];
     this.arms = [buildArm(-1), buildArm(1)];
+    this.prop = goalProp(look.crest)?.build(name + '-goal-prop', this.elbows[1]!, fabric);
+    if (this.prop) {
+      this.prop.position.set(0, -0.392, 0.023);
+      this.prop.renderOutline = true;
+      this.prop.outlineWidth = 0.009;
+      this.prop.outlineColor = Color3.FromHexString('#101421');
+      this.prop.setEnabled(false);
+      this.register(this.prop);
+    }
     this.register(torso(look).build('torso', this.upperBody, fabric));
 
-    const waist = look.crest === 'halo' || look.crest === 'spikes' ? 0.241 : 0.271;
+    const waist = look.crest === 'bouffant' ? 0.37 : look.crest === 'bucket' || look.crest === 'ponytail' ? 0.241 : 0.295;
     const jersey = MeshBuilder.CreateLathe('jersey', {
       shape: [[1.12, 0], [1.12, 0.307], [1.17, 0.302], [1.28, waist], [1.51, 0.349],
         [1.625, 0.383], [1.701, 0.339], [1.756, 0.161], [1.756, 0]]
@@ -197,7 +206,7 @@ export class CharacterModel {
     jersey.scaling.set(bulk, 1, 0.7);
     this.register(jersey);
     if (look.shirtNumber !== undefined) {
-      this.shirtTexture = this.printNumber(jersey, look.shirtNumber, palette);
+      this.shirtTexture = this.printNumber(jersey, look.shirtNumber, look);
     } else {
       const colors: number[] = [];
       for (let i = 0; i < jersey.getTotalVertices(); i++) colors.push(palette.kit.r, palette.kit.g, palette.kit.b, 1);
@@ -207,7 +216,14 @@ export class CharacterModel {
 
     this.head = playerHead(look).build(name + '-head', this.upperBody, fabric);
     this.head.position.set(0, 2.013, 0.046);
-    this.head.scaling.x = look.crest === 'flat' ? 1.15 : 1;
+    const scale = look.crest === 'bouffant' ? 1.53 : 1.43;
+    this.head.scaling.set(scale, 1.36, scale);
+    // Keep an ink silhouette even when a player turns away from the lamps.
+    for (const mesh of [this.head, jersey]) {
+      mesh.renderOutline = true;
+      mesh.outlineWidth = 0.014;
+      mesh.outlineColor = Color3.FromHexString('#101421');
+    }
     this.register(this.head);
     const face = (expression: keyof typeof this.faces): Mesh => {
       const mesh = playerFace(look, expression).build(name + '-' + expression, this.head, fabric);
@@ -216,15 +232,6 @@ export class CharacterModel {
       return mesh;
     };
     this.faces = { normal: face('normal'), happy: face('happy'), upset: face('upset') };
-    if (look.crest === 'halo') {
-      const halo = MeshBuilder.CreateTorus(name + '-halo', { diameter: 0.69, thickness: 0.053, tessellation: 28 }, scene);
-      halo.parent = this.head;
-      halo.position.y = 0.422;
-      halo.rotation.set(0.15, 0, -0.18);
-      halo.material = materials.glow(name + '-halo', Color3.Lerp(palette.accent, Color3.White(), 0.28));
-      this.register(halo);
-    }
-
     this.shieldBubble = MeshBuilder.CreateSphere(`${name}-shield`, { diameter: 2.6, segments: 16 }, scene);
     this.shieldBubble.parent = this.root;
     this.shieldBubble.position.y = 1.1;
@@ -234,7 +241,7 @@ export class CharacterModel {
 
     this.starMarker = createStarMesh(scene, `${name}-star`, this.materials.glow('star-marker', new Color3(1, 0.85, 0.2)), 0.35);
     this.starMarker.parent = this.root;
-    this.starMarker.position.y = 3.1;
+    this.starMarker.position.y = 3.27;
     this.starMarker.setEnabled(false);
 
     this.callMarker = MeshBuilder.CreateCylinder(
@@ -291,6 +298,12 @@ export class CharacterModel {
     this.root.rotation.y = yaw;
     if (reaction) this.poseReaction(reaction);
     else this.poseBody(pose, dtSeconds);
+    this.prop?.setEnabled(!!reaction?.showProp);
+    if (this.prop && reaction?.showProp) {
+      // Move with the fist while the wrist compensates for the arm swing, keeping the pint upright.
+      const shoulder = this.arms[1].rotation.toQuaternion();
+      this.prop.rotationQuaternion = shoulder.multiply(this.elbows[1]!.rotation.toQuaternion()).conjugateInPlace();
+    }
     this.poseFrozen(pose.frozen);
     this.poseCurse(pose, dtSeconds);
 
@@ -421,8 +434,8 @@ export class CharacterModel {
 
   /** Pivot below the chin so the player can look up during a slide. */
   private positionHead(): void {
-    this.head.position.y = 1.83 + 0.183 * Math.cos(this.head.rotation.x);
-    this.head.position.z = 0.046 + 0.183 * Math.sin(this.head.rotation.x);
+    this.head.position.y = 1.83 + 0.255 * Math.cos(this.head.rotation.x);
+    this.head.position.z = 0.046 + 0.255 * Math.sin(this.head.rotation.x);
   }
 
   /**
@@ -552,10 +565,11 @@ export class CharacterModel {
   dispose(): void {
     this.shirtTexture?.dispose();
     this.root.dispose();
+    this.materials.dispose();
     this.meshes.length = 0;
   }
 
-  private printNumber(jersey: Mesh, number: number, palette: Palette): DynamicTexture {
+  private printNumber(jersey: Mesh, number: number, { palette, crest, keeper }: CharacterLook): DynamicTexture {
     // The lathe wraps U around the torso. Map V by height so the print stays clear of the collar and hem.
     const uv = jersey.getVerticesData('uv');
     const positions = jersey.getVerticesData('position');
@@ -594,15 +608,53 @@ export class CharacterModel {
       ctx.lineTo(x - 32, 192);
       ctx.fill();
     }
+    // Tailor the front of the kit while keeping the team colour and back number visible.
+    const bib = (x: number, y: number, w: number, h: number, colour: string) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x, y, w, h);
+    };
+    if (crest === 'bouffant') {
+      for (let row = 0; row < 9; row++)
+        for (let col = 0; col < 16; col++) {
+          const x = col * 64 + (row % 2) * 30;
+          const y = row * 60;
+          ctx.fillStyle = '#402019';
+          ctx.beginPath();
+          ctx.arc(x, y, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffa822';
+          ctx.beginPath();
+          ctx.arc(x + 5, y, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+    } else if (crest === 'ponytail' || crest === 'beanie') {
+      const colour = crest === 'ponytail' ? '#fff1cb' : '#224275';
+      bib(117, 192, 278, 320, colour);
+      for (const x of [126, 350]) {
+        bib(x, 0, 36, 205, colour);
+        bib(x, 179, 36, 33, '#f3b428');
+      }
+    } else if (keeper || crest === 'quiff') {
+      ctx.fillStyle = keeper ? '#fff5ce' : '#ffb500';
+      ctx.beginPath();
+      ctx.moveTo(96, 0);
+      ctx.lineTo(256, 210);
+      ctx.lineTo(416, 0);
+      ctx.fill();
+      bib(242, 0, 28, 150, keeper ? '#0c1820' : '#fff0bb');
+    }
     ctx.strokeStyle = '#142130';
     ctx.fillStyle = '#ffffff';
     const digits = String(number);
     // Front at a quarter turn, back at three quarters.
-    for (const [x, size] of [[256, 272], [768, 364]] as const) {
-      ctx.font = '900 ' + size + 'px Arial, sans-serif';
+    for (const [x, size] of [
+      [256, 194],
+      [768, 364],
+    ] as const) {
+      ctx.font = size + 'px Bangers, Impact, sans-serif';
       ctx.lineWidth = size * 0.085;
       const width = Math.min(ctx.measureText(digits).width, size * 0.76);
-      const baseline = 240 + size * 0.35;
+      const baseline = (x === 256 ? 316 : 240) + size * 0.35;
       ctx.strokeText(digits, x - width / 2, baseline, width);
       ctx.fillText(digits, x - width / 2, baseline, width);
     }

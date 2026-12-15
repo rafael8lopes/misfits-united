@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, MeshBuilder, type Scene } from '@babylonjs/core';
+import { Color3, DynamicTexture, MeshBuilder, type Scene } from './babylon';
 import type { ArenaConfig } from '@spf/sim';
 import { Materials } from './materials';
 
@@ -21,18 +21,18 @@ export function buildConcourse(arena: ArenaConfig, scene: Scene, materials: Mate
   };
 
   // Stagger the joints and vary individual precast slabs.
-  ctx.fillStyle = '#60656a';
+  ctx.fillStyle = '#28333b';
   ctx.fillRect(-outerX, -outerZ, outerX * 2, outerZ * 2);
   for (let row = 0; row * 1.15 < outerZ * 2; row++) {
     for (let x = -outerX - (row % 2) * 1.1; x < outerX; x += 2.2) {
-      const grey = 122 + Math.floor(random() * 12);
+      const grey = 57 + Math.floor(random() * 12);
       ctx.fillStyle = `rgb(${grey},${grey + 3},${grey + 5})`;
       ctx.fillRect(x, -outerZ + row * 1.15, 2.16, 1.11);
     }
   }
 
   // A darker service apron separates the boards from the public walkways.
-  ctx.fillStyle = '#606770';
+  ctx.fillStyle = '#1c252c';
   ctx.fillRect(-w - 3.8, -l - goalDepth - 2.3, (w + 3.8) * 2, (l + goalDepth + 2.3) * 2);
   for (let i = 0; i < 70000; i++) {
     ctx.fillStyle = i % 2 ? 'rgba(230,225,209,0.12)' : 'rgba(20,25,32,0.14)';
@@ -45,12 +45,12 @@ export function buildConcourse(arena: ArenaConfig, scene: Scene, materials: Mate
     const panel = length / count;
     for (let i = 0; i < count; i++) {
       const start = i * panel - length / 2;
-      const grey = 87 + Math.floor(random() * 10);
+      const grey = 44 + Math.floor(random() * 10);
       ctx.fillStyle = `rgb(${grey},${grey + 7},${grey + 16})`;
       ctx.fillRect(start, 0, panel, depth);
-      ctx.fillStyle = '#434b55';
+      ctx.fillStyle = '#1b2933';
       ctx.fillRect(start, 0, 0.048, depth);
-      ctx.fillStyle = '#77808a';
+      ctx.fillStyle = '#414856';
       ctx.fillRect(start + 0.05, 0, 0.035, depth);
       for (let fleck = 0; fleck < 430; fleck++) {
         ctx.fillStyle = fleck % 2 ? 'rgba(220,221,205,0.19)' : 'rgba(20,25,35,0.22)';

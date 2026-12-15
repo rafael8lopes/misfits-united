@@ -1,3 +1,4 @@
+import { Icon, portraits } from './Art';
 import { useRef, useState } from 'react';
 import { audio, defaults, type Settings } from '../audio/mixer';
 
@@ -10,11 +11,18 @@ export function AudioSettings() {
   }
   return (
     <>
-      <button onClick={() => dialog.current?.showModal()}>Sound{settings.muted ? ' · Off' : ''}</button>
+      <button className="dark" onClick={() => dialog.current?.showModal()}>
+        <Icon name={settings.muted ? 'mute' : 'sound'} />
+        Sound{settings.muted ? ' · Off' : ''}
+      </button>
       <dialog ref={dialog} aria-label="Sound settings" onClose={() => audio.endPreview()}>
-        <h2>Sound</h2>
+        <h2>
+          Sound
+          <img src={portraits.volt} alt="" />
+        </h2>
         <label>
-          <input type="checkbox" checked={settings.muted} onChange={(e) => update({ ...settings, muted: e.target.checked })} /> Mute all
+          <input type="checkbox" checked={settings.muted} onChange={(e) => update({ ...settings, muted: e.target.checked })} /> Mute
+          all
         </label>
         {Object.keys(defaults).map((k) => {
           const key = k as keyof Settings;
@@ -38,7 +46,7 @@ export function AudioSettings() {
             </label>
           );
         })}
-        <p>Players and the announcer speak English. Set any volume to zero to turn it off.</p>
+        <p>Voices are in English. Slide any channel to zero to mute it.</p>
         <button onClick={() => update({ ...defaults })}>Reset</button>{' '}
         <button className="primary" onClick={() => dialog.current?.close()}>
           Done

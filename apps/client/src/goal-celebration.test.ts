@@ -1,4 +1,5 @@
 import { NullEngine, Scene } from '@babylonjs/core';
+import { CHARACTERS } from '@spf/content';
 import { captureLooks, captureView, MATCH, Simulation, TICK_RATE, type GoalView } from '@spf/sim';
 import { expect, it } from 'vitest';
 import { createCamera } from './camera';
@@ -10,6 +11,17 @@ const sim = new Simulation({ seed: 1 });
 const looks = captureLooks(sim);
 const { players } = captureView(sim);
 const goal: GoalView = { team: 1, scorerId: 7, tick: 601, elapsedTicks: 0 };
+
+it('gives each regular a distinct scoring dance, with the same occasional chicken hop', () => {
+  const choices = CHARACTERS.map(({ id }) => {
+    const player = { team: goal.team, characterId: id };
+    const moves = Array.from({ length: 64 }, (_, tick) => chooseReactions({ ...goal, scorerId: 0, tick }, [player])[0]!.move);
+    return new Set(moves);
+  });
+  for (const moves of choices) expect(moves.size).toBe(2);
+  expect(new Set(choices.flatMap((moves) => [...moves])).size).toBe(CHARACTERS.length + 1);
+  expect(CELEBRATIONS.filter((move) => choices.every((moves) => moves.has(move)))).toHaveLength(1);
+});
 
 it('picks from the right list per player and preserves the picks across a reconnect', () => {
   const picks = chooseReactions(goal, looks);

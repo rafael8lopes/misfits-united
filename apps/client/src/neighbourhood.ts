@@ -1,10 +1,12 @@
-import { Color3, Matrix, MeshBuilder, Quaternion, type Scene, type StandardMaterial, Vector3 } from '@babylonjs/core';
+import { Color3, Matrix, MeshBuilder, Quaternion, type Scene, type StandardMaterial, Vector3 } from './babylon';
 import type { ArenaConfig } from '@spf/sim';
 import { concourseBounds } from './concourse';
 import type { Materials } from './materials';
 
+export type FixturePaint = Color3 | StandardMaterial;
+
 type Box = (
-  material: StandardMaterial,
+  material: FixturePaint,
   x: number,
   y: number,
   z: number,
@@ -16,18 +18,19 @@ type Box = (
 export function buildNeighbourhood(arena: ArenaConfig, scene: Scene, materials: Materials, box: Box): void {
   const { outerX, outerZ } = concourseBounds(arena);
   const paint = (name: string, hex: string) => materials.flat(name, Color3.FromHexString(hex));
-  const grass = paint('park-grass', '#78975c');
-  const shadow = paint('tree-shade', '#53764e');
-  const bark = paint('tree-bark', '#765340');
-  const leaves = ['#39765a', '#689447', '#498359'].map((hex, i) => paint('foliage-' + i, hex));
-  const asphalt = paint('asphalt', '#535960');
-  const curb = paint('limestone', '#c0b9a8');
-  const iron = paint('railings', '#344454');
-  const glass = paint('windows', '#527387');
-  const ivory = paint('road-paint', '#ede9d8');
-  const clay = paint('terracotta', '#b96649');
-  const ochre = paint('ochre', '#dda951');
-  const blue = paint('coach-blue', '#396a9c');
+  const grass = paint('park-grass', '#10202b');
+  const shadow = paint('tree-shade', '#131f2f');
+  const bark = Color3.FromHexString('#765340');
+  const leaves = ['#1a3940', '#1b3039', '#263548'].map((hex, i) => paint('foliage-' + i, hex));
+  const asphalt = Color3.FromHexString('#27323a');
+  const curb = Color3.FromHexString('#52535b');
+  const iron = Color3.FromHexString('#344454');
+  const glass = Color3.FromHexString('#142632');
+  const ivory = Color3.FromHexString('#b59165');
+  const clay = Color3.FromHexString('#6c322e');
+  const ochre = Color3.FromHexString('#b16a29');
+  const blue = Color3.FromHexString('#396a9c');
+  const bulb = materials.glow('pub-windows', Color3.FromHexString('#ffbc4c'));
   const colors = [clay, ivory, blue, ochre, iron];
   const shadows: number[] = [];
   const crowns = leaves.map(() => [] as number[]);
@@ -46,7 +49,7 @@ export function buildNeighbourhood(arena: ArenaConfig, scene: Scene, materials: 
         return lateral ? new Vector3(radius, y, along) : new Vector3(along, y, radius);
       };
       function block(
-        mat: StandardMaterial,
+        mat: FixturePaint,
         along: number,
         out: number,
         y: number,
@@ -98,7 +101,24 @@ export function buildNeighbourhood(arena: ArenaConfig, scene: Scene, materials: 
         }
         for (let d = 9; d < extent + 11; d += 7) {
           tree(sign * d, 2.9, 3.7 + (d % 3) * 0.58, d);
-          block(shadow, sign * d, 1.12, 0.39, 5.8, 1.05, 1);
+          block(shadow.diffuseColor, sign * d, 1.12, 0.39, 5.8, 1.05, 1);
+        }
+        // Wrecks stacked three high along the yard, with crooked roofs and exposed hubs.
+        for (let stack = 0; stack < 4; stack++) {
+          const along = sign * (6 + stack * 4.9);
+          for (let row = 0; row < 3 + (stack % 2); row++) {
+            const offset = along + Math.sin(row + stack) * 0.39;
+            const y = row * 1.45 + 0.53;
+            const paint = colors[(row * 2 + stack) % colors.length]!;
+            block(paint, offset, 5, y, 4.14, 1.9, 0.7);
+            block(glass, offset + 0.13, 5, y + 0.59, 2.38, 1.73, 0.54);
+            block(paint, offset + 0.1, 5, y + 0.88, 2.49, 1.78, 0.11);
+            block(paint, offset, 5, y + 0.59, 0.15, 1.8, 0.54);
+            for (const axle of [-1, 1]) {
+              block(iron, offset + axle * 1.29, 4.1, y - 0.16, 0.7, 0.31, 0.64);
+              block(curb, offset + axle * 1.29, 3.92, y - 0.16, 0.34, 0.07, 0.32);
+            }
+          }
         }
         // Parked cars face the perimeter. A through lane runs behind them.
         const bays = Math.floor((extent - 7) / 3);
@@ -152,7 +172,7 @@ export function buildNeighbourhood(arena: ArenaConfig, scene: Scene, materials: 
         block(iron, along + 2, 36, height + 0.55, 2, 2, 0.75);
         for (let floor = 0; floor < floors; floor++) {
           for (const offset of [-3, 0, 3]) {
-            block(glass, along + offset, 31, floor * 3 + 1.46, 1.75, 0.12, 1.62);
+            block((floor + i + offset) % 3 ? glass : bulb, along + offset, 31, floor * 3 + 1.46, 1.75, 0.12, 1.62);
             block(glass, along, 36 + offset, floor * 3 + 1.46, 10.1, 1.7, 1.62);
           }
         }
@@ -168,7 +188,8 @@ export function buildNeighbourhood(arena: ArenaConfig, scene: Scene, materials: 
     }
   }
 
-  const shadeMesh = MeshBuilder.CreateCylinder('tree-shadows', { diameter: 1, height: 1, tessellation: 12 }, scene);
+  const shadeMesh = MeshBuilder.CreateDisc('tree-shadows', { radius: 0.5, tessellation: 12 }, scene);
+  shadeMesh.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2));
   shadeMesh.material = shadow;
   shadeMesh.isPickable = false;
   shadeMesh.thinInstanceSetBuffer('matrix', new Float32Array(shadows), 16, true);

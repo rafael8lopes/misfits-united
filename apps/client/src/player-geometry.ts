@@ -1,4 +1,4 @@
-import { Mesh, Vector3, VertexData, type Color3, type TransformNode, type StandardMaterial } from '@babylonjs/core';
+import { Mesh, Vector3, VertexData, type Color3, type TransformNode, type StandardMaterial } from './babylon';
 
 type Point = [x: number, y: number, z: number];
 type Ring = [height: number, widthRadius: number, depthRadius?: number, forward?: number, sideways?: number];
@@ -21,6 +21,22 @@ export class PlayerPart {
       [h * 0.65, w * 0.76, d * 0.76], [h, 0]], 10, (u, v, t) => {
       this.positions.push(x + u * c - v * s, y + u * s + v * c, z + t);
     });
+  }
+
+  /** A vertical ring, baked into the same mesh as the ear. */
+  hoop(color: Color3, [x, y, z]: Point, radius: number, gauge: number): void {
+    this.surface(
+      color,
+      [
+        [-gauge, radius],
+        [0, radius + gauge],
+        [gauge, radius],
+        [0, radius - gauge],
+        [-gauge, radius],
+      ],
+      16,
+      (u, v, t) => this.positions.push(x + u, y + t, z - v),
+    );
   }
 
   /** A swept, pointed lock of hair. Offset its widest section to give the tip a bend. */
@@ -70,6 +86,16 @@ export class PlayerPart {
     data.colors = this.colors;
     data.normals = [];
     VertexData.ComputeNormals(this.positions, this.indices, data.normals);
+    // Two bands of baked ink under brows, sleeves and hems. Vertex colour keeps this
+    // independent of the renderer and adds no passes to the articulated meshes.
+    for (let i = 0; i < this.colors.length / 4; i++) {
+      const up = data.normals[i * 3 + 1]!;
+      const band = up < -0.22 ? 0.69 : up > 0.56 ? 1.08 : 1;
+      for (let channel = 0; channel < 3; channel++) {
+        const at = i * 4 + channel;
+        this.colors[at] = Math.min(1, this.colors[at]! * band);
+      }
+    }
     data.applyToMesh(mesh);
     mesh.material = material;
     mesh.parent = parent;

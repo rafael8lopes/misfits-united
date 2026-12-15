@@ -1,8 +1,8 @@
-import { Color3, DynamicTexture, Mesh, MeshBuilder, type Scene } from '@babylonjs/core';
+import { Color3, DynamicTexture, Mesh, MeshBuilder, type Scene } from './babylon';
 import type { Materials } from './materials';
 
 const TEXTURE_HEIGHT = 96;
-const FONT = `bold 60px system-ui, sans-serif`;
+const FONT = `800 64px Barlow, system-ui, sans-serif`;
 const PADDING = 24;
 /** Text baseline that centres a 60px font in the texture. */
 const BASELINE = 70;
@@ -27,10 +27,14 @@ export class Nameplate {
     const context = this.texture.getContext();
     context.clearRect(0, 0, width, TEXTURE_HEIGHT);
     context.font = FONT;
-    context.lineWidth = 8;
-    context.strokeStyle = 'black';
-    context.strokeText(name, PADDING, BASELINE);
-    context.fillStyle = colour.toHexString();
+    context.fillStyle = '#06151b';
+    context.beginPath();
+    context.moveTo(12, 0);
+    context.lineTo(width, 0);
+    context.lineTo(width - 12, TEXTURE_HEIGHT);
+    context.lineTo(0, TEXTURE_HEIGHT);
+    context.fill();
+    context.fillStyle = Color3.Lerp(colour, Color3.White(), 0.35).toHexString();
     context.fillText(name, PADDING, BASELINE);
     this.texture.update();
 

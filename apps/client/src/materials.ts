@@ -1,4 +1,4 @@
-import { Color3, StandardMaterial, type Scene } from '@babylonjs/core';
+import { Color3, StandardMaterial, type Scene } from './babylon';
 
 /** Owns the materials a view creates, so they are shared between meshes and disposed once with the view. */
 export class Materials {

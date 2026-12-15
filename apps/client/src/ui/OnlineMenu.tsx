@@ -1,87 +1,97 @@
 import { NICKNAME_MAX_LENGTH } from '@spf/protocol';
 import { useState } from 'react';
-import type { Online } from '../online';
-import { isRoomCode, roomFromSearch } from '../server-url';
+import type { Launch } from '../runtime';
+import { isRoomCode, pageServer, roomFromSearch } from '../server-url';
 import { useGame } from '../store';
+import { Back } from './Home';
+import { Icon } from './Art';
 
 const NICKNAME_KEY = 'spf.nickname';
 
-/** Create a room, or join a friend's with its code. */
-export function OnlineMenu({ online }: { online: Online }) {
-  const { connecting, error } = useGame((state) => state.online);
-  const setScreen = useGame((state) => state.setScreen);
-  const [nickname, setNickname] = useState(() => window.localStorage.getItem(NICKNAME_KEY) ?? '');
-  const [code, setCode] = useState(() => roomFromSearch(window.location.search) ?? '');
-  const server = online.server();
+function lastNickname() {
+  try {
+    return window.localStorage.getItem(NICKNAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
 
+export function OnlineMenu({ launch }: { launch: Launch }) {
+  const { connecting, error } = useGame((state) => state.online);
+  const [nickname, setNickname] = useState(lastNickname);
+  const [code, setCode] = useState(() => roomFromSearch(window.location.search) ?? '');
+  const server = pageServer();
   const ready = nickname.trim().length > 0 && !connecting && server.url !== null;
-  const remember = (): void => window.localStorage.setItem(NICKNAME_KEY, nickname.trim());
+  function connect(join: boolean) {
+    if (!ready || (join && !isRoomCode(code))) return;
+    try {
+      window.localStorage.setItem(NICKNAME_KEY, nickname.trim());
+    } catch {
+      /* Private sessions can still play. */
+    }
+    launch(({ online }) => {
+      if (join) void online.join(code, nickname);
+      else void online.create(nickname);
+    });
+  }
 
   return (
-    <div className="screen menu" data-testid="online-menu">
-      <h1>Play with friends</h1>
-      <p className="tagline">Make a room and share its code, or join one.</p>
-
-      <section>
-        <h2>Your nickname</h2>
-        <input
-          className="field"
-          aria-label="Nickname"
-          value={nickname}
-          maxLength={NICKNAME_MAX_LENGTH}
-          placeholder="Nickname"
-          onChange={(event) => setNickname(event.target.value)}
-        />
-      </section>
-
-      <section>
-        <h2>Make a room</h2>
-        <button
-          className="primary"
-          disabled={!ready}
-          onClick={() => {
-            remember();
-            void online.create(nickname);
+    <main className="screen online" data-testid="online-menu">
+      <Back disabled={connecting} />
+      <div className="ticket">
+        <h1>Play with friends</h1>
+        <form
+          className="paper"
+          onSubmit={(event) => {
+            event.preventDefault();
+            connect(code.length !== 0);
           }}
         >
-          Create room
-        </button>
-      </section>
-
-      <section>
-        <h2>Join a room</h2>
-        <div className="row">
+          <label htmlFor="nickname">Your nickname</label>
           <input
-            className="field code"
-            aria-label="Room code"
-            value={code}
-            maxLength={4}
-            placeholder="CODE"
-            autoCapitalize="characters"
-            onChange={(event) => setCode(event.target.value.toUpperCase())}
+            id="nickname"
+            className="field"
+            aria-label="Nickname"
+            value={nickname}
+            maxLength={NICKNAME_MAX_LENGTH}
+            placeholder="Name on the guest list"
+            disabled={connecting}
+            onChange={(event) => setNickname(event.target.value)}
           />
           <button
-            disabled={!ready || !isRoomCode(code)}
-            onClick={() => {
-              remember();
-              void online.join(code, nickname);
-            }}
+            className={code ? '' : 'primary'}
+            type={code ? 'button' : 'submit'}
+            disabled={!ready}
+            onClick={code ? () => connect(false) : undefined}
           >
-            Join
+            <Icon name="friends" />
+            Create room
           </button>
-        </div>
-      </section>
-
-      {(error ?? server.error) && (
-        <p className="error" role="alert">
-          {error ?? server.error}
-        </p>
-      )}
-      <p className="hint">{server.url ? `Server: ${server.url}` : 'No server'}</p>
-
-      <button onClick={() => setScreen('menu')} disabled={connecting}>
-        Back
-      </button>
-    </div>
+          <div className="divider">or join a room</div>
+          <div className="row">
+            <input
+              className="field code"
+              aria-label="Room code"
+              value={code}
+              maxLength={4}
+              placeholder="CODE"
+              autoCapitalize="characters"
+              disabled={connecting}
+              onChange={(event) => setCode(event.target.value.trim().toUpperCase())}
+            />
+            <button type={code ? 'submit' : 'button'} className={code ? 'primary' : 'dark'} disabled={!ready || !isRoomCode(code)}>
+              Join
+              <Icon name="next" />
+            </button>
+          </div>
+          {connecting && <p role="status">Connecting…</p>}
+          {(error ?? server.error) && (
+            <p className="error" role="alert">
+              {error ?? server.error}
+            </p>
+          )}
+        </form>
+      </div>
+    </main>
   );
 }

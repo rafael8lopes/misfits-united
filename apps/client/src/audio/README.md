@@ -1,4 +1,4 @@
-# Super Power Football audio
+# The Loose Screw audio
 
 [Listen to a 21-second preview](../../../../assets/audio-preview.mp3) captured from the browser mixer with a scripted selection, kick-off, power, crossbar and goal sequence.
 
@@ -30,12 +30,12 @@ The 121 player and 43 announcer clips are original English lines rendered offlin
 
 | Role | Voice blend | Example |
 | --- | --- | --- |
-| Volt | Puck and Fenrir | “Down the line!” |
-| Brick | Onyx and Michael | “I’ve got your back!” |
-| Ember | Kore and Heart | “Here comes the heat!” |
-| Mist | Emma and Alice | “Which one’s me?” |
-| Tundra | Bella and Sarah | “Nothing gets past me!” |
-| Keeper | Lewis and George | “Keeper’s ball!” |
+| Disco Ron | Fable and George | “Hold my pint!” |
+| Big Rita | Emma and Alice | “Deal me in!” |
+| Pepper | Kore and Heart | “Extra spicy!” |
+| Ash | Puck and Fenrir | “Which one’s me?” |
+| Frosty | Onyx and Michael | “Last orders!” |
+| Bouncer | Lewis and George | “You’re barred!” |
 | Announcer | George and Fable | “All square again!” |
 
 ## Editing the banks

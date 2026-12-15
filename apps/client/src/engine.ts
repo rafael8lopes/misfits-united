@@ -1,4 +1,4 @@
-import { AbstractEngine, Engine, WebGPUEngine } from '@babylonjs/core';
+import { type AbstractEngine, Engine } from './babylon';
 
 export interface CreatedEngine {
   engine: AbstractEngine;
@@ -8,11 +8,14 @@ export interface CreatedEngine {
 
 /** WebGL 2 is the supported path; WebGPU is opt-in and falls back to WebGL 2 if it fails. */
 export async function createEngine(canvas: HTMLCanvasElement, preferWebGPU: boolean): Promise<CreatedEngine> {
-  if (preferWebGPU && (await WebGPUEngine.IsSupportedAsync)) {
+  if (preferWebGPU) {
     try {
-      const engine = new WebGPUEngine(canvas, { antialias: true, adaptToDeviceRatio: true });
-      await engine.initAsync();
-      return { engine, renderer: 'webgpu' };
+      const { WebGPUEngine } = await import('@babylonjs/core/Engines/webgpuEngine');
+      if (await WebGPUEngine.IsSupportedAsync) {
+        const engine = new WebGPUEngine(canvas, { antialias: true, adaptToDeviceRatio: true });
+        await engine.initAsync();
+        return { engine, renderer: 'webgpu' };
+      }
     } catch (error) {
       console.warn('WebGPU failed to initialise, falling back to WebGL 2', error);
     }

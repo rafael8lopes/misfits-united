@@ -11,7 +11,7 @@ export function devServersEnabled(dev: boolean, flag: string | undefined): boole
 
 export interface ServerSource {
   readonly allowDevServers: boolean;
-  /** The page's query string. A host's share link carries `?server=wss://…&room=CODE`. */
+  /** Shared links carry ?room=CODE and may include a development server. */
   readonly search: string;
   /** The page's host name. */
   readonly hostname: string;
@@ -20,6 +20,16 @@ export interface ServerSource {
 }
 
 export type ServerChoice = { readonly url: string; readonly error?: undefined } | { readonly url: null; readonly error: string };
+
+/** The join form can check the link before the renderer and network client finish loading. */
+export function pageServer(): ServerChoice {
+  return chooseServer({
+    allowDevServers: devServersEnabled(import.meta.env.DEV, import.meta.env.VITE_ALLOW_DEV_SERVERS),
+    search: window.location.search,
+    hostname: window.location.hostname,
+    configured: import.meta.env.VITE_SERVER_URL,
+  });
+}
 
 /** Only development pages support friend-hosted tunnels and local servers. */
 export function chooseServer({ allowDevServers, search, hostname, configured }: ServerSource): ServerChoice {
@@ -72,7 +82,8 @@ export function isRoomCode(code: string): boolean {
 /** The link a host sends to friends. */
 export function shareLink(page: Location, server: string, code: string): string {
   const link = new URL(page.pathname, page.origin);
-  link.searchParams.set('server', server);
+  // Official pages already know where to connect. Only development rooms need a server in the invite.
+  if (server !== OFFICIAL_SERVER) link.searchParams.set('server', server);
   link.searchParams.set('room', code);
   return link.toString();
 }

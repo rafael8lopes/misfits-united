@@ -1,8 +1,8 @@
-# Super Power Football — Plan
+# The Loose Screw — Plan
 
-A fast, arcade-style 5v5 browser football game with stylized characters, super powers and online play. Inspired by the feel of arcade football games such as Mario Strikers, with entirely original characters, branding and assets.
+A five-a-side arcade football game in the scrapyard behind The Loose Screw. Five adult pub regulars have distinct stats, powers, voices and comic portraits. Play offline against bots or invite friends to a room. See the [art direction](docs/art-direction.md).
 
-Status: **M0–M4 are built and have been played with a friend.** M4f (prediction) is skipped. v1 is M0–M4 plus the finish line in 5.5; M6 has a default stadium preset. The remaining M5–M8 work covers art, stadiums, accounts and launch. What was built and the choices made while building it are in [docs/status.md](docs/status.md).
+**M0–M4 are built and have been played with a friend.** M4f (prediction) is skipped. M5 menus and art are implemented and await a first-time player test. M6 has a default stadium preset. Remaining work includes the v1 finish line in 5.5, stadiums, accounts and launch. See the [build log](docs/status.md).
 
 ## 1. Goals and non-goals
 
@@ -38,10 +38,10 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 | A6 | UI framework | React. |
 | A7 | Accounts | Guests play offline and in friends rooms. Ranked and public matchmaking need an account, from M7. |
 | A8 | Positions | A position is a formation slot (for example one defender, two midfielders, one striker). It sets the bots' zones and roles and the human's starting spot. Offline, the player chooses it in the menu, which is also the "swap with a bot" flow. Online, the player picks a slot in the lobby (A22), so a swap-request flow is not needed in friends rooms. |
-| A9 | Goalkeeper | Always a bot-controlled generic keeper, not from the roster. Humans play only the four outfield slots. A human keeper is a future feature. |
+| A9 | Goalkeeper | Always a bot-controlled generic keeper, not from the roster. Humans play only the four outfield slots. |
 | A10 | Physics | A custom deterministic solver behind the `PhysicsWorld` interface is the default. Havok is added only if there is a clear need. M1 spike verdict: keep the custom solver (Havok cannot restore state from a snapshot; details in [docs/status.md](docs/status.md)). |
 | A11 | Renderer | WebGL 2 is the supported and tested path through v1. WebGPU stays in the code as opt-in (`?renderer=webgpu`), is not tested in CI, and becomes the default only after a dedicated pass. |
-| A12 | First release | v1 is M0–M4 plus the finish line (5.5): offline against bots, five characters, five orb power-ups, five signature powers, online friends rooms, placeholder or free art. M0–M3 shipped first as the offline friends build. |
+| A12 | First release | v1 is M0–M4 plus the finish line (5.5): offline against bots, five characters, five orb power-ups, five signature powers, online friends rooms and original pub artwork. M0–M3 shipped first as the offline friends build. |
 | A13 | Ball possession | Sticky possession. A character that touches a loose ball takes it automatically and holds it, attached in front of them, until they pass, shoot, or an opponent tackles it away. A loose ball has no owner. |
 | A14 | Bots | Each bot is a role-based state machine (hold formation zone, chase the ball if the closest teammate, carry and pass or shoot, press and tackle by range) with seeded noise. **One difficulty in v1.** Easy and hard are post-v1 and only change reaction delay and aim error. Utility scoring can replace the state machine behind the same command interface. |
 | A15 | Power-up holding | One orb slot (E) and one star slot (F) per character. A second orb replaces the held one. Timed effects of the same type refresh and never stack; different types run together. Taking damage or being knocked down cancels invisibility only. |
@@ -64,7 +64,7 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 - Match length is 3, 4 or 5 minutes, chosen before the match. A draw goes to golden goal: sudden death for at most 60 seconds, then the match ends as a draw.
 - The pitch is enclosed by boards, so the ball never goes out of play and play cannot stall. There are no fouls and no offside.
 - After a goal there is a celebration of about 3 seconds with the clock stopped, then everyone resets to formation and the conceding team kicks off. The clock keeps running during knockdowns. Pause is offline only. Instant replays and shoot-outs are post-v1.
-- v1 has no AFK detection. Online, the host can kick a member from the lobby or end the match.
+- v1 has no AFK detection.
 
 ### 3.2 Attributes
 
@@ -80,8 +80,8 @@ Each character spends a fixed point budget across five attributes, so no charact
 
 ### 3.3 Abilities available to every character
 
-- **Shots:** tap shot, charged shot, and a full-charge power shot that can knock back the keeper. A curved shot (steer while charging) is post-v1.
-- **Passes:** Aim toward a teammate and press J. A defender in the passing lane triggers a lob automatically. Clear lanes get a ground pass. A through ball is post-v1.
+- **Shots:** tap shot, charged shot, and a full-charge power shot that can knock back the keeper.
+- **Passes:** Aim toward a teammate and press J. A defender in the passing lane triggers a lob automatically. Clear lanes get a ground pass.
 - **Tackles:** standing tackle (short range, quick recovery), slide tackle (long range, slow recovery). Contact decides the outcome (A18): touching the ball first steals it with no damage; hitting the player damages both, and the weaker side (strength plus a seeded roll) is knocked out for about 3 seconds while the stronger one stumbles for about 0.5 seconds. The ball stays loose and playable.
 
 ### 3.4 Power-ups (orb pickup)
@@ -103,18 +103,18 @@ An orb spawns every 10 seconds at a seeded random position outside the goal area
 
 A star spawns every 20 seconds (A17) and uses a distinct model, colour and sound. The character who collects it can fire their signature power once.
 
-Starting roster (names and powers are placeholders to be replaced during art direction):
+The regulars at The Loose Screw each have a signature power.
 
 | Character | Archetype | Signature power |
 |---|---|---|
-| Volt | Speedster | Lightning Dash: instant dash that passes through opponents |
-| Brick | Tank | Quake Stomp: radial knockdown |
-| Ember | Striker | Meteor Shot: flaming shot that pushes the keeper back |
-| Mist | Playmaker | Mirror Images: decoy clones that run with a fake ball |
-| Tundra | Defender | Ice Wall: temporary barrier across part of the pitch |
+| Disco Ron | Dancer | Disco Dash carries Ron through opponents |
+| Big Rita | Tank | Full House knocks nearby opponents down |
+| Pepper | Striker | Hot Sauce fires a flaming shot that pushes the keeper back |
+| Ash | Speedster | Secondhand Smoke sends two doubles ahead with fake balls |
+| Frosty | Defender | Last Orders raises an ice wall across the pitch |
 | Gizmo | Trickster | Magnet Glove: pulls the ball from range (post-v1) |
 
-A team is four different outfield characters plus a generic bot goalkeeper (A9). v1 has five characters (Volt, Brick, Ember, Mist and Tundra, each with their signature power); Gizmo is the sixth, added later. A team picks four of the five.
+A team is four different outfield characters plus a generic bot goalkeeper (A9). v1 has five characters (Disco Ron, Big Rita, Pepper, Ash and Frosty, each with their signature power); Gizmo is the sixth, added later. A team picks four of the five.
 
 ### 3.6 Controls (keyboard)
 
@@ -140,7 +140,7 @@ A stadium is a validated data file, not code. Customizable fields:
 - Theme: skybox, lighting, time of day, weather, crowd and banner colours.
 - Pickup spawn rates.
 
-Club Ground is the default preset. Its arena dimensions drive both physics and rendering, and its stand colour is part of the preset.
+The Loose Screw Yard is the default preset. Its arena dimensions drive both physics and rendering, and its stand colour is part of the preset.
 
 - [ ] **M6 — Stadium selection.** Add two more presets and a pre-match picker for local players and online hosts. Carry the selected stadium ID into the match, share it with guests and reuse it for rematches.
 
@@ -168,7 +168,7 @@ Three preset stadiums ship with M6. A stadium editor screen lets players save th
 | UI | React with a small store (Zustand) | DOM overlay on the canvas |
 | Multiplayer | Colyseus on Node.js | Server is authoritative |
 | Backend | Supabase (M7) | Auth, Postgres with row-level security |
-| Assets | Blender to glTF (`.glb`), Mixamo animations | One shared skeleton for all characters; unproven (R5) |
+| Assets | Procedural visuals and bundled assets | |
 | Tests | Vitest, Playwright | |
 | CI | GitHub Actions | Lint, typecheck, unit tests, browser smoke test, build |
 
@@ -182,7 +182,7 @@ packages/
   sim/         Match simulation: rules, movement, ball, abilities, powers, bots
   protocol/    Message types, snapshot encoding, shared constants
   content/     Characters, powers and stadiums as validated data
-assets/        Blender sources (Git LFS) and exported .glb files
+assets/        Art references and source assets
 supabase/      Migrations and row-level security policies
 docs/          Build log (status.md)
 e2e/           Playwright tests
@@ -204,7 +204,7 @@ These five rules are what make offline, online and bots share one codebase. They
 - Balls are dynamic bodies. The simulation holds a list of balls, not a single ball, so "double ball" needs no special case.
 - Boards, goals and stadium obstacles are static shapes generated from the stadium data.
 - Power-ups are timed effects: each effect has a tick counter on the player, and the rules that care about it (movement, stamina, tackles, shots) read it. Signature powers are one `fire` function per kind. Both are looked up by id from `packages/content`, so adding one means adding data plus, for a new kind, one case in the engine.
-- Physics is accessed through a narrow `PhysicsWorld` interface inside `packages/sim`. The implementation is a small custom solver (sphere against boxes and capsules), chosen because replay hashes and the bot soak need exact determinism and cheap snapshots (A10). Spin and curve forces arrive with curved shots (post-v1).
+- Physics is accessed through a narrow `PhysicsWorld` interface inside `packages/sim`. The implementation is a small custom solver (sphere against boxes and capsules), chosen because replay hashes and the bot soak need exact determinism and cheap snapshots (A10).
 - Cross-platform floating-point determinism is not verified and is not required while the server is authoritative. It would matter only for cross-machine replays or prediction.
 
 ### 4.5 Networking
@@ -218,7 +218,7 @@ Online play is part of v1 (A2). The simulation rules in 4.3 mean offline and onl
 - **Inputs:** each message carries a sequence number and the last few ticks of input, so a delayed packet does not drop a command.
 - **Trust:** the server validates every input and never accepts positions from clients. Invisible opponents are left out of the snapshots sent to the other team, so the power cannot be defeated by reading network traffic.
 - **Sessions:** a disconnected player's seat is held for a 30-second grace period (M4g) while a bot plays it, and the same nickname and room code take it back. After the grace period the seat stays with the bot.
-- **Version check:** a client and a server built from different commits refuse to play together (protocol version and content fingerprint).
+- The client and server check the protocol version and content fingerprint before joining a room. Both builds need the same roster stats and signature powers.
 
 ### 4.6 Bots
 
@@ -233,9 +233,9 @@ Bots are on the critical path, and in the offline build they are the whole oppon
 ### 4.7 Client
 
 - Babylon scene, camera rig, animation blending, particles and audio live in `apps/client`.
-- React renders menus, team select, the stadium editor and the HUD. The HUD subscribes to a store updated a few times per second; React is never re-rendered per frame.
-- Stylized look through a toon-shaded material with outlines, built once and shared by all characters.
-- Assets are loaded per screen with a progress bar. Textures use KTX2 and meshes use meshopt compression.
+- React renders the menus, team selection, tutorial, friends lobby and HUD. The HUD subscribes to a store that updates a few times per second. The stadium editor is planned for M6.
+- The character gallery and matches share articulated models, banded vertex colours, ink outlines and goal celebrations.
+- The illustrated menu opens while the browser loads the 3D engine. The client bundles local WebP art, WOFF2 fonts and MP3 audio. Babylon builds the meshes and pitch textures in the browser.
 
 ### 4.8 Backend
 
@@ -253,16 +253,16 @@ Starts with M7. Moderation, privacy, analytics, cost, backups and environments a
   - CI deploys with `wrangler pages deploy` after lint, typecheck, unit and e2e tests pass: `main` goes to production, and pull requests from this repository get a preview URL.
   - Secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` in the GitHub repository.
   - The site is served from the root, so `VITE_BASE_PATH` is left unset. `apps/client/public/_headers` caches the fingerprinted `/assets/*` files for a year.
-- Fly app `super-power-football` in `cdg` (A25). Rooms live in memory, so keep exactly one machine. See [server setup](server-host-plan.md) for the initial rollout.
-  - After checks pass, `main` deploys the server using the app-scoped GitHub secret `FLY_API_TOKEN`, then publishes Pages. Deploy between matches because a restart ends active games.
-  - The Pages build sets `VITE_SERVER_URL=wss://super-power-football.fly.dev` for production and previews. Preview builds with incompatible game versions need a matching branch server.
+- The [Fly configuration](fly.toml) keeps the existing app name `super-power-football` in `cdg` (A25). Rooms live in memory, so keep exactly one machine.
+  - After checks pass, the [deployment workflow](.github/workflows/ci.yml) publishes Pages and deploys the server from `main` in separate jobs. The server job uses the app-scoped GitHub secret `FLY_API_TOKEN`. Deploy between matches because a restart ends active games.
+  - The Pages build uses the official server. For incompatible roster changes, run the matching branch server locally with the [development client](README.md#play-locally).
 - Supabase hosted project with separate development and production instances (M7).
 
 ## 5. Milestones
 
-Each milestone ends with something playable. Art runs as a parallel track, so gameplay is never blocked on assets; everything before M5 can use capsules and boxes.
+Each milestone ends with something playable. Art runs as a parallel track.
 
-**v1 is M0–M4 plus the finish line (5.5).** M5 onwards is re-planned once v1 ships, in the order art, stadiums, accounts, launch. Sizes are relative effort, not dates. M2 and M4 carried the most technical risk.
+**v1 is M0–M4 plus the finish line (5.5).** The M5 menus and art are ready for a first-time player test. Revisit the later milestones once v1 ships. Sizes indicate relative effort. M2 and M4 carried the most technical risk.
 
 | # | Milestone | Scope | Done when | Size | Status |
 |---|---|---|---|---|---|
@@ -271,8 +271,8 @@ Each milestone ends with something playable. Art runs as a parallel track, so ga
 | M2 | Full offline match | 5v5 with one fixed human character, call for pass, formation positions and the swap flow, tackles, stamina, health, bot goalkeeper, bots, match clock, golden goal, HUD. | A full match against bots is playable from kick-off to result screen. | XL | Built |
 | M3 | Characters and powers | Attributes, five characters, effect system, orb and star pickups, five power-ups, five signature powers (all configurable data), team select screen. | Two different teams feel different to play, and every power works against bots. | L | Built |
 | M4 | Online multiplayer | Private rooms for friends, server-run match, bots filling empty slots, simple snapshot netcode (see 5.4). | Friends join from a link and finish a full match, with two browsers also tested at 100 ms simulated latency. | XL | Built (M4f skipped, M4g in 5.5) |
-| — | v1 finish line | Reconnect, a small polish list, the R5 spike, measuring the targets, the friends playtest (see 5.5). | The playtest criteria in 5.5 are met. | M | In progress |
-| M5 | Art, audio and polish | Final characters and animations, toon shading, effects, crowd, music and sound, menus, onboarding, settings. | No placeholder assets remain and a new player can finish the tutorial unaided. | XL | Not started |
+| — | v1 finish line | Reconnect, a small polish list, measuring the targets, the friends playtest (see 5.5). | The playtest criteria in 5.5 are met. | M | In progress |
+| M5 | Menus and visual polish | Prioritize the main menu, team select, online lobby, settings, and pause and result screens. Refine navigation, layout, and feedback across offline and online flows. Add onboarding and polish static character art, toon shading, effects and crowd visuals. | A new player can finish the tutorial unaided, start an offline match, and create or join an online room. | M | Implemented, awaiting a new player test |
 | M6 | Stadiums | Stadium schema, three presets, editor screen, presets saved in the browser, the host's stadium sent with the room, surface effects. | A player can create a stadium, save it and host a match in it. | M | Default preset built | |
 | M7 | Accounts and rankings | Supabase auth, profiles, match history, ratings, leaderboard, ranked queue, saving stadium presets to an account. | A ranked result appears in both players' history and on the leaderboard. | M | Not started |
 | M8 | Beta and launch | Load and soak testing, balance pass, performance pass, error reporting, production deploy. | Performance and stability targets in section 7 are met. | M | Not started |
@@ -285,11 +285,11 @@ Built. The physics spike kept the custom solver (A10). Log: [docs/status.md](doc
 
 ### 5.2 M2: full offline match
 
-Built. Left for later: curved shots, through balls and the goalkeeper dive (post-v1), and easy and hard bots (post-v1). Log: [docs/status.md](docs/status.md).
+Built. Left for later: the goalkeeper dive and easy and hard bots (post-v1). Log: [docs/status.md](docs/status.md).
 
 ### 5.3 M3: characters and powers
 
-Built. A balance run gave every character a win rate between 44% and 47%. Left: particles and sound (5.5), the R5 rigged character (5.5 spike), and a manual playtest and balance pass of `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`. Log: [docs/status.md](docs/status.md).
+Built. The original balance run predates The Loose Screw. See the [M5 bot results](docs/status.md#m5--the-loose-screw) for the current roster. A manual playtest is still needed to tune `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`. Log: [docs/status.md](docs/status.md).
 
 ### 5.4 M4: online for friends
 
@@ -313,14 +313,13 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 | M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Skipped (A23) |
 | M4g | **Reconnect.** See 5.5. | See 5.5. | Built and tested locally |
 
-**How to host a game.** After the first Fly and Pages deployment, open [Super Power Football](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+**How to host a game.** After the first Fly and Pages deployment, open [The Loose Screw](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
 
 **Testing a branch.** Install `cloudflared`, set `SPF_PAGE_URL` to the matching preview and run `pnpm share`. Open the printed link and create a room. Keep the terminal open during play. Ctrl+C closes the tunnel.
 
 **Open items from M4.**
 - Snapshots do not yet carry a periodic state hash, so there is no cheap desync check. `snapshot`, `restore` and `hashSnapshot` already exist in the simulation.
 - Pause stays offline-only. Online, a disconnect does not stop the match.
-- Spectators have no marker on any character (post-v1).
 
 **Risks.**
 - A server restart loses all active rooms (R11).
@@ -342,8 +341,6 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 - Match audio uses bundled effects, voices and adaptive music (see [Match audio](docs/status.md#match-audio)). Built: procedural team-colour goal confetti and bursts for power-ups and signatures. The client generates the particle texture locally.
 - Built: the away-team camera flip online (3.8).
 
-**R5 spike.** Time-boxed: import one free, licensed, rigged character with a shared animation set, check the licence (R9) and report. It runs before M5. If it works, M5 builds the skinned `.glb` pipeline behind `CharacterModel`. If it fails, M5 ships polished procedural characters and no skinned pipeline.
-
 **Measure the targets.** The playtest logs frame rate, server step time and snapshot bytes against section 7. M8 is gated on those numbers.
 
 **Friends playtest, and the exit criteria for v1.**
@@ -353,7 +350,7 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 
 After the playtest, run a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`, and turn the notes into issues.
 
-**Post-v1 backlog.** Easy and hard bots, curved shots, through balls, goalkeeper dive, health regeneration, spectator marker, prediction (M4f) if needed, Gizmo and the later power-ups, replays and shoot-outs, a human keeper, mobile and gamepad input.
+**Post-v1 backlog.** Easy and hard bots, goalkeeper dive, health regeneration, prediction (M4f) if needed, Gizmo and the later power-ups, replays and shoot-outs, mobile and gamepad input.
 
 ## 6. Testing
 
@@ -387,17 +384,16 @@ These are goals to measure against, not measured results. The v1 playtest record
 | R2 | Bot quality decides whether offline play and AI teammates are fun, and it is easy to underestimate. | High | Use the soak harness to measure them. Ship one level in v1 and add easy and hard post-v1, only when the middle one is beatable but not trivial. |
 | R3 | WebSocket (TCP) stalls under packet loss. | Medium | Redundant inputs, interpolation buffer, and graceful extrapolation. Revisit WebTransport only if playtests show a problem. |
 | R4 | Powers interact in unplanned ways (for example invisibility with double ball). | High | One effect system with explicit stacking rules, plus a pairwise interaction test matrix. |
-| R5 | Stylized proportions break Mixamo auto-rigging and retargeting, or no skinned pipeline is available. | Medium | The time-boxed spike in 5.5, before M5. Fallback: polished procedural characters. |
-| R6 | Art volume exceeds capacity (about 10 team-hours a week). | High | Free assets or agent-generated assets, six characters on one skeleton with shared animations, signature powers that are mostly effects. |
+| R6 | Art volume exceeds capacity (about 10 team-hours a week). | High | Reuse procedural character models and use free or agent-generated assets for visual polish. |
 | R7 | Performance differs between WebGPU and WebGL 2. | Low for v1 | WebGL 2 is the only tested path (A11). A WebGPU pass is a separate task. |
 | R8 | The game resembles its inspiration too closely. | Low | Original names, silhouettes, logo, colour palette, sounds and interface. Review before any public release. |
-| R9 | Third-party licence terms (free sound and art packs, Mixamo animations, the Havok plugin if used) restrict distribution. | Medium | Check and record the licence of every free asset when it is added, starting with the polish list and the R5 spike in 5.5. |
+| R9 | Third-party licence terms can restrict distribution. | Medium | Check and record the licence of each third-party asset when it is added. |
 | R10 | Cheating in ranked play. | Medium | Authoritative server, input validation, rate limits, hidden-state filtering, server-only result writes. Designed with M7. |
 | R11 | A crash or deploy ends in-memory matches. Public traffic can exceed the $5 monthly allowance and trigger charges. | Medium | Monitor Fly usage and logs, keep one machine, cap live rooms if needed and deploy between games. Roll back both builds together. Use `pnpm share` during outages. |
 
 ## 9. Next steps
 
 1. M0–M4 are built and have been played with a friend. M4f (prediction) is skipped.
-2. Build the v1 finish line (5.5): the remaining polish list, the R5 spike and the measurements.
+2. Build the v1 finish line (5.5): the remaining polish list and the measurements.
 3. Run the friends playtest against the three exit criteria, then the balance pass.
-4. Then M5 (art, audio and polish) and M6 (stadiums). Before M7 (accounts), settle moderation, privacy, analytics and backend operations (see section 5).
+4. Check that a first-time player can finish the tutorial, start offline and join a friends room unaided. Use the feedback to finish M5, then continue M6 (stadiums). Before M7 (accounts), settle moderation, privacy, analytics and backend operations (see section 5).

@@ -1,6 +1,6 @@
-# Super Power Football — Build log
+# The Loose Screw — Build log
 
-What was built in each milestone, the choices made while building it, and what was left. Moved out of [plan.md](../plan.md), which stays forward-looking. Section numbers match the old plan (5.1 to 5.3); the M4 log follows at the end.
+What was built in each milestone, the choices made while building it, and what was left. Moved out of [plan.md](../plan.md), which stays forward-looking. Section numbers match the old plan (5.1 to 5.3). The M4 and M5 logs follow.
 
 ### 5.1 M1 status
 
@@ -57,7 +57,7 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 - Attributes drive stats (`stats.ts`, tuned in `ATTRIBUTES`): speed scales run, sprint and acceleration; stamina scales the pool and its regeneration; strength is added to the tackle contest; power shot scales top shot speed and charge time; health scales maximum health.
 - Pickups (A17): an orb every 10 s and a star every 20 s at a seeded random spot outside the keepers' areas, claimed by the first character to touch them, gone after 15 s. Timers run only while the ball is in play. Orbs replace a held orb; a star charges the signature (A15).
 - Five power-ups: invisibility (revealed by damage), double ball (the first goal counts and spare balls vanish, A5), infinite stamina, speed burst, shield (absorbs one tackle, hit or stomp).
-- Five signature powers: Lightning Dash (Volt, passes through players), Quake Stomp (Brick), Meteor Shot (Ember, needs the ball, knocks down whoever it hits including the keeper), Mirror Images (Mist, decoys that bots chase), Ice Wall (Tundra, blocks players and the ball).
+- Five signature powers: Disco Dash (Disco Ron, passes through players), Full House (Big Rita), Hot Sauce (Pepper, needs the ball, knocks down whoever it hits including the keeper), Secondhand Smoke (Ash, decoys that bots chase), Last Orders (Frosty, blocks players and the ball).
 - Held power-ups and star charge survive a goal reset; timed effects and everything on the pitch do not.
 - Bots collect pickups they want and use each power in the situation it suits. Each bot rolls once per pickup when it first comes within 16 m: about 30% go for it, after a random 0.5 to 5 s delay, and the rest ignore it (`pickupInterestChance` and the notice ticks in `bots/settings.ts`). In bot-only matches this lowered the share of pickups taken from about 92% to 62%, so a human gets a fair chance to reach them first. Invisible players are only noticed within 3 m, and bots chase a nearer enemy decoy before the real carrier.
 - The replay hash now covers the new state and is re-pinned in `simulation.test.ts`.
@@ -67,16 +67,16 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **Verified:** 85 simulation tests (including pairwise checks of each power and a 12-match soak with random lineups that confirms bots collect pickups and use both kinds of power), 8 content tests and 12 browser tests. A 60-match balance run gave every character a win rate (ties excluded from wins) between 44% and 47%, about 4.4 goals per match and about 10% of player time knocked down.
 
 **Choices made while building (change any of these)**
-- A ball reaching a keeper faster than 22 m/s may knock them down for 1.5 s instead of being caught: certain at 32 m/s, a seeded chance in between. Speed already scales with the power shot attribute, so strikers like Ember do it most often (`KEEPER.knockback*`).
+- A ball reaching a keeper faster than 22 m/s may knock them down for 1.5 s instead of being caught: certain at 32 m/s, a seeded chance in between. Speed already scales with the power shot attribute, so strikers like Pepper do it most often (`KEEPER.knockback*`).
 - Camera shake and a field-of-view punch play on signature powers, goals and near-full-charge shots (`camera-fx.ts`); they only touch the screen offset and field of view. An arrow on the screen edge points to the controlled character while it is off screen (`offscreen-arrow.ts`).
 - A bot with the ball answers a teammate's call for a pass about 90% of the time (`callAnswerChance`), within a fraction of a second. The 10% is rolled once per call, so a bot that ignores one keeps ignoring it until it loses the ball. It lobs when the lane is blocked. Goalkeepers follow the same rule, so a caller gets the ball from the keeper straight away instead of after the usual hold of about 0.7 s.
 - A character asking for a pass (J without the ball) raises and waves an arm and shows a bouncing green marker above their head, so teammates and the player can see who is calling.
-- A keeper holding the ball cannot be tackled, robbed, damaged or knocked down (including by Quake Stomp) until they release it. Bots do not try to tackle a keeper.
+- A keeper holding the ball cannot be tackled, robbed, damaged or knocked down (including by Full House) until they release it. Bots do not try to tackle a keeper.
 - A ball a keeper has just thrown or kicked cannot be picked up or tackled by the other team for 0.4 s (`KEEPER.releaseGraceTicks`). Without this, an attacker standing on the keeper took the ball in the same tick as the release, which looked like a steal (about 1 in 5 bot keeper releases).
 - A tackle that touches nothing now recovers 2.5 times slower (`COMBAT.whiffRecoveryFactor`, later cut to 1.75), and bots only commit within 2.7 m, about 70% of the time per decision, with a 70-tick cooldown (`bots/settings.ts`). Bot matches went from about 98 to about 37 tackle attempts and from about 4.5 to about 3.4 goals.
 - The attribute budget is 25 points; the scale is 5 = average, and each point moves its stat by the amounts in `ATTRIBUTES`.
-- Quake Stomp ignores tackle immunity (it is not a tackle). A shield absorbs it.
-- Meteor Shot needs the ball: pressing F without it does nothing and keeps the star.
+- Full House ignores tackle immunity (it is not a tackle). A shield absorbs it.
+- Hot Sauce needs the ball: pressing F without it does nothing and keeps the star.
 - Characters whose signature is disabled in content fail validation, rather than silently having no signature.
 - The look of each character (colour, crest, bulk and height) is derived in the client from the same content, so a new character needs no art code to appear.
 
@@ -84,7 +84,7 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 - Particles and sound.
 - Curved shots, through balls, the goalkeeper dive, easy and hard bots.
 - R5 is still open. The characters are boxes and spheres posed in code, because no Blender or Mixamo pipeline is available to this build. A skinned `.glb` with shared animations replaces `CharacterModel` behind its `update` call.
-- A manual playtest and a balance pass (knockdown share, bot use of powers, Mist's decoys against bots).
+- A manual playtest and a balance pass (knockdown share, bot use of powers, Ash's decoys against bots).
 
 ### 5.4 M4 status
 
@@ -120,7 +120,7 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **Playtest improvements after M4.**
 - **Shorter freeze after a missed tackle.** `COMBAT.whiffRecoveryFactor` went from 2.5 to 1.75 (a missed slide now freezes for about 1.3 s instead of 1.9 s).
 - **A visible freeze.** The player is drawn inside a translucent ice block that melts as the freeze runs out, and the HUD says "Missed tackle! Frozen" when it happens to you. The simulation records the length of the freeze in `PlayerState.whiffTicks`, and `PlayerView.frozen` carries the fraction left.
-- **Random knockdown time.** A tackle knockdown lasts a seeded random 100 to 180 ticks (1.7 to 3 s; `COMBAT.knockdownMinTicks` and `knockdownMaxTicks`). Keeper knock-backs and Meteor Shot keep their fixed lengths. `PlayerState.downTicks` records the length, and `PlayerView.downLeft` carries the fraction left.
+- **Random knockdown time.** A tackle knockdown lasts a seeded random 100 to 180 ticks (1.7 to 3 s; `COMBAT.knockdownMinTicks` and `knockdownMaxTicks`). Keeper knock-backs and Hot Sauce keep their fixed lengths. `PlayerState.downTicks` records the length, and `PlayerView.downLeft` carries the fraction left.
 - **Better knockdown visuals.** The character falls over in a few frames instead of snapping, lies with arms and legs splayed, and has three dizzy stars circling its head. One star goes out each third of the knockdown, so they count down to getting up, and the character wriggles just before it does.
 - **Nicknames.** A nickname may be 20 characters (`NICKNAME_MAX_LENGTH`). Online, each human's nickname floats over their character in the team colour (`nameplate.ts`), raised over the star and pass-call markers and hidden with an invisible opponent. `MatchStartMessage.nicknames` lists them by player index, with null for bots.
 - `PROTOCOL_VERSION` is now 2 (the snapshot gained the two fractions and a frozen flag), so the page and the server must be redeployed together. The replay regression hash is now `4359d863`.
@@ -130,8 +130,8 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **M4e is built, except the try with a friend.**
 - **`pnpm share`** (`apps/server/src/share.ts`) starts the game server and a Cloudflare quick tunnel (`cloudflared tunnel --url`), waits for the tunnel to announce its address, and prints the page link with `?server=wss://…trycloudflare.com` for the host. The host opens it, creates a room, and sends friends the lobby's "Copy invite link" (which carries the server and the room code). If `cloudflared` is missing it says so and how to install it. If the tunnel closes it says friends are cut off. `PORT`, `SPF_PAGE_URL` (default `https://super-power-football.pages.dev/`) and `SPF_CLOUDFLARED` override the defaults. The address parsing is a tested pure function in `tunnel.ts`, and I ran the script against a fake `cloudflared` to check the printed link and the error paths.
 - **Latency test.** Playwright starts a third server with `COLYSEUS_LATENCY=100` (Colyseus's own round-trip delay). Two browsers play a whole match through it, and pressing sprint and a direction shows in the HUD within 2 s and both see the same final score.
-- **How to host a game.** After the first Fly and Pages deployment, open [Super Power Football](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
-- **Branch testing and fallback.** Use the tunnel above with a matching page build. Track rollout checks in [the hosting plan](../server-host-plan.md).
+- **How to host a game.** After the first Fly and Pages deployment, open [The Loose Screw](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+- **Branch testing and fallback.** Use the [local client and server](../README.md#play-locally) to test roster changes. A tunnel link needs a development client with custom servers enabled. Production pages accept only the official server. See the [hosting configuration](../plan.md#49-hosting).
 
 **Known work inside M4a to M4d.**
 - The sim exposes everything the client draws, but the HUD also reads the controlled player's stamina, health, charge, orb and star. These move into the snapshot as a small block for the receiving player.
@@ -153,10 +153,34 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 Cursed orbs spawn on the pitch like orbs and stars, but look different (a dark ball with green spines). Whoever touches one first, human or bot, is cursed at once with a random enabled curse. The curse replaces any curse they already had, lasts a few seconds, and is cleared by a goal like every other timed effect.
 
 - **Content.** `curses` in `packages/content/src/data.ts` (id, name, description, `effect`, seconds, enabled) and `pickups.curseIntervalSeconds` (4 s, up to four on the pitch). Turning a curse off is a one-word edit; at least one must stay enabled.
-- **The six curses** (`CURSE` in `tuning.ts`): Slowness (half speed), Shrunk (the character is drawn at 55% and counts as half as strong in a body contact), Butterfingers (no pass, shot or Meteor Shot; the ball is kept), Slippery boots (about 9% of normal acceleration, so the player slides and barely steers; ice boots on the model), Nausea (bouts of throwing up at a seeded random 1.2 to 3 s apart, each 1.3 s standing still; a bout waits for a tackle to finish), Fog (the cursed human's screen goes milky; it is a client overlay, so the simulation only reports the curse).
+- **The six curses** (`CURSE` in `tuning.ts`): Slowness (half speed), Shrunk (the character is drawn at 55% and counts as half as strong in a body contact), Butterfingers (no pass, shot or Hot Sauce; the ball is kept), Slippery boots (about 9% of normal acceleration, so the player slides and barely steers; ice boots on the model), Nausea (bouts of throwing up at a seeded random 1.2 to 3 s apart, each 1.3 s standing still; a bout waits for a tackle to finish), Fog (the cursed human's screen goes milky; it is a client overlay, so the simulation only reports the curse).
 - **Bots** never go looking for a cursed orb, but they get cursed if they run into one. A bot under Butterfingers just keeps the ball until it is tackled or the curse ends.
 - **Simulation.** Curse timers live in `PlayerState.effects` next to the power-up timers, plus `retch` and `retchWait` for Nausea. New events: `cursed`, and `pickupTaken` with kind `curse`. The view carries `curse` and `vomiting` for every player and `curse` and `curseLeft` for the HUD.
 - **Client.** The HUD shows a purple "Cursed: name" slot with a timer bar, and a banner with the curse's description. Every cursed character gets a spinning diamond overhead (a red no-entry sign for Butterfingers, a cloud for Fog), goo under the feet for Slowness, ice boots for Slippery, green spew and a bent-over pose for Nausea.
 - `PROTOCOL_VERSION` is now 8 (pickup kind byte, a curse byte per player and for the HUD block, a vomiting flag, the `cursed` event) and the content fingerprint covers the curse effects, so the page and the server must be redeployed together. The replay regression hash is now `d570c1fc`.
 - **Verified.** 19 new simulation tests (`curses.test.ts`) cover spawning, who can be cursed, each effect, expiry, goal reset and replay from a snapshot; the protocol round-trips curses; one browser test picks up a cursed orb and checks the HUD and fog overlay.
 - **Balance not yet playtested.** Durations (6 to 9 s) and the 25 s spawn rhythm are first guesses.
+
+### M5 · The Loose Screw
+
+The illustrated home page opens offline setup, friends rooms and a six-drill tutorial. Room links still go directly to the join form. Removing a card leaves that position open until a replacement is picked. Online players can change their character in their seat. See the [artwork and prompt set](art-direction.md) and [voice credits](../apps/client/src/audio/README.md).
+
+**Meet the regulars** uses the match models, goal animations and player voices. Browsing the cast leaves the squad and match settings intact. The [signature effects](preview/signatures.webp) use the same game state in local and online matches. The controls strip updates when the player changes a key.
+
+The main menu opens while the 3D engine loads. Players can change settings, make a squad or fill in an invite immediately. A pending launch can be cancelled without losing those choices. The [pitch](preview/match.webp) groups fixtures by location, so the camera skips sections of the stands outside its view. Paused matches, results and still portraits stop drawing once the scene is ready and redraw on resize.
+
+In a cold run of the production build on Chromium with SwiftShader, 20 Mbps download and 35 ms latency, **Play offline** appeared at 0.24 s, the pub image finished downloading at 0.84 s and WebGL 2 reported ready at 6.38 s. The home screen, squad, character gallery and first match transferred 9.33 MB in total with gzip and audio enabled. These are local measurements. The frame rate target on integrated graphics still needs a hardware playtest.
+
+The new roster spends 25 points each. Ash has maximum speed and minimum strength. Big Rita wins on strength, Pepper on shot power, and Frosty on health. Disco Ron trades a little straight-line speed for endurance and a signature dash. The balance figures for M3 predate this roster.
+
+In 1,600 three-minute bot matches, the two teams shared three regulars in the same positions. Each pairing contested the fourth place in turn at defender, left midfield, right midfield and striker. Each position used 20 seeds, replayed with sides swapped. The seeds ran from 1215 to 2014 in roster pair and position order. That gave each regular 640 matches as the deciding pick. The table counts draws in the denominator. Human playtesting is still pending.
+
+| Regular | Wins | Losses | Draws | Win rate |
+|---|---:|---:|---:|---:|
+| Disco Ron | 330 | 296 | 14 | 51.6% |
+| Big Rita | 303 | 329 | 8 | 47.3% |
+| Pepper | 329 | 301 | 10 | 51.4% |
+| Ash | 321 | 309 | 10 | 50.2% |
+| Frosty | 292 | 340 | 8 | 45.6% |
+
+Existing deployment addresses, package scope, character IDs and saved settings still work. New official invites include only the room code. Older invites with the server address still work, and development rooms keep their server parameter. The server checks the roster attributes and signature powers on connection. Update the client and server together so that they accept the same roster.

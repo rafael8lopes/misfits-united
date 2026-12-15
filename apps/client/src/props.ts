@@ -1,7 +1,8 @@
-import { Color3, DynamicTexture, FresnelParameters, Mesh, MeshBuilder, Quaternion, Vector3, VertexData, type Scene, type StandardMaterial } from '@babylonjs/core';
+import { Color3, DynamicTexture, FresnelParameters, Mesh, MeshBuilder, Quaternion, Vector3, VertexData, type Scene, type StandardMaterial } from './babylon';
 import { BALL, PLAYER, type DecoyView, type PickupView, type TeamId, type ViewState, type WallView } from '@spf/sim';
 import type { CharacterModel, Pose } from './character-model';
 import type { Materials } from './materials';
+import { frozenSign, iceWall, smokeRings } from './power-art';
 import { syncById } from './sync';
 
 const STAR_POINTS = 5;
@@ -80,11 +81,12 @@ function createOrbShadowTexture(scene: Scene): DynamicTexture {
   return texture;
 }
 
-/** Orbs, stars, ice walls and Mirror Images decoys. Created and removed as they appear in the view state. */
+/** Orbs, stars, ice walls and Secondhand Smoke decoys. Created and removed as they appear in the view state. */
 export class PropsView {
   private readonly pickups = new Map<number, PickupMeshes>();
   private readonly walls = new Map<number, Mesh>();
-  private readonly decoys = new Map<number, { model: CharacterModel; ball: Mesh }>();
+  private readonly decoys = new Map<number, { model: CharacterModel; ball: Mesh; smoke: ReturnType<typeof smokeRings> }>();
+  private readonly smokeMaterial: StandardMaterial;
   private readonly orbGlass: StandardMaterial;
   private readonly orbCore: StandardMaterial;
   private readonly orbShadow: StandardMaterial;
@@ -136,11 +138,11 @@ export class PropsView {
     });
     this.curseSpike = materials.glow('curse-spike', new Color3(0.55, 0.95, 0.15));
     this.iceMaterial = materials.create('ice', (m) => {
-      m.diffuseColor = new Color3(0.65, 0.88, 1);
-      m.emissiveColor = new Color3(0.2, 0.35, 0.5);
-      m.specularColor = Color3.White();
-      m.alpha = 0.6;
+      m.emissiveTexture = frozenSign(scene);
+      m.disableLighting = true;
+      m.alpha = 0.62;
     });
+    this.smokeMaterial = materials.glow('smoke', Color3.FromHexString('#d7b4ff'));
     this.decoyBallMaterial = materials.flat('decoy-ball', Color3.White());
   }
 
@@ -154,10 +156,12 @@ export class PropsView {
   dispose(): void {
     for (const { mesh } of this.pickups.values()) mesh.dispose();
     this.orbShadowTexture.dispose();
+    this.iceMaterial.emissiveTexture?.dispose();
     for (const wall of this.walls.values()) wall.dispose();
     for (const decoy of this.decoys.values()) {
       decoy.model.dispose();
       decoy.ball.dispose();
+      decoy.smoke.dispose();
     }
     this.pickups.clear();
     this.walls.clear();
@@ -249,17 +253,7 @@ export class PropsView {
     syncById(
       this.walls,
       walls,
-      (wall) => {
-        const mesh = MeshBuilder.CreateBox(
-          `ice-wall-${wall.id}`,
-          { width: wall.maxX - wall.minX, height: wall.height, depth: wall.maxZ - wall.minZ },
-          this.scene,
-        );
-        mesh.position.set((wall.minX + wall.maxX) / 2, wall.height / 2, (wall.minZ + wall.maxZ) / 2);
-        mesh.material = this.iceMaterial;
-        mesh.isPickable = false;
-        return mesh;
-      },
+      (wall) => iceWall(this.scene, wall, this.iceMaterial),
       () => {},
       (mesh) => mesh.dispose(),
     );
@@ -273,16 +267,18 @@ export class PropsView {
         const ball = MeshBuilder.CreateSphere(`decoy-ball-${decoy.id}`, { diameter: BALL.radius * 2, segments: 10 }, this.scene);
         ball.material = this.decoyBallMaterial;
         ball.isPickable = false;
-        return { model: this.makeDecoy(decoy.team, `decoy-${decoy.id}`), ball };
+        return { model: this.makeDecoy(decoy.team, `decoy-${decoy.id}`), ball, smoke: smokeRings(this.scene, this.smokeMaterial) };
       },
       (entry, decoy) => {
         const yaw = Math.atan2(decoy.vx, decoy.vz);
+        entry.smoke.update(decoy, yaw, this.clock);
         entry.model.update(decoy.x, decoy.z, yaw, decoyPose(Math.hypot(decoy.vx, decoy.vz)), dtSeconds);
         entry.ball.position.set(decoy.x + Math.sin(yaw) * PLAYER.carryDistance, BALL.radius, decoy.z + Math.cos(yaw) * PLAYER.carryDistance);
       },
       (entry) => {
         entry.model.dispose();
         entry.ball.dispose();
+        entry.smoke.dispose();
       },
     );
   }

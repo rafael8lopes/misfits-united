@@ -274,14 +274,21 @@ export class Mixer {
     }
     this.preview = undefined;
   }
+  previewPlayer(character: string, line: PlayerLine) {
+    this.endPreview();
+    this.silence();
+    this.refresh();
+    this.say(line, 3, character);
+    this.preview = this.speech;
+  }
   previewChannel(bus: Exclude<keyof Settings, 'muted'>) {
+    if (bus === 'Players') return this.previewPlayer('volt', 'select');
     this.endPreview();
     if (bus === 'Music' && this.mode) return;
-    if (bus === 'Announcer' || bus === 'Players') {
+    if (bus === 'Announcer') {
       this.silence();
       this.refresh();
-      if (bus === 'Players') this.say('select', 3, 'volt');
-      else this.say('play', 3);
+      this.say('play', 3);
       this.preview = this.speech;
       return;
     }

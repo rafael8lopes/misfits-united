@@ -1,7 +1,9 @@
+import { keyName, useBindings } from './bindings';
+import { Tutorial } from './tutorial';
 import { MatchAudio } from './audio/match';
 import { audio } from './audio/mixer';
-import type { AbstractEngine, ArcRotateCamera, Scene } from '@babylonjs/core';
-import { findCharacter, findCurseByEffect, findPowerUp } from '@spf/content';
+import type { AbstractEngine, ArcRotateCamera, Scene } from './babylon';
+import { KEEPER, findSignature, findCharacter, findCurseByEffect, findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
 import { CAMERA_BETA, teamCameraAlpha } from './camera-rig';
@@ -12,7 +14,8 @@ import type { KeyboardInput } from './input';
 import { LocalMatch } from './local-match';
 import type { MatchConfig, MatchSource } from './match-source';
 import { MatchView } from './match-view';
-import { useGame } from './store';
+import { RegularPreview } from './regular-preview';
+import { useGame, type HudState } from './store';
 
 const SIM_STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;
@@ -28,13 +31,16 @@ export class Game {
   private sounds: MatchAudio | undefined;
   private source: MatchSource | undefined;
   private view: MatchView | undefined;
+  private preview: RegularPreview | undefined;
   private previous: ViewState | undefined;
   private current: ViewState | undefined;
   private lastConfig: MatchConfig | undefined;
   private lastHudMs = 0;
   private pickupNotice: { message: string; expiresAt: number } | null = null;
+  private impact: HudState['impact'];
   private endedAtMs: number | undefined;
   private snapCamera = true;
+  private stillFrame = false;
   private celebration: GoalCelebration | undefined;
   private readonly loop: FixedStepLoop;
   private readonly fx = new CameraFx();
@@ -47,6 +53,11 @@ export class Game {
     private readonly input: KeyboardInput,
   ) {
     this.arrow = new OffscreenArrow(engine, scene);
+    const invalidate = () => {
+      this.stillFrame = false;
+    };
+    engine.onResizeObservable.add(invalidate);
+    engine.onContextRestoredObservable.add(invalidate);
     this.loop = new FixedStepLoop({
       stepMs: SIM_STEP_MS,
       maxStepsPerFrame: MAX_STEPS_PER_FRAME,
@@ -73,6 +84,22 @@ export class Game {
     this.loop.tick(nowMs);
   }
 
+  tutorial(): void {
+    this.play(new Tutorial());
+  }
+
+  showRegular(frame: HTMLElement, characterId: string, number: number): RegularPreview {
+    this.hideRegular();
+    this.stillFrame = false;
+    this.preview = new RegularPreview(this.scene, this.camera, frame, characterId, number);
+    return this.preview;
+  }
+
+  hideRegular(): void {
+    this.preview?.dispose();
+    this.preview = undefined;
+  }
+
   start(config: MatchConfig): void {
     this.lastConfig = config;
     this.play(new LocalMatch(config));
@@ -80,6 +107,7 @@ export class Game {
 
   /** Plays a match from any source: the one in this browser, or one running on a server. */
   play(source: MatchSource): void {
+    this.hideRegular();
     this.view?.dispose();
 
     audio.stop();
@@ -91,8 +119,10 @@ export class Game {
     this.view = new MatchView(this.scene, source, source.team);
     this.previous = this.current = source.view();
     this.snapCamera = true;
+    this.stillFrame = false;
     this.fx.reset(this.camera);
     this.endedAtMs = undefined;
+    this.impact = undefined;
     this.pickupNotice = null;
 
     const store = useGame.getState();
@@ -156,14 +186,20 @@ export class Game {
 
   private render(alpha: number): void {
     const { source } = this;
+    // Keep the last complete frame under a paper overlay. A resize, context
+    // restore or change of pose draws again, even with reduced motion enabled.
+    const { screen } = useGame.getState();
+    const still = this.preview ? !this.preview.playing : screen === 'paused' || screen === 'result';
+    const reframed = this.preview?.update(this.engine.getDeltaTime() / 1000);
+    if (this.stillFrame && still && !reframed) return;
     if (source && this.view && this.previous && this.current) {
-      const dtSeconds = this.engine.getDeltaTime() / 1000;
+      const dtSeconds = still ? 0 : this.engine.getDeltaTime() / 1000;
       const { goal } = this.current;
       if (goal) {
         if (this.celebration?.tick !== goal.tick) {
           this.celebration = new GoalCelebration(goal, this.current.players, source.looks, this.camera);
         }
-        const before = useGame.getState().screen === 'paused' ? goal.elapsedTicks : this.previous.goal?.elapsedTicks ?? goal.elapsedTicks;
+        const before = still ? goal.elapsedTicks : (this.previous.goal?.elapsedTicks ?? goal.elapsedTicks);
         this.celebration.update(this.camera, before + (goal.elapsedTicks - before) * alpha);
       } else {
         if (this.celebration) {
@@ -178,14 +214,17 @@ export class Game {
       this.snapCamera = false;
       this.fx.apply(this.camera, dtSeconds, useGame.getState().reducedShake);
       const me = source.controlled === null ? undefined : this.current.players[source.controlled];
-      if (me && !goal && useGame.getState().screen === 'playing') this.arrow.update(me.x, me.z);
+      if (me && !goal && screen === 'playing') this.arrow.update(me.x, me.z);
       else this.arrow.hide();
 
       const now = performance.now();
       this.pushHud(now, false);
       this.checkFullTime(now);
     }
-    this.scene.render();
+    if (source || this.preview) {
+      this.scene.render();
+      this.stillFrame = still && this.scene.isReady();
+    }
   }
 
   /** Power shots and signature powers shake the camera; stronger ones shake more. */
@@ -217,15 +256,32 @@ export class Game {
 
     const hud = source.hud();
     const goal = this.current?.goal;
-    if (goal && hud.phase === 'goal') {
+    if (!hud.lesson && goal && hud.phase === 'goal') {
       const { team, scorerId } = goal;
-      const caption = scorerId === null
-        ? team === 0 ? 'Home' : 'Away'
-        : `#${scorerId + 1}  ${source.nicknames[scorerId] ?? findCharacter(source.looks[scorerId]!.characterId)?.name ?? 'Keeper'}`;
+      const caption =
+        scorerId === null
+          ? team === 0
+            ? 'Home'
+            : 'Away'
+          : `#${scorerId + 1}  ${source.nicknames[scorerId] ?? findCharacter(source.looks[scorerId]!.characterId)?.name ?? KEEPER.name}`;
       useGame.getState().setHud({ ...hud, goal: { team, caption } }, null);
       return;
     }
     const messages: string[] = [];
+    const { keys } = useBindings.getState();
+    if (this.impact && now - this.impact.tick >= 850) this.impact = undefined;
+    for (const event of events) {
+      if (!('playerId' in event)) continue;
+      const player = this.current?.players[event.playerId];
+      if (player?.invisible && source.looks[event.playerId]?.team !== source.team) continue;
+      if (event.type === 'signature') {
+        this.impact = { word: (findSignature(event.signature)?.name ?? 'Power') + '!', tick: now };
+        break;
+      }
+      if (event.type === 'knockdown') this.impact = { word: 'WHAM!', tick: now };
+      if (event.type === 'kick' && event.kind === 'shot' && event.speed >= POWER_SHOT_SPEED)
+        this.impact = { word: 'BOOM!', tick: now };
+    }
     for (const event of events) {
       if (event.type === 'cursed' && event.playerId === source.controlled) {
         const curse = findCurseByEffect(event.curse);
@@ -234,14 +290,14 @@ export class Game {
       }
       if (event.type !== 'pickupTaken' || event.playerId !== source.controlled || event.kind === 'curse') continue;
       if (event.kind === 'star') {
-        messages.push(`${hud.signature?.name || 'Special'} ready! Press F`);
+        messages.push(`${hud.signature?.name || 'Special'} ready! Press ${keyName(keys.signature[0]!)}`);
       } else {
         const power = event.powerUp === null ? undefined : findPowerUp(event.powerUp);
-        messages.push(power ? `Orb collected! ${power.name} · Press E` : 'Orb collected!');
+        messages.push(power ? `Orb collected! ${power.name} · Press ${keyName(keys.power[0]!)}` : 'Orb collected!');
       }
     }
     if (messages.length > 0) this.pickupNotice = { message: messages.join('  /  '), expiresAt: now + PICKUP_NOTICE_MS };
     if (this.pickupNotice && now >= this.pickupNotice.expiresAt) this.pickupNotice = null;
-    useGame.getState().setHud(hud, this.pickupNotice?.message ?? null);
+    useGame.getState().setHud(this.impact && !hud.lesson ? { ...hud, impact: this.impact } : hud, this.pickupNotice?.message ?? null);
   }
 }

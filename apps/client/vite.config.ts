@@ -5,6 +5,9 @@ import { MATCHMAKING, OFFICIAL_SERVER } from './src/official-server';
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? '/',
+  // Playwright runs a second server. Sharing optimized modules can reload a live
+  // game or the first test when the renderer's dependencies change.
+  ...(process.env.SPF_E2E === 'true' && { cacheDir: 'node_modules/.vite-e2e' }),
   plugins: [
     react(),
     {

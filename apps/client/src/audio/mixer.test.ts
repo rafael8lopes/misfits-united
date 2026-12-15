@@ -57,6 +57,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('previews every regular including the bouncer and cancels the last voice on exit', () => {
+  const { audio, sources } = fixture();
+  for (const id of ['volt', 'brick', 'ember', 'mist', 'tundra']) audio.previewPlayer(id, 'select');
+  audio.previewPlayer('keeper', 'claim');
+  expect(sources.map((source) => source.name)).toEqual(Array(6).fill('players'));
+  expect(sources[5]!.stop).not.toHaveBeenCalled();
+  audio.endPreview();
+  for (const source of sources) expect(source.stop).toHaveBeenCalledOnce();
+});
+
 it('prioritizes goals and ignores stale callbacks from cancelled lines', () => {
   const { audio, sources } = fixture();
   audio.say('call', 2, 'volt');

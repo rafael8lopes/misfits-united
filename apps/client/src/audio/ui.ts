@@ -12,7 +12,6 @@ function score() {
 }
 
 export function installAudio() {
-  audio.prepare();
   score();
   for (const event of ['pointerdown', 'keydown']) window.addEventListener(event, () => audio.unlock(), true);
   document.addEventListener('visibilitychange', () => {

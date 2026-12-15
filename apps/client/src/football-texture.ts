@@ -1,4 +1,4 @@
-import { DynamicTexture, Vector3, type Scene } from '@babylonjs/core';
+import { DynamicTexture, Vector3, type Scene } from './babylon';
 
 function panelPlanes() {
   const phi = (1 + Math.sqrt(5)) / 2;

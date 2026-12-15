@@ -106,7 +106,7 @@ export interface ActionSpec {
 export const ACTIONS = {
   standing: { ticks: 8, speed: 8, reach: 1.1, recovery: 20, stamina: 6, damage: 8, strengthBonus: 0, immunity: 0 },
   slide: { ticks: 20, speed: 12, reach: 1.3, recovery: 45, stamina: 12, damage: 14, strengthBonus: 0.3, immunity: 0 },
-  // Ticks and speed come from the Lightning Dash signature data when it is used.
+  // Ticks and speed come from the Disco Dash signature data when it is used.
   lightning: { ticks: 0, speed: 0, reach: 0, recovery: 10, stamina: 0, damage: 0, strengthBonus: 0, immunity: 36 },
 } as const satisfies Record<string, ActionSpec>;
 

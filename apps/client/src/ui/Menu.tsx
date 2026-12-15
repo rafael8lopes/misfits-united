@@ -1,79 +1,61 @@
-import { OUTFIELD_SLOTS, SLOT_NAMES } from '@spf/sim';
+import { OUTFIELD_SLOTS } from '@spf/sim';
+import { useState } from 'react';
 import type { Game } from '../game';
-import { useGame, type PositionChoice } from '../store';
+import type { Launch } from '../runtime';
+import { useGame } from '../store';
 import { ChoiceGroup } from './ChoiceGroup';
-import { useBindings } from '../bindings';
-import { controlsText } from './controls';
 import { TeamSelect } from './TeamSelect';
+import { Icon } from './Art';
+import { Back } from './Home';
+import { Regulars } from './Regulars';
 
-const MINUTES = [3, 4, 5] as const;
-const POSITIONS: readonly PositionChoice[] = ['random', 1, 2, 3, 4];
-
-function positionLabel(position: PositionChoice): string {
-  return position === 'random' ? 'Random' : (SLOT_NAMES[position] ?? 'Unknown');
-}
-
-export function Menu({ game }: { game: Game }) {
-  const { keys } = useBindings();
+export function Menu({ launch }: { launch: Launch }) {
   const settings = useGame((state) => state.settings);
   const setSettings = useGame((state) => state.setSettings);
-  const setScreen = useGame((state) => state.setScreen);
-  const notice = useGame((state) => state.notice);
-
-  const start = (): void => {
+  const [preview, setPreview] = useState<Game | null>(null);
+  if (preview) return <Regulars game={preview} back={() => setPreview(null)} />;
+  const count = settings.team.filter(Boolean).length;
+  function start() {
     const debugSeconds = Number(new URLSearchParams(window.location.search).get('matchSeconds'));
     const seconds = import.meta.env.DEV && debugSeconds > 0 ? debugSeconds : settings.minutes * 60;
-    game.start({ seconds, position: settings.position, team: settings.team, seed: Math.floor(Math.random() * 2 ** 31) });
-  };
+    launch(({ game }) =>
+      game.start({ seconds, position: settings.position, team: settings.team, seed: Math.floor(Math.random() * 2 ** 31) }),
+    );
+  }
 
   return (
-    <div className="screen menu">
-      <h1>Super Power Football</h1>
-      <p className="tagline">5v5 arcade football. You and three bots against five bots.</p>
-
-      <section>
-        <h2>Match length</h2>
-        <ChoiceGroup
-          label="Match length"
-          options={MINUTES}
-          value={settings.minutes}
-          format={(minutes) => `${minutes} min`}
-          onChange={(minutes) => setSettings({ minutes })}
-        />
-      </section>
-
-      <section>
-        <h2>Your position</h2>
-        <ChoiceGroup
-          label="Position"
-          options={POSITIONS}
-          value={settings.position}
-          format={positionLabel}
-          onChange={(position) => setSettings({ position })}
-        />
-        <p className="hint">The goalkeeper is always a bot. Bots play the other positions.</p>
-      </section>
-
-      <TeamSelect />
-
-      <button className="primary" onClick={start} disabled={settings.team.length !== OUTFIELD_SLOTS}>
-        Kick off
-      </button>
-      <button
-        onClick={() => {
-          useGame.getState().setNotice(null);
-          setScreen('online');
-        }}
-      >
-        Play with friends
-      </button>
-      {notice && (
-        <p className="error" role="alert">
-          {notice}
-        </p>
-      )}
-
-      <p className="hint controls">{controlsText(keys)}</p>
-    </div>
+    <main className="screen yard">
+      <Back />
+      <div className="sheet">
+        <h1>Pick your squad</h1>
+        <div className="setup-bar">
+          <h2>
+            Your team ({count}/{OUTFIELD_SLOTS})
+          </h2>
+          <p>Drop a regular, then pick a replacement.</p>
+          <div className="duration">
+            <Icon name="clock" /> Match length
+            <ChoiceGroup
+              label="Match length"
+              options={[3, 4, 5] as const}
+              value={settings.minutes}
+              format={(minutes) => minutes + ' min'}
+              onChange={(minutes) => setSettings({ minutes })}
+            />
+          </div>
+        </div>
+        <TeamSelect />
+        <div className="kickoff">
+          <button className="dark" onClick={() => launch(({ game }) => setPreview(game))}>
+            <Icon name="friends" />
+            Meet the regulars
+          </button>
+          <p className="hint">The goalkeeper is always a bot. Bots fill the other positions.</p>
+          <button className="primary" onClick={start} disabled={count !== OUTFIELD_SLOTS}>
+            <Icon name="ball" /> Kick off <Icon name="next" />
+          </button>
+        </div>
+      </div>
+    </main>
   );
 }

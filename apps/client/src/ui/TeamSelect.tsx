@@ -1,90 +1,93 @@
-import { CHARACTERS, ATTRIBUTE_MAX, findSignature, type Attributes, type CharacterDef } from '@spf/content';
-import { OUTFIELD_SLOTS as TEAM_SIZE, SLOT_NAMES } from '@spf/sim';
-import { useGame } from '../store';
+import { CHARACTERS, ATTRIBUTE_MAX, findSignature, findCharacter, type Attributes } from '@spf/content';
+import { SLOT_NAMES } from '@spf/sim';
+import { useGame, type PositionChoice } from '../store';
+import { Icon, portraits } from './Art';
 
-const portraits = import.meta.glob<string>('./portraits/*.jpg', { eager: true, import: 'default' });
-
-const ATTRIBUTE_LABELS: readonly (readonly [keyof Attributes, string])[] = [
-  ['strength', 'Strength'],
+const ATTRIBUTES: readonly [keyof Attributes, string][] = [
   ['speed', 'Speed'],
+  ['strength', 'Strength'],
   ['stamina', 'Stamina'],
-  ['powerShot', 'Power shot'],
+  ['powerShot', 'Shot'],
   ['health', 'Health'],
 ];
+const positions: readonly PositionChoice[] = [1, 2, 3, 4, 'random'];
 
-function Card({ character, slot, full, onToggle }: { character: CharacterDef; slot: number | undefined; full: boolean; onToggle: () => void }) {
-  const picked = slot !== undefined;
-  const signature = findSignature(character.signature);
-  const portrait = portraits[`./portraits/${character.id}.jpg`];
-
-  return (
-    <button
-      role="checkbox"
-      aria-checked={picked}
-      data-testid={`character-${character.id}`}
-      disabled={!picked && full}
-      className={picked ? 'card selected' : 'card'}
-      style={{ borderColor: character.color }}
-      onClick={onToggle}
-    >
-      <span className="card-identity">
-        {portrait && <img className="card-portrait" src={portrait} width="60" height="60" alt="" />}
-        <span>
-          <span className="card-name" style={{ color: character.color }}>{character.name}</span>
-          <span className="card-archetype">{character.archetype}</span>
-        </span>
-      </span>
-      {picked && <span className="card-slot">{SLOT_NAMES[slot + 1]}</span>}
-
-      <span className="card-stats">
-        {ATTRIBUTE_LABELS.map(([key, label]) => (
-          <span key={key} className="stat">
-            <span className="stat-label">{label}</span>
-            <span className="stat-bar">
-              <span style={{ width: `${(character.attributes[key] / ATTRIBUTE_MAX) * 100}%`, background: character.color }} />
-            </span>
-          </span>
-        ))}
-      </span>
-
-      <span className="card-power">
-        <strong>{signature?.name}</strong>
-        <span>{signature?.description}</span>
-      </span>
-    </button>
-  );
-}
-
-/** Pick four of the roster. The order of the picks is the order of the formation slots. */
 export function TeamSelect() {
-  const team = useGame((state) => state.settings.team);
+  const { team, position } = useGame((state) => state.settings);
   const setSettings = useGame((state) => state.setSettings);
-
-  const toggle = (id: string): void => {
-    if (team.includes(id)) setSettings({ team: team.filter((member) => member !== id) });
-    else if (team.length < TEAM_SIZE) setSettings({ team: [...team, id] });
-  };
-
+  const vacancy = team.indexOf('');
+  // Leave the slot vacant so replacing a defender never moves the striker.
+  function toggle(id: string) {
+    const slot = team.indexOf(id);
+    const next = [...team];
+    if (slot !== -1) next[slot] = '';
+    else if (vacancy !== -1) next[vacancy] = id;
+    setSettings({ team: next });
+  }
   return (
-    <section className="team-select">
-      <h2>
-        Your team ({team.length}/{TEAM_SIZE})
-      </h2>
+    <>
       <div className="cards">
-        {CHARACTERS.map((character) => {
-          const index = team.indexOf(character.id);
+        {CHARACTERS.map((c) => {
+          const index = team.indexOf(c.id);
+          const picked = index !== -1;
+          const signature = findSignature(c.signature);
+          const mine = picked && position === index + 1;
           return (
-            <Card
-              key={character.id}
-              character={character}
-              slot={index < 0 ? undefined : index}
-              full={team.length >= TEAM_SIZE}
-              onToggle={() => toggle(character.id)}
-            />
+            <button
+              key={c.id}
+              role="checkbox"
+              aria-checked={picked}
+              data-testid={'character-' + c.id}
+              className={'card' + (mine ? ' mine' : '')}
+              disabled={!picked && vacancy === -1}
+              onClick={() => toggle(c.id)}
+            >
+              <span className="portrait">
+                <img src={portraits[c.id]} alt="" />
+                <span className="stamp">{picked ? <Icon name="check" /> : '+'}</span>
+                <span className="card-name">{c.name}</span>
+              </span>
+              <span className="card-slot">
+                {mine ? 'You · ' : ''}
+                {picked ? SLOT_NAMES[index + 1] : vacancy === -1 ? 'Benched' : 'Add to team'}
+              </span>
+              <span className="stats">
+                {ATTRIBUTES.map(([key, label]) => (
+                  <span className="stat" key={key}>
+                    {label}
+                    <span className="meter">
+                      <span style={{ width: (c.attributes[key] / ATTRIBUTE_MAX) * 100 + '%' }} />
+                    </span>
+                    <b>{c.attributes[key]}</b>
+                  </span>
+                ))}
+              </span>
+              <span className="card-power">
+                <strong>
+                  <Icon name="bolt" />
+                  {signature?.name}
+                </strong>
+                {signature?.description}
+              </span>
+            </button>
           );
         })}
       </div>
-      <p className="hint">Picks fill the defender, left midfield, right midfield and striker slots in order.</p>
-    </section>
+      <div className="formation">
+        <h2>Your position</h2>
+        <div role="radiogroup" className="positions" aria-label="Position">
+          {positions.map((slot) => {
+            const name = slot === 'random' ? 'Random' : SLOT_NAMES[slot];
+            const active = position === slot;
+            return (
+              <button key={slot} role="radio" aria-label={name} aria-checked={active} onClick={() => setSettings({ position: slot })}>
+                <span>{name}</span>
+                {slot === 'random' ? 'Surprise me' : (findCharacter(team[slot - 1] ?? '')?.name ?? 'Vacant')}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }

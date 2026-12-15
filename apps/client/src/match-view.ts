@@ -1,25 +1,20 @@
-import { TEAM_TRIM } from './team-trim';
-import { Color4, ParticleSystem, RawTexture, Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from '@babylonjs/core';
-import { findCharacter, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
+import { OUTFIELD_COLOURS, PlayerModels } from './player-models';
+import { Color4, ParticleSystem, RawTexture, Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from './babylon';
+import { findCharacter, findSignature, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
 import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
-import { CharacterModel, CREST_BY_CHARACTER, type Palette } from './character-model';
+import type { CharacterModel } from './character-model';
 import { createFootballTexture } from './football-texture';
 import type { GoalCelebration } from './goal-celebration';
 import type { MatchSource } from './match-source';
 import { Materials } from './materials';
 import { Nameplate } from './nameplate';
 import { PropsView } from './props';
+import { hotSauce, PitchPrints } from './power-art';
 import { syncById } from './sync';
 
 const TELEPORT_DISTANCE = 4;
 const OUTLINE_WIDTH = 0.02;
 
-const SKIN_TONES: Readonly<Record<string, string>> = {
-  volt: '#a9653d', brick: '#73432e', ember: '#ce8965', mist: '#d99b82', tundra: '#edb89a',
-};
-
-const OUTFIELD_COLOURS = [Color3.FromHexString('#22d36b'), Color3.FromHexString('#ff4545')] as const;
-const KEEPER_COLOURS = [Color3.FromHexString('#ffd233'), new Color3(0.75, 0.35, 0.95)] as const;
 /** How visible a player's own team sees them while invisible. Opponents see nothing. */
 const OWN_INVISIBLE_PRESENCE = 0.3;
 /** The selection ring under the human's player. */
@@ -30,8 +25,8 @@ const AIM_START = PLAYER.carryDistance + BALL.radius + 0.1;
 const AIM_HEIGHT = 0.06;
 
 /** Nameplate heights, raised to clear the star and the pass-call markers above a character. */
-const NAMEPLATE_HEIGHT = 2.8;
-const NAMEPLATE_OVER_STAR = 3.7;
+const NAMEPLATE_HEIGHT = 3.15;
+const NAMEPLATE_OVER_STAR = 3.95;
 const NAMEPLATE_OVER_CALL = 4.0;
 const NAMEPLATE_OVER_BOTH = 4.7;
 
@@ -46,14 +41,6 @@ function nameplateHeight(player: PlayerView): number {
 /** Interpolation factor between two states, snapping when the object teleported (kick-off reset, goal). */
 function blend(before: { x: number; z: number }, after: { x: number; z: number }, alpha: number): number {
   return Math.hypot(after.x - before.x, after.z - before.z) > TELEPORT_DISTANCE ? 1 : alpha;
-}
-
-function blobShadow(scene: Scene, radius: number, material: StandardMaterial): Mesh {
-  const shadow = MeshBuilder.CreateDisc('shadow', { radius, tessellation: 24 }, scene);
-  shadow.rotation.x = Math.PI / 2;
-  shadow.material = material;
-  shadow.isPickable = false;
-  return shadow;
 }
 
 /** A ground marker pointing along local +Z, with a dark rim and a two-tone face. */
@@ -88,6 +75,7 @@ function aimArrow(scene: Scene, materials: Materials): TransformNode {
 }
 
 interface PlayerMeshes {
+  readonly accent: Color3;
   readonly model: CharacterModel;
   readonly team: TeamId;
   readonly shadow: Mesh;
@@ -102,6 +90,7 @@ interface BallMeshes {
   placed: boolean;
   readonly mesh: Mesh;
   readonly shadow: Mesh;
+  flame?: TransformNode;
 }
 
 function characterOf(look: PlayerLook): CharacterDef | typeof KEEPER_CHARACTER {
@@ -117,8 +106,10 @@ export class MatchView {
   private readonly ballTexture: DynamicTexture;
   private readonly ballMaterial: StandardMaterial;
   private readonly meteorMaterial: StandardMaterial;
-  private readonly shadowMaterial: StandardMaterial;
-  private readonly ghostPalette: [Palette, Palette];
+  private readonly fireMaterial: StandardMaterial;
+  private readonly prints: PitchPrints;
+  private seconds = 0;
+  private readonly models: PlayerModels;
 
   /** `viewerTeam` is the team of the human, who cannot see opponents that are invisible. */
   constructor(
@@ -133,44 +124,20 @@ export class MatchView {
       material.specularColor = new Color3(0.25, 0.25, 0.25);
       material.specularPower = 28;
     });
-    this.meteorMaterial = materials.glow('meteor', new Color3(1, 0.45, 0.1));
-    this.shadowMaterial = materials.create('shadow', (m) => {
-      m.diffuseColor = Color3.Black();
-      m.specularColor = Color3.Black();
-      m.alpha = 0.35;
-      m.backFaceCulling = false;
-      m.disableLighting = true;
+    this.meteorMaterial = materials.flat('meteor', new Color3(1, 0.77, 0.1), (m) => {
+      m.diffuseTexture = this.ballTexture;
+      m.emissiveColor.set(0.55, 0.14, 0.01);
     });
+    this.fireMaterial = materials.flat('flame', Color3.White(), (m) => {
+      m.emissiveColor.setAll(0.65);
+    });
+    this.prints = new PitchPrints(scene, materials);
+    this.models = new PlayerModels(scene, materials);
     const ringMaterial = materials.glow('ring', MARKER_COLOUR);
-
-    // A soft fill keeps faces and team colours readable on the side facing away from the sun.
-    const fabric = materials.flat('player', new Color3(0.65, 0.65, 0.65), (material) => {
-      material.emissiveColor.setAll(0.43);
-    });
-    const palette = (team: TeamId, keeper: boolean, character: CharacterDef | typeof KEEPER_CHARACTER): Palette => ({
-      fabric,
-      kit: (keeper ? KEEPER_COLOURS : OUTFIELD_COLOURS)[team],
-      trim: Color3.FromHexString(TEAM_TRIM[team]),
-      skin: Color3.FromHexString(SKIN_TONES[character.id] ?? '#bd896a'),
-      accent: Color3.FromHexString(character.color),
-    });
 
     looks.forEach((look, index) => {
       const character = characterOf(look);
-      const { strength, health, speed } = character.attributes;
-      const model = new CharacterModel(
-        scene,
-        materials,
-        {
-          palette: palette(look.team, look.keeper, character),
-          keeper: look.keeper,
-          shirtNumber: index + 1,
-          crest: CREST_BY_CHARACTER[character.id] ?? 'none',
-          bulk: 1 + (strength + health - 10) * 0.035,
-          height: 1 + (speed - 5) * 0.02,
-        },
-        `player-${index}`,
-      );
+      const model = this.models.player(`player-${index}`, character.id, look.team, look.keeper, index + 1);
 
       let ring: Mesh | undefined;
       let aim: TransformNode | undefined;
@@ -181,14 +148,23 @@ export class MatchView {
       }
       const nickname = nicknames[index];
       const nameplate = nickname ? new Nameplate(scene, materials, nickname, OUTFIELD_COLOURS[look.team]) : undefined;
-      this.players.push({ model, team: look.team, shadow: blobShadow(scene, PLAYER.radius, this.shadowMaterial), ring, aim, nameplate });
+      this.players.push({
+        model,
+        accent: Color3.FromHexString(character.color),
+        team: look.team,
+        shadow: this.models.shadow(PLAYER.radius),
+        ring,
+        aim,
+        nameplate,
+      });
     });
 
-    this.ghostPalette = [0, 1].map((team) => palette(team as TeamId, false, KEEPER_CHARACTER)) as [Palette, Palette];
-    this.props = new PropsView(scene, materials, (team, name) => this.ghost(team, name));
+    this.props = new PropsView(scene, materials, (team, name) => this.models.player(name, 'mist', team, false));
   }
 
   update(previous: ViewState, current: ViewState, alpha: number, dtSeconds: number, celebration?: GoalCelebration): void {
+    this.seconds += dtSeconds;
+    this.prints.update(dtSeconds, !!celebration);
     current.players.forEach((player, index) => {
       const meshes = this.players[index];
       const before = previous.players[index] ?? player;
@@ -200,6 +176,7 @@ export class MatchView {
 
       const presence = this.presence(meshes.team, player);
       const yaw = Math.atan2(player.facingX, player.facingZ);
+      this.prints.dash(index, x, z, yaw, !celebration && presence > 0 && player.action === 'lightning');
       const reaction = celebration?.pose(index, player, yaw);
       meshes.model.update(x, z, reaction?.yaw ?? yaw, { ...player, presence }, dtSeconds, reaction?.pose);
       meshes.shadow.position.set(x, 0.03, z);
@@ -233,13 +210,22 @@ export class MatchView {
         }
         entry.placed = true;
         entry.mesh.position.set(x, y, z);
-        entry.mesh.material = ball.meteor ? this.meteorMaterial : this.ballMaterial;
+        const burning = !celebration && ball.meteor;
+        entry.mesh.material = burning ? this.meteorMaterial : this.ballMaterial;
+        if (burning) {
+          const flame = (entry.flame ??= hotSauce(this.scene, this.fireMaterial));
+          flame.setEnabled(true);
+          flame.position.copyFrom(entry.mesh.position);
+          flame.rotation.y = Math.atan2(ball.vx, ball.vz);
+          flame.scaling.z = Math.min(1, Math.hypot(ball.vx, ball.vz) / 28) * (1 + 0.09 * Math.sin(this.seconds * 32));
+        } else entry.flame?.setEnabled(false);
         entry.shadow.position.set(x, 0.04, z);
         entry.shadow.scaling.setAll(1 / (1 + Math.max(0, y - BALL.radius) * 0.25));
       },
       (entry) => {
         entry.mesh.dispose();
         entry.shadow.dispose();
+        entry.flame?.dispose();
       },
     );
 
@@ -260,7 +246,11 @@ export class MatchView {
         const player = view.players[event.playerId];
         const model = this.players[event.playerId];
         if (!player || !model || !this.presence(model.team, player)) continue;
-        const colour = event.type === 'signature' ? Color3.FromHexString('#ffbd21') : Color3.FromHexString('#27dbff');
+        if (event.type === 'signature') {
+          const move = findSignature(event.signature);
+          if (move?.kind === 'quakeStomp') this.prints.stomp(player.x, player.z, move.radius);
+        }
+        const colour = event.type === 'signature' ? model.accent : Color3.FromHexString('#27dbff');
         this.burst(event.type, new Vector3(player.x, 0.4, player.z), colour);
       }
     }
@@ -314,9 +304,11 @@ export class MatchView {
     for (const entry of this.balls.values()) {
       entry.mesh.dispose();
       entry.shadow.dispose();
+      entry.flame?.dispose();
     }
     for (const burst of this.bursts) burst.dispose();
     this.props.dispose();
+    this.prints.dispose();
     this.ballTexture.dispose();
     this.materials.dispose();
     this.balls.clear();
@@ -328,17 +320,12 @@ export class MatchView {
     return team === this.viewerTeam ? OWN_INVISIBLE_PRESENCE : 0;
   }
 
-  private ghost(team: TeamId, name: string): CharacterModel {
-    const palette = this.ghostPalette[team];
-    return new CharacterModel(this.scene, this.materials, { palette, crest: 'none', bulk: 1, height: 1 }, name);
-  }
-
   private createBall(id: number): BallMeshes {
     const mesh = MeshBuilder.CreateSphere(`ball-${id}`, { diameter: BALL.radius * 2, segments: 24 }, this.scene);
     mesh.material = this.ballMaterial;
     mesh.renderOutline = true;
     mesh.outlineColor = Color3.Black();
     mesh.outlineWidth = OUTLINE_WIDTH;
-    return { mesh, shadow: blobShadow(this.scene, BALL.radius, this.shadowMaterial), placed: false };
+    return { mesh, shadow: this.models.shadow(BALL.radius), placed: false };
   }
 }

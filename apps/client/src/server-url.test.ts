@@ -89,6 +89,15 @@ describe('production server policy', () => {
       configured: 'wss://evil.example',
     });
 
+  it('shares just the room code on official pages and accepts older invites with an explicit server', () => {
+    const link = shareLink({ origin: 'https://game.example', pathname: '/play/' } as Location, official, 'ABCD');
+    expect(link).toBe('https://game.example/play/?room=ABCD');
+    for (const search of [new URL(link).search, `?server=${encodeURIComponent(official)}&room=ABCD`]) {
+      expect(production(search)).toEqual({ url: official });
+      expect(roomFromSearch(search)).toBe('ABCD');
+    }
+  });
+
   it('pins the default and official links even with a different environment setting', () => {
     expect(production('')).toEqual({ url: official });
     expect(production(`?server=${official}&room=ABCD`)).toEqual({
