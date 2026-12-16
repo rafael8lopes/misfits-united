@@ -4,6 +4,7 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
+    const musicBanks = ['rhythm', 'anthem'];
     const files = new WeakMap<ArrayBuffer, string>();
     const decoded = new Map<AudioBuffer, string>();
     const read = Response.prototype.arrayBuffer;
@@ -38,22 +39,26 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
     };
     Object.assign(window, {
       playback: () => ({
-        music: [...active].filter((v) => v.loopEnd - v.loopStart === 60).length,
+        music: [...active].filter(({ buffer }) => buffer && musicBanks.includes(decoded.get(buffer) ?? '')).length,
         total: active.size,
-        loaded: decoded.size,
+        loaded: [...decoded.values()],
         played: [...played],
       }),
     });
   });
   const playback = () =>
     page.evaluate(() =>
-      (window as unknown as { playback: () => { music: number; total: number; loaded: number; played: string[] } }).playback(),
+      (window as unknown as { playback: () => { music: number; total: number; loaded: string[]; played: string[] } }).playback(),
     );
   const music = async () => (await playback()).music;
   const loops = async () => (await playback()).total;
   await page.goto('/');
   const sound = page.getByRole('button', { name: 'Sound' });
   await expect(sound).toBeVisible({ timeout: 30000 });
+  // Verify that the decoded tracks stay silent until the first input.
+  await expect
+    .poll(async () => (await playback()).loaded, { timeout: 20_000, message: 'menu music banks decoded' })
+    .toEqual(expect.arrayContaining(['rhythm', 'anthem']));
   expect(await loops()).toBe(0);
   await sound.click();
   await expect.poll(music).toBe(2);
@@ -67,7 +72,9 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
   await expect(page.getByLabel('Announcer')).toHaveValue('0');
   await expect(page.getByLabel('Mute all')).toBeChecked();
   await page.getByRole('button', { name: 'Reset' }).click();
-  await expect.poll(async () => (await playback()).loaded).toBe(6);
+  await expect
+    .poll(async () => (await playback()).loaded, { timeout: 20_000, message: 'all audio banks decoded after reset' })
+    .toEqual(expect.arrayContaining(['rhythm', 'anthem', 'players', 'effects', 'announcer', 'crowd']));
   await expect.poll(music).toBe(2);
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Play offline' }).click();
