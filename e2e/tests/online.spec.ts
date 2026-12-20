@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { openGame } from './helpers';
 
 const SERVER = 'ws://localhost:2568';
 /** The same server with 100 ms of round-trip delay added. */
@@ -8,28 +9,22 @@ const HOST = 'Hosty McHostface 123';
 const READY_BACKGROUND = 'rgb(27, 88, 62)';
 const UNREADY_BACKGROUND = 'rgb(113, 45, 56)';
 
-async function open(browser: Browser, query: string, server: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(`/?server=${encodeURIComponent(server)}${query}`);
-  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-  return page;
-}
-
 /** The host opens the page, makes a room and waits in its lobby. */
-async function createRoom(browser: Browser, server: string): Promise<{ code: string; host: Page }> {
-  const host = await open(browser, '', server);
+async function createRoom(host: Page, server: string): Promise<string> {
+  await openGame(host, `?server=${encodeURIComponent(server)}`);
   await host.getByRole('button', { name: 'Play with friends' }).click();
   const nickname = host.getByRole('textbox', { name: 'Nickname' });
   await nickname.pressSequentially(HOST);
   await expect(nickname).toHaveValue(HOST);
   await host.getByRole('button', { name: 'Create room' }).click();
   await expect(host.getByTestId('lobby')).toBeVisible();
-  return { code: (await host.getByTestId('room-code').textContent()) ?? '', host };
+  return host.getByTestId('room-code').innerText();
 }
 
 /** A friend opens the invite link, which lands on the join form with the code filled in, and joins. */
 async function joinRoom(browser: Browser, code: string, server: string): Promise<Page> {
-  const friend = await open(browser, `&room=${code}`, server);
+  const friend = await browser.newPage();
+  await openGame(friend, `?server=${encodeURIComponent(server)}&room=${code}`);
   await expect(friend.getByRole('textbox', { name: 'Room code' })).toHaveValue(code);
   await friend.getByRole('textbox', { name: 'Nickname' }).fill('Friendly');
   await friend.getByRole('button', { exact: true, name: 'Join' }).click();
@@ -43,56 +38,45 @@ async function expectSameResult(host: Page, friend: Page): Promise<void> {
   await expect(friend.getByTestId('final-score')).toHaveText(score ?? '');
 }
 
-type DevWindow = { __spf: { scene: { meshes: { isEnabled(): boolean; name: string }[] } } };
-
 /** How many nickname labels float over the pitch. */
 const nameplates = (page: Page): Promise<number> =>
-  page.evaluate(() => (window as unknown as DevWindow).__spf.scene.meshes.filter((mesh) => mesh.name === 'nameplate' && mesh.isEnabled()).length);
+  page.evaluate(() => window.__spf!.scene.meshes.filter((mesh) => mesh.name === 'nameplate' && mesh.isEnabled()).length);
 
 const stamina = (page: Page): Promise<number> => page.locator('#hud-stamina').evaluate((bar) => parseFloat((bar as HTMLElement).style.width));
 
 test.describe('online', () => {
-  test('a dropped player rejoins the running match and regains control', async ({ browser }) => {
+  test('a dropped player rejoins the running match and regains control', async ({ page: host }) => {
     test.setTimeout(60_000);
-    const host = await (await browser.newContext()).newPage();
-    try {
-      let drop: () => Promise<void>;
-      await host.routeWebSocket(/:2568\//, (socket) => {
-        const server = socket.connectToServer();
-        drop = async () => {
-          await socket.close({ code: 1001 });
-          await server.close();
-        };
-      });
-      await host.goto(`/?server=${encodeURIComponent(SERVER)}`);
-      await expect(host.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-      await host.getByRole('button', { name: 'Play with friends' }).click();
-      await host.getByRole('textbox', { name: 'Nickname' }).fill(HOST);
-      await host.getByRole('button', { name: 'Create room' }).click();
-      await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
-      await host.getByRole('button', { name: 'Kick off' }).click();
-      const board = host.getByTestId('scoreboard');
-      await expect(board).toContainText('(you)');
-      // Colyseus only retries connections that lasted at least five seconds.
-      await host.waitForTimeout(5100);
-      await drop!();
-      const banner = host.getByText('Connection lost. Reconnecting…');
-      await expect(banner).toBeVisible();
-      await expect(banner).toBeHidden({ timeout: 10_000 });
-      await expect(board).toContainText('(you)');
-      const before = await stamina(host);
-      await host.keyboard.down('Shift');
-      await host.keyboard.down('KeyW');
-      await expect.poll(() => stamina(host)).toBeLessThan(before - 5);
-    } finally {
-      await host.context().close();
-    }
+    let drop: () => Promise<void>;
+    await host.routeWebSocket(/:2568\//, (socket) => {
+      const server = socket.connectToServer();
+      drop = async () => {
+        await socket.close({ code: 1001 });
+        await server.close();
+      };
+    });
+    await createRoom(host, SERVER);
+    await host.getByTestId('seat-0-1').getByRole('button', { name: 'Sit here' }).click();
+    await host.getByRole('button', { name: 'Kick off' }).click();
+    const board = host.getByTestId('scoreboard');
+    await expect(board).toContainText('(you)');
+    // Colyseus only retries connections that lasted at least five seconds.
+    await host.waitForTimeout(5100);
+    await drop!();
+    const banner = host.getByText('Connection lost. Reconnecting…');
+    await expect(banner).toBeVisible();
+    await expect(banner).toBeHidden({ timeout: 10_000 });
+    await expect(board).toContainText('(you)');
+    const before = await stamina(host);
+    await host.keyboard.down('Shift');
+    await host.keyboard.down('KeyW');
+    await expect.poll(() => stamina(host)).toBeLessThan(before - 5);
   });
 
-  test('two browsers play a responsive match with 100 ms of delay and return to the lobby', async ({ browser }) => {
+  test('two browsers play a responsive match with 100 ms of delay and return to the lobby', async ({ page: host, browser }) => {
     test.setTimeout(180_000);
 
-    const { host, code } = await createRoom(browser, SLOW_SERVER);
+    const code = await createRoom(host, SLOW_SERVER);
     expect(code).toMatch(/^[A-Z2-9]{4}$/);
     const friend = await joinRoom(browser, code, SLOW_SERVER);
     const members = host.getByTestId('members');
@@ -107,6 +91,9 @@ test.describe('online', () => {
     await expect(unseatedHost).toHaveCSS('background-color', READY_BACKGROUND);
     await expect(unseatedFriend).toContainText('Not ready');
     await expect(unseatedFriend).toHaveCSS('background-color', UNREADY_BACKGROUND);
+
+    await host.getByRole('radio', { name: '5 min' }).click();
+    await expect(friend.getByText('Match length · 5 min')).toBeVisible();
 
     await homeSeat.getByRole('button', { name: 'Sit here' }).click();
     await expect(friend.getByTestId('seat-0-1')).toContainText(HOST);
@@ -139,7 +126,8 @@ test.describe('online', () => {
       await expect.poll(() => nameplates(page)).toBe(2);
     }
 
-    // What the player presses reaches the server, and the result comes back in the HUD: sprinting spends stamina.
+    // Measure input on the foreground page. Losing focus clears held keys.
+    await host.bringToFront();
     await expect(host.getByTestId('banner')).toHaveCount(0, { timeout: 15_000 });
     expect(await stamina(host)).toBeGreaterThan(95);
     await host.keyboard.down('Shift');
@@ -167,5 +155,6 @@ test.describe('online', () => {
     await expect(friend.getByRole('button', { name: 'Play with friends' })).toBeVisible();
     await expect(members).toHaveCount(0);
     await expect(kickoff).toBeEnabled();
+    await friend.close();
   });
 });

@@ -17,8 +17,8 @@ export interface LineupPick {
 function shuffledRoster(rng: Rng, taken: readonly string[] = []): string[] {
   const pool = CHARACTERS.map((character) => character.id).filter((id) => !taken.includes(id));
   for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    [pool[i], pool[j]] = [pool[j] as string, pool[i] as string];
+    const j = rng.int(0, i);
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
   }
   return pool;
 }

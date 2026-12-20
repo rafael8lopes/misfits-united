@@ -1,21 +1,11 @@
 /** Reproducible client traffic. No room IDs, session IDs or raw connection errors in the report. */
 import { Client, type Room } from '@colyseus/sdk';
-import { CHARACTERS } from '@spf/content';
-import {
-  CONTENT_FINGERPRINT,
-  decodeSnapshot,
-  encodeInput,
-  MESSAGE,
-  PROTOCOL_VERSION,
-  ROOM_CODE_ALPHABET,
-  ROOM_CODE_LENGTH,
-  ROOM_NAME,
-  type LobbyState,
-} from '@spf/protocol';
-import { NEUTRAL_COMMAND, TICK_RATE } from '@spf/sim';
+import { decodeSnapshot, isRoomCode, joinOptions, MESSAGE, PROTOCOL_VERSION, ROOM_NAME, type LobbyState } from '@spf/protocol';
+import { TICK_RATE } from '@spf/sim';
 import { setTimeout as wait } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { serverPort } from '../src/port';
+import { inputPacket, roomSize, seatFor } from './scenario';
 
 // The SDK's reconnect progress includes the session ID and room code. Keep the report anonymous.
 console.info = () => undefined;
@@ -36,12 +26,11 @@ if (full && staging && !group) throw new Error('Run one group on each of three r
 const offset = group ? (Number(group) - 1) * 4 : 0;
 const host = offset === 0;
 const invitation = host ? undefined : process.env['SPF_PLAYTEST_ROOM'];
-if (!host && (!invitation || invitation.length !== ROOM_CODE_LENGTH || ![...invitation].every((c) => ROOM_CODE_ALPHABET.includes(c)))) {
+if (!host && (!invitation || !isRoomCode(invitation))) {
   throw new Error('Set SPF_PLAYTEST_ROOM to the code from group 1');
 }
 const origin = staging ? 'https://super-power-football-staging.fly.dev' : 'http://127.0.0.1:' + serverPort();
-const players = full ? 8 : 2;
-const recipients = full ? 12 : 3;
+const { players, recipients } = roomSize(!!full);
 const members = group ? 4 : recipients;
 let lobby: LobbyState | undefined;
 const rooms: Room[] = [];
@@ -64,7 +53,7 @@ async function join(index: number) {
   const member = index + offset;
   // Only for a loopback server in Fly proxy mode. Exercise three independent admission buckets.
   const client = new Client(origin, full && !staging ? { headers: { 'fly-client-ip': '192.0.2.' + (1 + Math.floor(member / 4)) } } : {});
-  const options = { nickname: 'Test ' + member, version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT };
+  const options = joinOptions('Test ' + member);
   const code = rooms[0]?.roomId ?? invitation;
   const room = code ? await client.joinById(code, options) : await client.create(ROOM_NAME, options);
   rooms.push(room);
@@ -94,8 +83,7 @@ async function join(index: number) {
   room.onReconnect(() => {
     reconnected++;
   });
-  if (member < players)
-    room.send(MESSAGE.seat, { team: member % 2, slot: 1 + Math.floor(member / 2), character: CHARACTERS[Math.floor(member / 2)]!.id });
+  if (member < players) room.send(MESSAGE.seat, seatFor(member));
   if (member === 0 && values['reject-join']) {
     try {
       const incompatible = await client.joinById(room.roomId, { ...options, version: PROTOCOL_VERSION + 1 });
@@ -135,10 +123,7 @@ async function play() {
     const tick = Math.floor(((performance.now() - start) * TICK_RATE) / 1000);
     if (tick <= seq) return;
     seq = tick;
-    const packet = encodeInput({
-      seq,
-      commands: [{ ...NEUTRAL_COMMAND, moveZ: Math.floor(seq / 120) % 2 ? 1 : -1, sprint: seq % 90 < 45 }],
-    });
+    const packet = inputPacket(seq);
     for (const room of playing) if (room.connection.isOpen) room.sendBytes(MESSAGE.input, packet);
   }, 8);
   try {

@@ -13,8 +13,8 @@ function fixture() {
   const view = source.view();
   const play = vi.spyOn(audio, 'play').mockImplementation(() => {});
   const say = vi.spyOn(audio, 'say').mockImplementation(() => {});
-  vi.spyOn(audio, 'bed').mockImplementation(() => {});
-  return { source, sound, view, play, say };
+  const bed = vi.spyOn(audio, 'bed').mockImplementation(() => {});
+  return { source, sound, view, play, say, bed };
 }
 
 it('assigns a distinct activation to every enabled power and signature', () => {
@@ -29,6 +29,31 @@ it('assigns a distinct activation to every enabled power and signature', () => {
     if (event.type === 'powerUp') expect(cues).toContain(event.powerUp);
     if (event.type === 'signature') expect(cues).toContain(event.signature);
   }
+});
+
+it.each(['speedBurst', 'infiniteStamina'] as const)('plays the boost loop while running with %s', (effect) => {
+  const { source, sound, bed } = fixture();
+  source.fastForward(source.simulation.phaseRemainingTicks);
+  const me = source.simulation.players[source.controlled]!;
+  me.effects[effect] = 100;
+  me.vx = 9;
+  const view = source.view();
+  sound.update(view, view, [], NEUTRAL_COMMAND);
+  expect(bed.mock.calls.find(([cue]) => cue === 'boost')?.[2]).toBeGreaterThan(0);
+});
+
+it('warns only once for a held meteor shot without possession', () => {
+  const { source, sound, play } = fixture();
+  source.fastForward(source.simulation.phaseRemainingTicks);
+  const me = source.simulation.players[source.controlled]!;
+  me.star = true;
+  me.carriedBallId = null;
+  const view = source.view();
+  sound.update(view, view, [], NEUTRAL_COMMAND);
+  const press = { ...NEUTRAL_COMMAND, signature: true };
+  sound.update(view, view, [], press);
+  sound.update(view, view, [], press);
+  expect(play.mock.calls.filter(([cue]) => cue === 'error')).toHaveLength(1);
 });
 
 it('does not give away an invisible opponent through speech or contact sounds', () => {

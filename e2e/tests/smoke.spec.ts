@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openGame } from './helpers';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -12,8 +13,7 @@ function collectErrors(page: Page): string[] {
 test('opens the pub with WebGL 2 by default', async ({ page }, testInfo) => {
   const errors = collectErrors(page);
 
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await openGame(page);
   await expect(page.locator('body')).toHaveAttribute('data-renderer', 'webgl2');
 
   await expect(page).toHaveTitle('The Loose Screw');

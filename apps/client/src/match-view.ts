@@ -1,7 +1,8 @@
 import { OUTFIELD_COLOURS, PlayerModels } from './player-models';
 import { Color4, ParticleSystem, RawTexture, Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from './babylon';
-import { findCharacter, findSignature, KEEPER as KEEPER_CHARACTER, type CharacterDef } from '@spf/content';
-import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerLook, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
+import { findSignature } from '@spf/content';
+import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
+import { jumped, lerp, TELEPORT_DISTANCE } from './blend';
 import type { CharacterModel } from './character-model';
 import { createFootballTexture } from './football-texture';
 import type { GoalCelebration } from './goal-celebration';
@@ -12,7 +13,6 @@ import { PropsView } from './props';
 import { hotSauce, PitchPrints } from './power-art';
 import { syncById } from './sync';
 
-const TELEPORT_DISTANCE = 4;
 const OUTLINE_WIDTH = 0.02;
 
 /** How visible a player's own team sees them while invisible. Opponents see nothing. */
@@ -30,17 +30,10 @@ const NAMEPLATE_OVER_STAR = 3.95;
 const NAMEPLATE_OVER_CALL = 4.0;
 const NAMEPLATE_OVER_BOTH = 4.7;
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-
 function nameplateHeight(player: PlayerView): number {
   const calling = player.calling && !player.down;
   if (calling) return player.star ? NAMEPLATE_OVER_BOTH : NAMEPLATE_OVER_CALL;
   return player.star ? NAMEPLATE_OVER_STAR : NAMEPLATE_HEIGHT;
-}
-
-/** Interpolation factor between two states, snapping when the object teleported (kick-off reset, goal). */
-function blend(before: { x: number; z: number }, after: { x: number; z: number }, alpha: number): number {
-  return Math.hypot(after.x - before.x, after.z - before.z) > TELEPORT_DISTANCE ? 1 : alpha;
 }
 
 /** A ground marker pointing along local +Z, with a dark rim and a two-tone face. */
@@ -75,7 +68,6 @@ function aimArrow(scene: Scene, materials: Materials): TransformNode {
 }
 
 interface PlayerMeshes {
-  readonly accent: Color3;
   readonly model: CharacterModel;
   readonly team: TeamId;
   readonly shadow: Mesh;
@@ -93,8 +85,10 @@ interface BallMeshes {
   flame?: TransformNode;
 }
 
-function characterOf(look: PlayerLook): CharacterDef | typeof KEEPER_CHARACTER {
-  return findCharacter(look.characterId) ?? KEEPER_CHARACTER;
+function disposeBall({ mesh, shadow, flame }: BallMeshes): void {
+  mesh.dispose();
+  shadow.dispose();
+  flame?.dispose();
 }
 
 /** Draws players, balls and power props, interpolating between the last two simulation states. */
@@ -110,14 +104,16 @@ export class MatchView {
   private readonly prints: PitchPrints;
   private seconds = 0;
   private readonly models: PlayerModels;
+  private readonly viewerTeam: TeamId;
+  private readonly bursts = new Set<ParticleSystem>();
 
-  /** `viewerTeam` is the team of the human, who cannot see opponents that are invisible. */
   constructor(
     private readonly scene: Scene,
-    { looks, controlled, nicknames }: Pick<MatchSource, 'looks' | 'controlled' | 'nicknames'>,
-    private readonly viewerTeam: TeamId,
+    { looks, controlled, nicknames, team }: MatchSource,
   ) {
-    const materials = (this.materials = new Materials(scene));
+    this.viewerTeam = team;
+    const materials = new Materials(scene);
+    this.materials = materials;
     this.ballTexture = createFootballTexture(scene);
     this.ballMaterial = materials.create('ball', (material) => {
       material.diffuseTexture = this.ballTexture;
@@ -136,8 +132,7 @@ export class MatchView {
     const ringMaterial = materials.glow('ring', MARKER_COLOUR);
 
     looks.forEach((look, index) => {
-      const character = characterOf(look);
-      const model = this.models.player(`player-${index}`, character.id, look.team, look.keeper, index + 1);
+      const model = this.models.player(`player-${index}`, look.characterId, look.team, look.keeper, index + 1);
 
       let ring: Mesh | undefined;
       let aim: TransformNode | undefined;
@@ -150,7 +145,6 @@ export class MatchView {
       const nameplate = nickname ? new Nameplate(scene, materials, nickname, OUTFIELD_COLOURS[look.team]) : undefined;
       this.players.push({
         model,
-        accent: Color3.FromHexString(character.color),
         team: look.team,
         shadow: this.models.shadow(PLAYER.radius),
         ring,
@@ -170,7 +164,7 @@ export class MatchView {
       const before = previous.players[index] ?? player;
       if (!meshes) return;
 
-      const t = blend(before, player, alpha);
+      const t = jumped(before, player) ? 1 : alpha;
       const x = lerp(before.x, player.x, t);
       const z = lerp(before.z, player.z, t);
 
@@ -197,7 +191,7 @@ export class MatchView {
       (ball) => this.createBall(ball.id),
       (entry, ball) => {
         const before = previous.balls.find((b) => b.id === ball.id) ?? ball;
-        const t = blend(before, ball, alpha);
+        const t = jumped(before, ball) ? 1 : alpha;
         const x = lerp(before.x, ball.x, t);
         const y = lerp(before.y, ball.y, t);
         const z = lerp(before.z, ball.z, t);
@@ -222,17 +216,11 @@ export class MatchView {
         entry.shadow.position.set(x, 0.04, z);
         entry.shadow.scaling.setAll(1 / (1 + Math.max(0, y - BALL.radius) * 0.25));
       },
-      (entry) => {
-        entry.mesh.dispose();
-        entry.shadow.dispose();
-        entry.flame?.dispose();
-      },
+      disposeBall,
     );
 
     this.props.update(celebration ? { ...current, pickups: [], walls: [], decoys: [] } : current, dtSeconds);
   }
-
-  private readonly bursts = new Set<ParticleSystem>();
 
   showEvents(events: readonly SimEvent[], view: ViewState): void {
     for (const event of events) {
@@ -244,13 +232,13 @@ export class MatchView {
         if (scorer) this.burst('celebration', new Vector3(scorer.x, 0.3, scorer.z), Color3.FromHexString('#ffbc22'));
       } else if (event.type === 'powerUp' || event.type === 'signature') {
         const player = view.players[event.playerId];
-        const model = this.players[event.playerId];
-        if (!player || !model || !this.presence(model.team, player)) continue;
+        const meshes = this.players[event.playerId];
+        if (!player || !meshes || !this.presence(meshes.team, player)) continue;
         if (event.type === 'signature') {
           const move = findSignature(event.signature);
           if (move?.kind === 'quakeStomp') this.prints.stomp(player.x, player.z, move.radius);
         }
-        const colour = event.type === 'signature' ? model.accent : Color3.FromHexString('#27dbff');
+        const colour = event.type === 'signature' ? meshes.model.accent : Color3.FromHexString('#27dbff');
         this.burst(event.type, new Vector3(player.x, 0.4, player.z), colour);
       }
     }
@@ -301,11 +289,7 @@ export class MatchView {
       aim?.dispose();
       nameplate?.dispose();
     }
-    for (const entry of this.balls.values()) {
-      entry.mesh.dispose();
-      entry.shadow.dispose();
-      entry.flame?.dispose();
-    }
+    for (const entry of this.balls.values()) disposeBall(entry);
     for (const burst of this.bursts) burst.dispose();
     this.props.dispose();
     this.prints.dispose();

@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc --noEmit",
+    "build": "tsc",
     "start": "tsx src/index.ts",
     "share": "tsx src/share.ts",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "typecheck": "tsc",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10",
@@ -30,7 +30,6 @@
     "@prometheus-io/client": "^0.16.1",
     "@spf/content": "workspace:*",
     "@spf/protocol": "workspace:*",
-    "@spf/sim": "workspace:*",
-    "@supabase/supabase-js": "^2.119.2"
+    "@spf/sim": "workspace:*"
   }
 }

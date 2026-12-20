@@ -1,6 +1,15 @@
-import { decodeSnapshot, encodeInput, MESSAGE, type InputMessage, type Snapshot } from '@spf/protocol';
+import type { Server } from '@colyseus/core';
+import { decodeSnapshot, encodeInput, MESSAGE, REPEATED_COMMANDS, type Snapshot } from '@spf/protocol';
 import { NEUTRAL_COMMAND, Rng, type PlayerCommand } from '@spf/sim';
 import type { Outbox, RoomCore } from './room-core';
+
+/** Let the OS assign a free port without releasing it between discovery and use. */
+export async function listenForTest(server: Server): Promise<string> {
+  await server.listen(0, '127.0.0.1');
+  const address = server.transport.server?.address();
+  if (!address || typeof address === 'string') throw new Error('Missing test port');
+  return `http://127.0.0.1:${address.port}`;
+}
 
 export interface NetworkConditions {
   /** One way, in simulation ticks. */
@@ -50,7 +59,6 @@ function scriptedCommand(rng: Rng, held: PlayerCommand, tick: number): PlayerCom
   const angle = rng.next() * Math.PI * 2;
   const base = turn ? { moveX: Math.cos(angle), moveZ: Math.sin(angle) } : { moveX: held.moveX, moveZ: held.moveZ };
   return {
-    ...NEUTRAL_COMMAND,
     ...base,
     sprint: rng.next() < 0.5,
     pass: rng.next() < 0.08,
@@ -71,7 +79,6 @@ export class FakeClient {
   private readonly rng: Rng;
   private readonly up: Pipe<Uint8Array>;
   private readonly down: Pipe<{ type: string; payload: unknown }>;
-  private held: PlayerCommand = NEUTRAL_COMMAND;
 
   constructor(
     readonly id: string,
@@ -96,11 +103,9 @@ export class FakeClient {
     }
 
     if (play) {
-      this.held = scriptedCommand(this.rng, this.held, this.sent.length);
-      this.sent.push(this.held);
-      const commands = this.sent.slice(-3);
-      const message: InputMessage = { seq: this.sent.length, commands };
-      this.up.send(now, encodeInput(message));
+      this.sent.push(scriptedCommand(this.rng, this.sent.at(-1) ?? NEUTRAL_COMMAND, this.sent.length));
+      const commands = this.sent.slice(-REPEATED_COMMANDS);
+      this.up.send(now, encodeInput({ seq: this.sent.length, commands }));
     }
     for (const bytes of this.up.arrived(now)) core.input(this.id, bytes);
   }
@@ -115,9 +120,7 @@ export class FakeNetwork implements Outbox {
     this.clients.get(clientId)?.receive(this.now, type, payload);
   }
 
-  bytes(clientId: string, type: string, payload: Uint8Array): void {
-    this.clients.get(clientId)?.receive(this.now, type, payload);
-  }
+  bytes = this.json;
 
   add(client: FakeClient): FakeClient {
     this.clients.set(client.id, client);

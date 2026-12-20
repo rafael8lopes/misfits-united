@@ -2,10 +2,10 @@ import type { ArcRotateCamera, Scene } from './babylon';
 import { KEEPER } from '@spf/content';
 import { PLAYER } from '@spf/sim';
 import { resetCamera } from './camera';
-import { CELEBRATION_POSE } from './character-model';
 import { showcasePose } from './goal-reactions';
 import { Materials } from './materials';
 import { PlayerModels } from './player-models';
+import { IDLE_POSE } from './player-pose';
 
 const STAGE_Z = 9;
 const INITIAL_BEAT: Readonly<Record<string, number>> = {
@@ -60,7 +60,7 @@ export class RegularPreview {
     if (!moved && !this.playing) return false;
     if (this.playing) this.seconds += Math.min(dt, 0.1);
     const pose = showcasePose(characterId, this.seconds);
-    this.model.update(0, STAGE_Z, -0.12, CELEBRATION_POSE, dt, pose);
+    this.model.update(0, STAGE_Z, -0.12, IDLE_POSE, dt, pose);
     this.shadow.scaling.setAll(1 / (1 + (pose.jump ?? 0)));
     return moved;
   }

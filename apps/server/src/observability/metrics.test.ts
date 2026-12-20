@@ -1,5 +1,5 @@
 import { CHARACTERS } from '@spf/content';
-import { CONTENT_FINGERPRINT, MESSAGE, PROTOCOL_VERSION } from '@spf/protocol';
+import { joinOptions, MESSAGE } from '@spf/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RoomCore } from '../room-core';
 import { createMetrics } from './metrics';
@@ -15,7 +15,7 @@ function fixture() {
   const outbox = { json: vi.fn(), bytes: vi.fn() };
   const room = new RoomCore({ code: 'TEST', outbox, monitoring: new Monitoring(metrics), matchSeconds: 1, newSeed: () => 7 });
   const start = () => room.message('a', MESSAGE.start, {});
-  room.join('a', { nickname: 'Test', version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT });
+  room.join('a', joinOptions('Test'));
   room.message('a', MESSAGE.seat, { team: 0, slot: 1, character: CHARACTERS[0]!.id });
   return { room, metrics, outbox, start };
 }
@@ -25,8 +25,13 @@ it('separates late callbacks, simulation, snapshot construction and sending, in 
   const { room, metrics, outbox, start } = fixture();
   room.step();
   start();
-  vi.spyOn(room.match!, 'tick').mockImplementation(() => vi.advanceTimersByTime(1));
-  vi.spyOn(room.match!, 'snapshots').mockImplementation(() => {
+  const session = room.match!;
+  const tick = session.tick.bind(session);
+  vi.spyOn(session, 'tick').mockImplementation(() => {
+    tick();
+    vi.advanceTimersByTime(1);
+  });
+  vi.spyOn(session, 'snapshots').mockImplementation(() => {
     vi.advanceTimersByTime(4);
     return new Map([['a', new Uint8Array(10)]]);
   });

@@ -1,13 +1,9 @@
 import { Color3, NullEngine, Scene, Vector3, type AbstractMesh } from '@babylonjs/core';
 import { expect, it } from 'vitest';
-import { CharacterModel, type Crest, type Pose } from './character-model';
+import { CharacterModel, type Crest } from './character-model';
 import { CELEBRATIONS, TEAMMATE_REACTIONS, OPPONENT_REACTIONS } from './goal-reactions';
 import { Materials } from './materials';
-
-const idle: Pose = {
-  speed: 0, action: 'none', charging: false, kicking: false, calling: false, down: false, downLeft: 0,
-  frozen: 0, immune: false, shield: false, star: false, curse: null, vomiting: false, presence: 1,
-};
+import { IDLE_POSE as idle } from './player-pose';
 
 function player(crest: Crest, keeper = false) {
   const engine = new NullEngine();

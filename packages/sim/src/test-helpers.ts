@@ -1,5 +1,7 @@
+import type { PickupSettings } from '@spf/content';
 import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
 import { Simulation, type PlayerSpawn } from './simulation';
+import { BALL } from './tuning';
 import type { PlayerState, SimEvent } from './types';
 
 export const forward: PlayerCommand = { ...NEUTRAL_COMMAND, moveZ: 1 };
@@ -7,6 +9,17 @@ export const forward: PlayerCommand = { ...NEUTRAL_COMMAND, moveZ: 1 };
 /** A scripted scenario: players at exact spots, ball on the centre spot, already in play. */
 export function scenario(spawns: readonly PlayerSpawn[], seed = 1): Simulation {
   return new Simulation({ seed, players: spawns });
+}
+
+export const NEVER = 1e6;
+
+/** A scripted match with no pickups spawning unless requested. */
+export function arena(players: readonly PlayerSpawn[], pickups: Partial<PickupSettings> = {}, seed = 1): Simulation {
+  return new Simulation({
+    seed,
+    players,
+    pickups: { orbIntervalSeconds: NEVER, starIntervalSeconds: NEVER, curseIntervalSeconds: NEVER, ...pickups },
+  });
 }
 
 /** One outfield player for team 0 with a loose ball on the centre spot, already in play. */
@@ -37,15 +50,13 @@ export function patchPlayer(sim: Simulation, index: number, patch: Partial<Playe
   sim.restore({ ...snap, players: snap.players.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
 }
 
-/** Overwrites the position and velocity of the first ball. */
-export function placeBall(sim: Simulation, x: number, y: number, z: number): void {
+/** Place a ball at rest on the ground, or give it height and a shot velocity. */
+export function placeBall(sim: Simulation, x: number, z: number, { y = BALL.radius, vz = 0 }: { y?: number; vz?: number } = {}): void {
   const snap = sim.snapshot();
   const ball = snap.physics.balls[0];
   if (!ball) throw new Error('no ball');
-  sim.restore({
-    ...snap,
-    physics: { ...snap.physics, balls: [{ ...ball, x, y, z, vx: 0, vy: 0, vz: 0 }] },
-  });
+  Object.assign(ball, { x, y, z, vx: 0, vy: 0, vz });
+  sim.restore(snap);
 }
 
 /** Walks onto the loose centre ball so the first player is carrying it. */

@@ -29,56 +29,46 @@ export class LocalMatch implements MatchSource {
   readonly controlled: number;
   readonly team = HUMAN_TEAM;
   readonly pausable = true;
-  private readonly sim: Simulation;
+  readonly simulation: Simulation;
   private readonly bots: BotDriver;
 
   constructor(config: MatchConfig) {
-    this.sim = new Simulation({
+    this.simulation = new Simulation({
       seed: config.seed,
       matchSeconds: config.seconds,
       lineups: lineupsFor(config.seed, config.team),
     });
     this.bots = new BotDriver(config.seed);
-    this.controlled = playerIndex(this.sim, HUMAN_TEAM, humanSlot(config));
-    this.looks = captureLooks(this.sim);
+    this.controlled = playerIndex(this.simulation, this.team, humanSlot(config));
+    this.looks = captureLooks(this.simulation);
     this.nicknames = this.looks.map(() => null);
   }
 
-  /** The running simulation, exposed so end-to-end tests can read it. */
-  get simulation(): Simulation {
-    return this.sim;
-  }
-
   step(input: PlayerCommand): readonly SimEvent[] {
-    return this.sim.step(this.bots.commands(this.sim, new Map([[this.controlled, input]])));
+    const commands = this.bots.commands(this.simulation, new Map([[this.controlled, input]]));
+    return this.simulation.step(commands);
   }
 
   /** Plays ahead with bots on every player. Development and tests only. */
   fastForward(ticks: number): void {
-    for (let i = 0; i < ticks && this.sim.phase !== 'ended'; i++) this.sim.step(this.bots.commands(this.sim));
+    const { simulation, bots } = this;
+    for (let i = 0; i < ticks && simulation.phase !== 'ended'; i++) simulation.step(bots.commands(simulation));
   }
 
   view(): ViewState {
-    return captureView(this.sim);
+    return captureView(this.simulation);
   }
 
   hud(): HudState {
-    const me = this.sim.players[this.controlled];
+    const me = this.simulation.players[this.controlled];
     if (!me) throw new Error('The controlled player is missing');
 
-    return buildHud(captureStatus(this.sim), captureSelf(me), {
-      team: HUMAN_TEAM,
-      slot: me.slot,
-      characterId: me.characterId,
-      signatureId: me.signatureId,
-      star: me.star,
-      spectating: false,
-    });
+    return buildHud(captureStatus(this.simulation), captureSelf(me), this.looks[this.controlled], me.star);
   }
 
   result(): MatchResult | null {
-    const status = captureStatus(this.sim);
-    if (status.phase !== 'ended') return null;
-    return { score: status.score, winner: status.winner, goldenGoal: status.goldenGoal };
+    const { simulation } = this;
+    if (simulation.phase !== 'ended') return null;
+    return { score: [...simulation.goals], winner: simulation.winner, goldenGoal: simulation.goldenGoal };
   }
 }

@@ -27,7 +27,7 @@ it('advances through real kicks and powers, restores possession and ignores unre
   expect(match.hud().orb).toBe('Shield');
   expect(run({ power: true })).toContainEqual(expect.objectContaining({ type: 'powerUp' }));
   settle();
-  expect(match.hud().signature).toEqual({ name: 'Hot Sauce', ready: true });
+  expect(match.hud().signature).toEqual({ kind: 'meteorShot', name: 'Hot Sauce', ready: true });
   expect(run({ signature: true })).toContainEqual(expect.objectContaining({ type: 'signature' }));
   settle();
   expect(match.hud().lesson).toBe('Complete');

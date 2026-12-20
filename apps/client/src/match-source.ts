@@ -1,4 +1,4 @@
-import type { PlayerCommand, PlayerLook, SimEvent, TeamId, ViewState } from '@spf/sim';
+import type { MatchStatus, PlayerCommand, PlayerLook, SimEvent, TeamId, ViewState } from '@spf/sim';
 import type { HudState, PositionChoice } from './store';
 
 export interface MatchConfig {
@@ -8,16 +8,9 @@ export interface MatchConfig {
   readonly seed: number;
 }
 
-export interface MatchResult {
-  readonly score: readonly [number, number];
-  readonly winner: TeamId | null;
-  readonly goldenGoal: boolean;
-}
+export type MatchResult = Pick<MatchStatus, 'score' | 'winner' | 'goldenGoal'>;
 
-/**
- * Where a match comes from. The game loop and the renderer only talk to this, so a match can run in the browser
- * today and on a server later without either of them changing.
- */
+/** The game loop and renderer use the same interface for local and online matches. */
 export interface MatchSource {
   /** One entry per character, in the order `view()` lists them. */
   readonly looks: readonly PlayerLook[];

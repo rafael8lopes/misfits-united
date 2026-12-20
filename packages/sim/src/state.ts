@@ -1,8 +1,11 @@
 import { CURSE_EFFECT_IDS, EFFECT_IDS } from '@spf/content';
 import type { EffectTimers, PlayerState, PowerWorld } from './types';
 
+export const TIMED_EFFECTS = [...EFFECT_IDS, ...CURSE_EFFECT_IDS] as const;
+const INITIAL_EFFECTS = Object.fromEntries(TIMED_EFFECTS.map((id) => [id, 0])) as EffectTimers;
+
 export function emptyEffects(): EffectTimers {
-  return Object.fromEntries([...EFFECT_IDS, ...CURSE_EFFECT_IDS].map((id) => [id, 0])) as EffectTimers;
+  return { ...INITIAL_EFFECTS };
 }
 
 export function createPowerWorld(orbTicks: number, starTicks: number, curseTicks: number): PowerWorld {

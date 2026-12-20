@@ -1,8 +1,10 @@
-import type { CurseEffectId } from '@spf/content';
-import type { LobbyState } from '@spf/protocol';
-import type { Phase, TeamId } from '@spf/sim';
+import type { CurseEffectId, SignatureDef } from '@spf/content';
+import { MATCH_SECONDS, type LobbyState, type Settings } from '@spf/protocol';
+import type { MatchStatus, SelfView, TeamId } from '@spf/sim';
 import { create } from 'zustand';
 import type { MatchResult } from './match-source';
+import { readPreference, savePreference } from './preferences';
+import type { Lesson } from './tutorial';
 
 type Screen = 'menu' | 'setup' | 'online' | 'lobby' | 'playing' | 'paused' | 'result';
 
@@ -10,34 +12,25 @@ type Screen = 'menu' | 'setup' | 'online' | 'lobby' | 'playing' | 'paused' | 're
 export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
 
 interface MatchSettings {
-  readonly minutes: 3 | 4 | 5;
+  readonly matchSeconds: Settings['matchSeconds'];
   readonly position: PositionChoice;
   /** Character ids for the four outfield slots, in slot order (defender, left and right midfield, striker). */
   readonly team: readonly string[];
 }
 
-export interface HudState {
-  readonly lesson?: import('./tutorial').Lesson;
+export interface HudState
+  extends Pick<MatchStatus, 'phase' | 'clockSeconds' | 'goldenGoal' | 'score'>,
+    Pick<SelfView, 'stamina' | 'sprintLocked' | 'health' | 'charge' | 'down' | 'frozen' | 'effects'> {
+  readonly lesson?: Lesson;
   readonly passed?: boolean;
   readonly impact?: { readonly word: string; readonly tick: number };
-  readonly phase: Phase;
   readonly goal?: { readonly team: TeamId; readonly caption: string };
   /** Whole seconds left on the countdown, or 0. */
   readonly countdown: number;
-  readonly clockSeconds: number;
-  readonly goldenGoal: boolean;
-  readonly score: readonly [number, number];
   /** The viewer's team, so the scoreboard and the result can say who "you" are. */
   readonly team: TeamId;
   /** Watching without a character of one's own. */
   readonly spectating: boolean;
-  readonly stamina: number;
-  readonly sprintLocked: boolean;
-  readonly health: number;
-  readonly charge: number;
-  readonly down: boolean;
-  /** Frozen after a missed slide. */
-  readonly frozen: boolean;
   /** Formation slot the human plays, for the label. */
   readonly slot: number;
   readonly characterId: string;
@@ -45,9 +38,7 @@ export interface HudState {
   /** Name of the held orb power-up (E), if any. */
   readonly orb: string | null;
   /** The character's signature power (F) and whether a star has charged it. */
-  readonly signature: { readonly name: string; readonly ready: boolean } | null;
-  /** Names of the power-ups currently running on the human's character. */
-  readonly effects: readonly string[];
+  readonly signature: { readonly kind: SignatureDef['kind']; readonly name: string; readonly ready: boolean } | null;
   /** The curse on the human's character, with the fraction of it still to run. */
   readonly curse: { readonly effect: CurseEffectId; readonly name: string; readonly left: number } | null;
 }
@@ -66,14 +57,6 @@ interface OnlineState {
 }
 
 const SHAKE_KEY = 'spf.reduceShake.v1';
-
-function loadReducedShake(): boolean {
-  try {
-    return window.localStorage.getItem(SHAKE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
 
 interface GameStore {
   reducedShake: boolean;
@@ -95,7 +78,7 @@ interface GameStore {
 }
 
 /** Defender, left midfielder, right midfielder, striker. */
-const DEFAULT_TEAM = ['tundra', 'mist', 'volt', 'ember'];
+export const DEFAULT_TEAM = ['tundra', 'mist', 'volt', 'ember'] as const;
 
 const INITIAL_HUD: HudState = {
   phase: 'countdown',
@@ -125,16 +108,12 @@ export const OFFLINE: OnlineState = { connecting: false, error: null, lobby: nul
 /** UI state. The game pushes into it a few times per second; React never re-renders per frame. */
 export const useGame = create<GameStore>((set) => ({
   screen: 'menu',
-  reducedShake: loadReducedShake(),
+  reducedShake: readPreference(SHAKE_KEY) === 'true',
   setReducedShake: (enabled) => {
     set({ reducedShake: enabled });
-    try {
-      window.localStorage.setItem(SHAKE_KEY, String(enabled));
-    } catch {
-      // Keep the preference for this session when storage is unavailable.
-    }
+    savePreference(SHAKE_KEY, String(enabled));
   },
-  settings: { minutes: 3, position: 4, team: DEFAULT_TEAM },
+  settings: { matchSeconds: MATCH_SECONDS[0], position: 4, team: DEFAULT_TEAM },
   hud: INITIAL_HUD,
   pickupMessage: null,
   result: null,

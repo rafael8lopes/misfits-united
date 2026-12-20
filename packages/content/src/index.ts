@@ -9,7 +9,6 @@ import {
   type PickupSettings,
   type PowerUpDef,
   type SignatureDef,
-  type StadiumDef,
 } from './schema';
 
 export * from './schema';
@@ -24,18 +23,15 @@ export function parseContent(raw: unknown): ContentDef {
 
 const content = parseContent(RAW_CONTENT);
 
-export const STADIUMS: readonly StadiumDef[] = content.stadiums;
 export const DEFAULT_STADIUM = content.stadiums[0];
-
-export function findStadium(id: string): StadiumDef | undefined {
-  return STADIUMS.find((stadium) => stadium.id === id);
-}
 
 /** The roster, in display order. */
 export const CHARACTERS: readonly CharacterDef[] = content.characters;
 export const KEEPER: KeeperDef = content.keeper;
 /** Every power-up, enabled or not. */
 export const POWER_UPS: readonly PowerUpDef[] = content.powerUps;
+/** Stable order used by replays and network snapshots. */
+export const POWER_UP_IDS: readonly string[] = POWER_UPS.map((powerUp) => powerUp.id);
 /** Every curse, enabled or not. */
 export const CURSES: readonly CurseDef[] = content.curses;
 export const SIGNATURES: readonly SignatureDef[] = content.signatures;
@@ -51,10 +47,6 @@ export function findPowerUp(id: string): PowerUpDef | undefined {
 
 export function findSignature(id: string): SignatureDef | undefined {
   return SIGNATURES.find((signature) => signature.id === id);
-}
-
-export function findCurse(id: string): CurseDef | undefined {
-  return CURSES.find((curse) => curse.id === id);
 }
 
 export function findCurseByEffect(effect: CurseEffectId): CurseDef | undefined {

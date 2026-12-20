@@ -28,10 +28,12 @@ export function dialogue(line: Line, character: string): Takes | undefined {
   return character ? cast[character]?.[line as PlayerLine] : announcer[line as Announcement];
 }
 
+export function isEffect(name: string): name is keyof typeof effects {
+  return Object.hasOwn(effects, name);
+}
+
 export function sound(cue: Cue) {
-  return cue in crowd
-    ? { bank: 'crowd' as const, takes: crowd[cue as keyof typeof crowd] }
-    : { bank: 'effects' as const, takes: effects[cue as keyof typeof effects] };
+  return isEffect(cue) ? { bank: 'effects' as const, takes: effects[cue] } : { bank: 'crowd' as const, takes: crowd[cue] };
 }
 
 export class Samples {

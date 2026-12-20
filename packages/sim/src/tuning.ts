@@ -111,6 +111,8 @@ export const ACTIONS = {
 } as const satisfies Record<string, ActionSpec>;
 
 export type ActionKind = keyof typeof ACTIONS;
+/** Index zero means no action in both replay hashes and snapshots. */
+export const ACTION_CODES: readonly (ActionKind | 'none')[] = ['none', ...(Object.keys(ACTIONS) as ActionKind[])];
 
 /** Radius around the tackler's tip within which a ball counts as touched. */
 export const TACKLE_BALL_TOUCH_RADIUS = 0.7;

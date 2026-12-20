@@ -1,7 +1,7 @@
+import { MAX_MEMBERS } from '@spf/protocol';
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdmissionServer, MAX_ROOMS } from './admission';
-import { MAX_MEMBERS } from './lobby';
 import { createMetrics } from './observability/metrics';
 import { Monitoring } from './observability/monitoring';
 

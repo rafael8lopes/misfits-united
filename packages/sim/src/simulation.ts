@@ -1,7 +1,7 @@
 import { findCharacter, KEEPER as GENERIC_CHARACTER, PICKUP_SETTINGS, type CharacterDef, type PickupSettings } from '@spf/content';
 import { DEFAULT_ARENA, goalScoredBy, type ArenaConfig } from './arena';
 import {
-  canAfford,
+  canAct,
   canReachBall,
   carryBall,
   giveBall,
@@ -129,7 +129,6 @@ export class Simulation {
   private readonly rng: Rng;
   private readonly spawns: readonly PlayerSpawn[];
   private readonly scripted: boolean;
-  private readonly matchTicks: number;
   private readonly pickupSettings: PickupSettings;
   private powerWorld: PowerWorld;
   private playerList: PlayerState[];
@@ -147,8 +146,7 @@ export class Simulation {
     this.rng = new Rng(options.seed);
     this.scripted = options.players !== undefined;
     this.spawns = options.players ?? fullTeams(options.lineups);
-    this.matchTicks = ticksOf(options.matchSeconds ?? MATCH.defaultSeconds);
-    this.clockTicks = this.matchTicks;
+    this.clockTicks = ticksOf(options.matchSeconds ?? MATCH.defaultSeconds);
     this.pickupSettings = { ...PICKUP_SETTINGS, ...options.pickups };
     this.powerWorld = createPowerWorld(ticksOf(this.pickupSettings.orbIntervalSeconds), ticksOf(this.pickupSettings.starIntervalSeconds), ticksOf(this.pickupSettings.curseIntervalSeconds));
     this.playerList = this.layOutKickoff(0, []);
@@ -287,12 +285,12 @@ export class Simulation {
     const ctx = this.context(events);
 
     // Resolve controls before an earlier player can release or steal the ball this tick.
-    const attacking = [false, false];
+    const attacking: [boolean, boolean] = [false, false];
     for (const p of this.playerList) {
       if (p.carriedBallId !== null) attacking[p.team] = true;
     }
     this.playerList.forEach((player, index) => {
-      this.updatePlayer(ctx, player, commands[index] ?? NEUTRAL_COMMAND, !!attacking[player.team]);
+      this.updatePlayer(ctx, player, commands[index] ?? NEUTRAL_COMMAND, attacking[player.team]);
     });
     this.separatePlayers(ctx);
 
@@ -470,8 +468,7 @@ export class Simulation {
     const dirX = moving ? command.moveX / Math.max(1, inputLength) : 0;
     const dirZ = moving ? command.moveZ / Math.max(1, inputLength) : 0;
 
-    const free = player.actionTicks === 0 && player.recovery === 0;
-    if (moving && free) {
+    if (moving && canAct(player)) {
       player.facingX = command.moveX / inputLength;
       player.facingZ = command.moveZ / inputLength;
     }
@@ -480,10 +477,10 @@ export class Simulation {
 
     if (edges.power) usePowerUp(ctx, player);
     if (edges.signature) useSignature(ctx, player);
-    // A signature power may have just started an action, so check again rather than reuse `free`.
-    if (!attacking && player.role !== 'keeper' && player.actionTicks === 0 && player.recovery === 0) {
+    // A signature may have started a dash or a recovery this tick.
+    if (!attacking && player.role !== 'keeper' && canAct(player)) {
       const kind = edges.pass ? 'standing' : edges.shoot ? 'slide' : undefined;
-      if (kind && canAfford(player, kind)) startAction(ctx, player, kind, player.facingX, player.facingZ);
+      if (kind) startAction(player, kind);
     }
 
     if (player.actionTicks > 0) {
@@ -493,7 +490,7 @@ export class Simulation {
     }
     this.clampToPitch(player);
 
-    if (carrying && player.down === 0 && player.actionTicks === 0 && player.recovery === 0) {
+    if (carrying && canAct(player)) {
       this.handleKicks(ctx, player, command, edges);
     } else if (player.carriedBallId === null) {
       player.shootCharge = 0;
@@ -516,7 +513,7 @@ export class Simulation {
   private retching(player: PlayerState): boolean {
     if (player.retch > 0) {
       player.retch--;
-    } else if (player.effects.vomit > 0 && player.actionTicks === 0 && player.recovery === 0 && --player.retchWait <= 0) {
+    } else if (player.effects.vomit > 0 && canAct(player) && --player.retchWait <= 0) {
       player.retch = CURSE.retchTicks;
       player.retchWait = nextRetchWait(this.rng);
       player.shootCharge = 0;
@@ -580,12 +577,7 @@ export class Simulation {
 
   private handleKicks(ctx: CombatContext, player: PlayerState, command: PlayerCommand, edges: Edges): void {
     const ballId = player.carriedBallId;
-    if (ballId === null) {
-      player.shootCharge = 0;
-      return;
-    }
-
-    if (player.effects.mute > 0) {
+    if (ballId === null || player.effects.mute > 0) {
       player.shootCharge = 0;
       return;
     }
@@ -709,7 +701,6 @@ export class Simulation {
       if (nearest) {
         ctx.events.push({ type: 'receive', playerId: nearest.id, speed: Math.hypot(ball.vx, ball.vz) });
         giveBall(ctx, nearest, ball.id);
-        carried.add(ball.id);
       }
     }
   }

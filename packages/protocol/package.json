@@ -7,8 +7,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "typecheck": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
     "@spf/content": "workspace:*",

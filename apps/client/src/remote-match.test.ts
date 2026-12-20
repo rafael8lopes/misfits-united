@@ -136,6 +136,15 @@ describe('blendViews', () => {
     expect(blended.balls[0]!.x).toBeCloseTo(view.balls[0]!.x + 0.5);
   });
 
+  it('matches reordered balls by id and keeps spawned or removed balls only on their side of the midpoint', () => {
+    const ball = view.balls[0]!;
+    const before = { ...view, balls: [{ ...ball, id: 1, x: 0 }, { ...ball, id: 2, x: 7 }] };
+    const after = { ...view, balls: [{ ...ball, id: 3, x: 8 }, { ...ball, id: 1, x: 2 }] };
+    const positions = (t: number) => blendViews(before, after, t).balls.map(({ id, x }) => [id, x]);
+    expect(positions(0.25)).toEqual([[1, 0.5], [2, 7]]);
+    expect(positions(0.75)).toEqual([[3, 8], [1, 1.5]]);
+  });
+
   it('does not slide across the pitch after a reset or when a player turns invisible', () => {
     const jumped = blendViews(view, moved(20), 0.4);
     expect(jumped.players[3]!.x).toBeCloseTo(view.players[3]!.x);

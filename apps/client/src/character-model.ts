@@ -1,11 +1,11 @@
 import { Color3, DynamicTexture, Vector3, Mesh, MeshBuilder, TransformNode, type Scene, type StandardMaterial } from './babylon';
-import type { CurseEffectId } from '@spf/content';
-import { CURSE, type ActionKind } from '@spf/sim';
+import { CURSE } from '@spf/sim';
 import type { GoalPose } from './goal-reactions';
 import { goalProp } from './goal-props';
 import { Materials } from './materials';
 import { playerFace, playerHead } from './player-head';
 import { arm, leg, torso } from './player-kit';
+import { IDLE_POSE, type Pose } from './player-pose';
 import { createStarMesh } from './props';
 
 export type Crest = 'none' | 'ponytail' | 'quiff' | 'bouffant' | 'bucket' | 'beanie';
@@ -19,7 +19,7 @@ export const CREST_BY_CHARACTER: Readonly<Record<string, Crest>> = {
   tundra: 'beanie',
 };
 
-export interface Palette {
+interface Palette {
   readonly fabric: StandardMaterial;
   readonly kit: Color3;
   readonly trim: Color3;
@@ -38,34 +38,7 @@ export interface CharacterLook {
   readonly height: number;
 }
 
-export interface Pose {
-  readonly speed: number;
-  readonly action: ActionKind | 'none';
-  readonly charging: boolean;
-  readonly kicking: boolean;
-  /** Asking for a pass: waves an arm and shows a marker overhead. */
-  readonly calling: boolean;
-  readonly down: boolean;
-  /** Fraction of the knockdown still to go: the dizzy stars count it down. */
-  readonly downLeft: number;
-  /** Fraction of a missed-tackle freeze still to go: the ice block melts with it. */
-  readonly frozen: number;
-  readonly immune: boolean;
-  readonly shield: boolean;
-  readonly star: boolean;
-  /** The curse the character is under: each one is drawn differently. */
-  readonly curse: CurseEffectId | null;
-  /** Throwing up (Nausea): bent over and spewing. */
-  readonly vomiting: boolean;
-  /** 1 for fully visible, lower for translucent, 0 for hidden. */
-  readonly presence: number;
-}
-
 const HIP_HEIGHT = 1.04;
-export const CELEBRATION_POSE: Pose = {
-  speed: 0, action: 'none', charging: false, kicking: false, calling: false, down: false, downLeft: 0,
-  frozen: 0, immune: false, shield: false, star: false, curse: null, vomiting: false, presence: 1,
-};
 const THIGH_LENGTH = 0.47;
 const SHIN_LENGTH = 0.45;
 const SHOULDER_HEIGHT = 1.625;
@@ -113,6 +86,7 @@ function bootReach(pitch: number, shin: number, stance: number, foot: number): n
 
 /** Procedural footballer with articulated limbs and roster-specific accessories. */
 export class CharacterModel {
+  readonly accent: Color3;
   private readonly shirtTexture?: DynamicTexture;
   private readonly root: TransformNode;
   private readonly materials: Materials;
@@ -148,6 +122,7 @@ export class CharacterModel {
     // A decoy can disappear many times during one match. Only the fabric is shared.
     this.materials = new Materials(scene);
     const { palette, bulk, height } = look;
+    this.accent = palette.accent;
     this.height = height;
     this.clock = (look.shirtNumber ?? 0) * 0.63;
     this.root = new TransformNode(name, scene);
@@ -289,7 +264,7 @@ export class CharacterModel {
   update(x: number, z: number, yaw: number, pose: Pose, dtSeconds: number, reaction?: GoalPose): void {
     this.root.position.set(x, 0, z);
 
-    if (reaction) pose = CELEBRATION_POSE;
+    if (reaction) pose = IDLE_POSE;
     this.faces.normal.setEnabled(!reaction);
     this.faces.happy.setEnabled(reaction?.expression === 'happy');
     this.faces.upset.setEnabled(reaction?.expression === 'upset');

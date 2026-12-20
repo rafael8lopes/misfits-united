@@ -1,7 +1,6 @@
 import type { PlayerCommand } from '@spf/sim';
-import { screenToWorld } from './camera-rig';
-
 import { actions, useBindings } from './bindings';
+import { screenToWorld } from './camera-rig';
 
 /** Turns held keys into the simulation's per-tick command. */
 export class KeyboardInput {
@@ -12,14 +11,9 @@ export class KeyboardInput {
 
   constructor(target: Window) {
     target.addEventListener('keydown', (event) => {
-      if (
-        !this.enabled ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        !actions.some((action) => action !== 'pause' && useBindings.getState().keys[action].includes(event.code))
-      )
-        return;
+      if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
+      const { keys } = useBindings.getState();
+      if (!actions.some((action) => action !== 'pause' && keys[action].includes(event.code))) return;
       event.preventDefault();
       this.held.add(event.code);
       this.tapped.add(event.code);

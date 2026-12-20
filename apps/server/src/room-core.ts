@@ -45,7 +45,6 @@ export class RoomCore {
   private readonly lobby: Lobby;
   private readonly monitoring: Monitoring;
   private session: MatchSession | null = null;
-  private ticks = 0;
   private lastStepAt: number | undefined;
 
   constructor(private readonly options: RoomCoreOptions) {
@@ -101,10 +100,9 @@ export class RoomCore {
     this.options.outbox.json(clientId, MESSAGE.lobby, this.lobby.state(clientId));
     if (!this.session) return;
     this.sendMatchStart(clientId);
-    const { metrics } = this.monitoring;
-    const start = metrics ? performance.now() : 0;
+    const finish = this.monitoring.metrics?.snapshotBuild.startTimer();
     const snapshot = this.session.snapshotFor(clientId);
-    metrics?.snapshotBuild.observe((performance.now() - start) / 1000);
+    finish?.();
     this.options.outbox.bytes(clientId, MESSAGE.snapshot, snapshot);
   }
 
@@ -174,8 +172,7 @@ export class RoomCore {
       const simulationStart = metrics ? performance.now() : 0;
       session.tick();
       metrics?.simulation.observe((performance.now() - simulationStart) / 1000);
-      this.ticks++;
-      if (this.ticks % SNAPSHOT_EVERY_TICKS === 0 || session.ended) this.sendSnapshots(session);
+      if (session.simulation.tick % SNAPSHOT_EVERY_TICKS === 0 || session.ended) this.sendSnapshots(session);
 
       if (session.ended) {
         this.lobby.finish();
@@ -226,9 +223,8 @@ export class RoomCore {
   }
 
   private startMatch(): void {
-    const newSeed = this.options.newSeed ?? ((): number => randomInt(2 ** 31));
-    this.session = new MatchSession({ seed: newSeed(), matchSeconds: this.matchSeconds, seats: this.lobby.seats });
-    this.ticks = 0;
+    const seed = this.options.newSeed?.() ?? randomInt(2 ** 31);
+    this.session = new MatchSession({ seed, matchSeconds: this.matchSeconds, seats: this.lobby.seats });
     this.lastStepAt = undefined;
     this.monitoring.metrics?.activeMatches.inc();
     this.monitoring.metrics?.matches.inc({ outcome: 'started' });
@@ -241,17 +237,16 @@ export class RoomCore {
     const message: MatchStartMessage = {
       controlled: session.controlled(clientId),
       matchSeconds: this.matchSeconds,
-      looks: session.looks(),
+      looks: session.looks,
       nicknames: session.nicknames(),
     };
     this.options.outbox.json(clientId, MESSAGE.matchStart, message);
   }
 
   private sendSnapshots(session: MatchSession): void {
-    const { metrics } = this.monitoring;
-    const start = metrics ? performance.now() : 0;
+    const finish = this.monitoring.metrics?.snapshotBuild.startTimer();
     const snapshots = session.snapshots(this.lobby.memberIds);
-    metrics?.snapshotBuild.observe((performance.now() - start) / 1000);
+    finish?.();
     for (const [clientId, bytes] of snapshots) this.options.outbox.bytes(clientId, MESSAGE.snapshot, bytes);
   }
 

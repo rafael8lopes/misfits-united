@@ -1,47 +1,47 @@
 import { CURSE_EFFECT_IDS, CURSES, findPowerUp, findSignature, POWER_UPS, type PickupSettings, type SignatureDef } from '@spf/content';
 import type { Box } from './arena';
-import { absorbWithShield, canReachBall, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
+import { absorbWithShield, canAct, canReachBall, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
 import { clamp, rotate } from './math';
-import { CURSE, KEEPER, PLAYER, POWERS, TICK_SECONDS, ticksOf } from './tuning';
 import type { Rng } from './rng';
+import { TIMED_EFFECTS } from './state';
+import { CURSE, KEEPER, PLAYER, POWERS, TICK_SECONDS, ticksOf } from './tuning';
 import type { PickupKind, PlayerState, PowerWorld, Wall } from './types';
 
+const enabledPowerUps = POWER_UPS.filter((power) => power.enabled);
+const enabledCurses = CURSES.filter((curse) => curse.enabled);
+
 /** Counts every timed effect down by one tick. */
-export function tickEffects(player: PlayerState): void {
-  const effects = player.effects;
-  for (const id of Object.keys(effects) as (keyof typeof effects)[]) {
+export function tickEffects({ effects }: PlayerState): void {
+  for (const id of TIMED_EFFECTS) {
     if (effects[id] > 0) effects[id]--;
   }
 }
 
-/** Applies the held orb power-up. Returns false when there is nothing to use. */
-export function usePowerUp(ctx: CombatContext, player: PlayerState): boolean {
-  if (player.orb === null) return false;
+/** Applies the held orb power-up. */
+export function usePowerUp(ctx: CombatContext, player: PlayerState): void {
+  if (player.orb === null) return;
   const powerUp = findPowerUp(player.orb);
   player.orb = null;
-  if (!powerUp) return false;
+  if (!powerUp) return;
 
   player.effects[powerUp.effect] = ticksOf(powerUp.seconds);
   ctx.events.push({ type: 'powerUp', playerId: player.id, powerUp: powerUp.id });
-  return true;
 }
 
-/** Fires the signature power. Returns false, and keeps the charge, when it cannot be used right now. */
-export function useSignature(ctx: CombatContext, player: PlayerState): boolean {
-  if (!player.star || player.signatureId === null) return false;
-  if (player.down > 0 || player.actionTicks > 0 || player.recovery > 0) return false;
+/** Spend the star only when the signature fires. */
+export function useSignature(ctx: CombatContext, player: PlayerState): void {
+  if (!player.star || player.signatureId === null || !canAct(player)) return;
   const signature = findSignature(player.signatureId);
-  if (!signature || !fire(ctx, player, signature)) return false;
+  if (!signature || !fire(ctx, player, signature)) return;
 
   player.star = false;
   ctx.events.push({ type: 'signature', playerId: player.id, signature: signature.id });
-  return true;
 }
 
 function fire(ctx: CombatContext, player: PlayerState, signature: SignatureDef): boolean {
   switch (signature.kind) {
     case 'lightningDash':
-      startAction(ctx, player, 'lightning', player.facingX, player.facingZ, {
+      startAction(player, 'lightning', {
         ticks: ticksOf(signature.seconds),
         speed: signature.speed,
       });
@@ -220,8 +220,7 @@ function claimPickups(ctx: CombatContext): void {
     if (pickup.kind === 'curse') {
       applyCurse(ctx, taker);
     } else if (pickup.kind === 'orb') {
-      const pool = POWER_UPS.filter((candidate) => candidate.enabled);
-      powerUp = pool[Math.floor(ctx.rng.next() * pool.length)]?.id ?? null;
+      powerUp = enabledPowerUps[ctx.rng.int(0, enabledPowerUps.length - 1)]?.id ?? null;
       taker.orb = powerUp;
     } else {
       taker.star = true;
@@ -233,13 +232,12 @@ function claimPickups(ctx: CombatContext): void {
 
 /** Seeded random wait before the next bout of throwing up. */
 export function nextRetchWait(rng: Rng): number {
-  return CURSE.retchWaitMinTicks + Math.floor(rng.next() * (CURSE.retchWaitMaxTicks - CURSE.retchWaitMinTicks + 1));
+  return rng.int(CURSE.retchWaitMinTicks, CURSE.retchWaitMaxTicks);
 }
 
 /** Puts a random enabled curse on a player, replacing any curse they already had. */
 function applyCurse(ctx: CombatContext, player: PlayerState): void {
-  const pool = CURSES.filter((candidate) => candidate.enabled);
-  const curse = pool[Math.floor(ctx.rng.next() * pool.length)];
+  const curse = enabledCurses[ctx.rng.int(0, enabledCurses.length - 1)];
   if (!curse) return;
 
   for (const effect of CURSE_EFFECT_IDS) player.effects[effect] = 0;

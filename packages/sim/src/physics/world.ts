@@ -1,5 +1,7 @@
-export type ImpactReporter = (surface: import('../types').Surface, ballId: number, speed: number) => void;
 import type { Box } from '../arena';
+import type { Surface } from '../types';
+
+export type ImpactReporter = (surface: Surface, ballId: number, speed: number) => void;
 
 export interface BallState {
   readonly id: number;

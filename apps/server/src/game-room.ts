@@ -1,9 +1,9 @@
 import { CloseCode, ErrorCode, Room, ServerError, type Client } from '@colyseus/core';
-import { CLIENT_MESSAGES, MESSAGE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
+import { CLIENT_MESSAGES, MAX_MEMBERS, MESSAGE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
 import { TICK_RATE } from '@spf/sim';
 import { randomInt } from 'node:crypto';
 import { MAX_ROOMS } from './admission';
-import { MAX_MEMBERS, type LobbyResult } from './lobby';
+import type { LobbyResult } from './lobby';
 import { Monitoring } from './observability/monitoring';
 import { RoomCore, type Outbox } from './room-core';
 

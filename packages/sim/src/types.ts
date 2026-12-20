@@ -71,7 +71,8 @@ export interface PlayerState {
   signatureHeld: boolean;
 }
 
-export type PickupKind = 'orb' | 'star' | 'curse';
+export const PICKUP_KINDS = ['orb', 'star', 'curse'] as const;
+export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 export interface Pickup {
   readonly id: number;
@@ -138,12 +139,16 @@ export interface PowerWorld {
   nextId: number;
 }
 
-export type Surface = 'grass' | 'board' | 'post' | 'bar' | 'ice';
+export const SURFACES = ['grass', 'board', 'post', 'bar', 'ice'] as const;
+export type Surface = (typeof SURFACES)[number];
+export const KICK_KINDS = ['pass', 'shot', 'lob'] as const;
+export type KickKind = (typeof KICK_KINDS)[number];
+
 export type SimEvent =
   | { readonly type: 'impact'; readonly surface: Surface; readonly speed: number; readonly ballId: number }
   | { readonly type: 'receive'; readonly playerId: number; readonly speed: number }
   | { readonly type: 'goal'; readonly team: TeamId; readonly tick: number }
-  | { readonly type: 'kick'; readonly playerId: number; readonly kind: 'pass' | 'shot' | 'lob'; readonly speed: number }
+  | { readonly type: 'kick'; readonly playerId: number; readonly kind: KickKind; readonly speed: number }
   | { readonly type: 'steal'; readonly playerId: number; readonly fromId: number | null }
   | { readonly type: 'tackle'; readonly tacklerId: number; readonly targetId: number; readonly loserId: number }
   | { readonly type: 'knockdown'; readonly playerId: number }

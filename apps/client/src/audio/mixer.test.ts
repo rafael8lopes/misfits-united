@@ -126,3 +126,9 @@ it('upgrades preferences from before the music slider existed', () => {
   vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ Crowd: 21, muted: true }) });
   expect(new Mixer().settings).toEqual({ ...defaults, Crowd: 21, muted: true });
 });
+
+it('clamps saved levels and ignores invalid channels and mute values', () => {
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ Music: -1, Crowd: 120, Players: '0', muted: 'false' }) });
+  expect(new Mixer().settings).toEqual({ ...defaults, Music: 0, Crowd: 100 });
+});

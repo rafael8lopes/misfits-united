@@ -1,7 +1,9 @@
+import { clamp } from '@spf/sim';
+import { readSettings, savePreference } from '../preferences';
 import { Samples, dialogue, sound, type Bank, type Bed, type Cue, type Line, type PlayerLine } from './samples';
 
 export type { Cue } from './samples';
-export const defaults = {
+const levels = {
   Master: 80,
   Music: 55,
   Gameplay: 100,
@@ -11,22 +13,20 @@ export const defaults = {
   Crowd: 55,
   Stadium: 40,
   Interface: 70,
-  muted: false,
 };
+type Channel = keyof typeof levels;
+type Bus = Exclude<Channel, 'Master'>;
+export const channels = Object.keys(levels) as Channel[];
+export const defaults = { ...levels, muted: false };
 export type Settings = typeof defaults;
-type Bus = Exclude<keyof Settings, 'muted' | 'Master'>;
-const key = 'spf.audio.v1';
-function load() {
-  const result = { ...defaults };
-  if (typeof window === 'undefined') return result;
-  try {
-    const data = JSON.parse(localStorage.getItem(key) ?? '{}');
-    for (const k of Object.keys(result) as (keyof Settings)[]) {
-      if (k === 'muted') result.muted = data.muted === true;
-      else if (Number.isFinite(data[k])) result[k] = Math.max(0, Math.min(100, data[k]));
-    }
-  } catch {
-    /* Storage may be blocked. */
+const storageKey = 'spf.audio.v1';
+
+function load(): Settings {
+  const saved = readSettings(storageKey);
+  const result = { ...levels, muted: saved.muted === true };
+  for (const channel of channels) {
+    const value = saved[channel];
+    if (typeof value === 'number' && Number.isFinite(value)) result[channel] = clamp(value, 0, 100);
   }
   return result;
 }
@@ -52,7 +52,6 @@ const stems = ['rhythm', 'anthem'] as const;
 const songLength = 60;
 const roll = 0.25;
 const duck: Partial<Record<Bus, number>> = { Music: 0.43, Crowd: 0.53, Stadium: 0.58, Powers: 0.72, Gameplay: 0.8 };
-const clamp = (x: number) => Math.min(1, Math.max(-1, x));
 
 // Leave ordinary transients untouched. A pile-up can overshoot the
 // compressor during its attack. Soften just those peaks below -1 dBFS.
@@ -123,11 +122,7 @@ export class Mixer {
   }
   configure(settings: Settings) {
     this.settings = settings;
-    try {
-      localStorage.setItem(key, JSON.stringify(settings));
-    } catch {
-      /* Session only. */
-    }
+    savePreference(storageKey, JSON.stringify(settings));
     if (this.speech && !this.volume(this.speech.bus)) this.silence();
     this.refresh();
     this.prepare();
@@ -160,7 +155,7 @@ export class Mixer {
       level = c.createGain(),
       stereo = c.createStereoPanner();
     source.buffer = buffer;
-    stereo.pan.value = clamp(pan);
+    stereo.pan.value = clamp(pan, -1, 1);
     source.connect(level).connect(stereo).connect(channel);
     const v = { source, bus, priority, level, stereo };
     this.active.add(v);
@@ -226,7 +221,7 @@ export class Mixer {
     const t = v.source.context.currentTime;
     v.level.gain.setTargetAtTime(volume, t, bus === 'Crowd' || bus === 'Stadium' ? 0.33 : 0.04);
     v.source.playbackRate.setTargetAtTime(rate, t, 0.043);
-    v.stereo.pan.setTargetAtTime(clamp(pan), t, 0.05);
+    v.stereo.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.05);
   }
 
   music(mode: Music) {
@@ -281,7 +276,7 @@ export class Mixer {
     this.say(line, 3, character);
     this.preview = this.speech;
   }
-  previewChannel(bus: Exclude<keyof Settings, 'muted'>) {
+  previewChannel(bus: Channel) {
     if (bus === 'Players') return this.previewPlayer('volt', 'select');
     this.endPreview();
     if (bus === 'Music' && this.mode) return;

@@ -7,8 +7,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p spike",
-    "test": "vitest run --passWithNoTests"
+    "typecheck": "tsc && tsc -p spike",
+    "test": "vitest run"
   },
   "dependencies": {
     "@spf/content": "workspace:*"

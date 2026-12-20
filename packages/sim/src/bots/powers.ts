@@ -1,11 +1,12 @@
 import { findPowerUp, findSignature } from '@spf/content';
+import { canAct } from '../combat';
 import { attackSign } from '../formation';
 import type { Simulation } from '../simulation';
 import { POWERS } from '../tuning';
 import type { PlayerState } from '../types';
 import { distance, nearest, type Point } from './steering';
 
-export interface PowerDecision {
+interface PowerDecision {
   readonly orb: boolean;
   readonly signature: boolean;
   /** Where to face when firing, for signatures that need aiming. */
@@ -39,8 +40,7 @@ export function decidePowers(sim: Simulation, player: PlayerState, shootRange: n
   const nearestGap = closest ? distance(player, closest) : Infinity;
 
   const orb = wantsOrb(player, carrying, goalDistance, shootRange, nearestGap);
-  const free = player.actionTicks === 0 && player.recovery === 0;
-  if (!player.star || !free || player.signatureId === null) return { orb, signature: false };
+  if (!player.star || !canAct(player) || player.signatureId === null) return { orb, signature: false };
 
   const signature = findSignature(player.signatureId);
   switch (signature?.kind) {

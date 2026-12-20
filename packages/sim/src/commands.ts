@@ -1,5 +1,5 @@
 /**
- * The one input type every actor produces each tick: keyboard, bots and, later, network messages.
+ * The per-tick input shared by keyboards, bots and network messages.
  * Buttons are held states; the simulation detects edges itself so a dropped packet cannot lose a press.
  *
  * Buttons are context sensitive. With the ball: pass automatically or shoot (hold to charge).

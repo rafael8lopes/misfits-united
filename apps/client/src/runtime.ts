@@ -1,5 +1,4 @@
 import { useBindings } from './bindings';
-import type { Scene } from './babylon';
 import { DEFAULT_STADIUM } from '@spf/content';
 import { createCamera } from './camera';
 import { createEngine } from './engine';
@@ -8,13 +7,6 @@ import { KeyboardInput } from './input';
 import { Online } from './online';
 import { buildPitchScene } from './pitch';
 import { useGame } from './store';
-
-declare global {
-  interface Window {
-    /** Exposed in development so end-to-end tests can read the simulation and scene. */
-    __spf?: { game: Game; scene: Scene };
-  }
-}
 
 export interface Runtime {
   game: Game;

@@ -1,5 +1,6 @@
-import { CHARACTERS, CURSE_EFFECT_IDS, KEEPER, POWER_UPS, SIGNATURES } from '@spf/content';
-import { ACTIONS, type ActionKind } from '@spf/sim';
+import { CHARACTERS, CURSE_EFFECT_IDS, KEEPER, POWER_UP_IDS, SIGNATURES } from '@spf/content';
+import { ACTION_CODES } from '@spf/sim';
+import type { JoinOptions } from './messages';
 
 /** Bump when the wire format changes. A client and a server with different versions refuse to play together. */
 export const PROTOCOL_VERSION = 9;
@@ -7,9 +8,6 @@ export const PROTOCOL_VERSION = 9;
 /** Message type bytes for the two binary messages. */
 export const INPUT_MESSAGE = 1;
 export const SNAPSHOT_MESSAGE = 2;
-
-/** Action ids in wire order. Index 0 is "no action". */
-export const ACTION_CODES: readonly (ActionKind | 'none')[] = ['none', ...(Object.keys(ACTIONS) as ActionKind[])];
 
 function fnv1a(text: string): string {
   let hash = 0x811c9dc5;
@@ -30,9 +28,13 @@ export const CONTENT_FINGERPRINT = fnv1a(
   [
     JSON.stringify(CHARACTERS.map(({ id, attributes, signature }) => [id, attributes, signature])),
     KEEPER.id,
-    POWER_UPS.map((p) => p.id).join(','),
+    POWER_UP_IDS.join(','),
     JSON.stringify(SIGNATURES),
     CURSE_EFFECT_IDS.join(','),
     ACTION_CODES.join(','),
   ].join('|'),
 );
+
+export function joinOptions(nickname: string): JoinOptions {
+  return { version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT, nickname: nickname.trim() };
+}

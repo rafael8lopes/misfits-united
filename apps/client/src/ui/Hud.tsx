@@ -1,7 +1,8 @@
+import { findPowerUp } from '@spf/content';
+import { clamp, SLOT_NAMES, type Phase } from '@spf/sim';
 import { portraits } from './Art';
 import { Training } from './Lesson';
 import type { Game } from '../game';
-import { clamp, SLOT_NAMES, type Phase } from '@spf/sim';
 import { useGame } from '../store';
 import { useBindings, keyName } from '../bindings';
 import { controlHints } from './controls';
@@ -20,11 +21,12 @@ function banner(phase: Phase, countdown: number, down: boolean, frozen: boolean)
   return frozen ? 'Missed slide! Frozen' : null;
 }
 
+const percent = (value: number) => `${Math.round(clamp(value, 0, 1) * 100)}%`;
+
 function Bar({ id, value, className }: { id: string; value: number; className?: string }) {
-  const percent = Math.round(clamp(value, 0, 1) * 100);
   return (
     <div className="bar">
-      <div id={id} className={className} style={{ width: `${percent}%` }} />
+      <div id={id} className={className} style={{ width: percent(value) }} />
     </div>
   );
 }
@@ -111,14 +113,14 @@ export function Hud({ game }: { game: Game }) {
             )}
             {hud.effects.map((effect) => (
               <div key={effect} className="slot effect">
-                {effect}
+                {findPowerUp(effect)?.name ?? effect}
               </div>
             ))}
             {hud.curse && (
               <div className="slot curse" data-testid="curse-slot" data-curse={hud.curse.effect}>
                 <span>Cursed: {hud.curse.name}</span>
                 <div className="curse-timer">
-                  <div style={{ width: `${Math.round(clamp(hud.curse.left, 0, 1) * 100)}%` }} />
+                  <div style={{ width: percent(hud.curse.left) }} />
                 </div>
               </div>
             )}

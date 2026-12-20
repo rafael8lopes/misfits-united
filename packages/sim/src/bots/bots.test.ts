@@ -83,7 +83,7 @@ describe('bot behaviour', () => {
 
   it('shoots when it has the ball close to goal', () => {
     const sim = scenario([{ team: 0, slot: 4, x: 0, z: 22 }]);
-    placeBall(sim, 0, 0.35, 23);
+    placeBall(sim, 0, 23);
     const bots = new BotDriver(1);
 
     const kinds: string[] = [];
@@ -99,7 +99,7 @@ describe('bot behaviour', () => {
       { team: 0, slot: 1, x: -8, z: -4 },
       { team: 0, slot: 2, x: 6, z: -3 },
     ]);
-    placeBall(sim, 0, 0.35, 10);
+    placeBall(sim, 0, 10);
     const bots = new BotDriver(1);
     const [far, near] = bots.commands(sim);
 
@@ -144,7 +144,7 @@ describe('answering a call for the ball', () => {
       { team: 0, slot: 3, x: 0, z: 0 },
       { team: 0, slot: 4, x: 12, z: 8 },
     ]);
-    placeBall(sim, 0, 0.35, 0.9);
+    placeBall(sim, 0, 0.9);
     const bots = new BotDriver(seed);
     return { sim, bots };
   };
@@ -189,7 +189,7 @@ describe('a goalkeeper answering a call', () => {
       { team: 0, slot: 0, x: 0, z: -29 },
       { team: 0, slot: 4, x: 10, z: -10 },
     ]);
-    placeBall(sim, 0, 0.35, -28.5);
+    placeBall(sim, 0, -28.5);
     const bots = new BotDriver(seed);
     const human = { ...NEUTRAL_COMMAND, pass: calling };
 

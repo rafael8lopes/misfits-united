@@ -16,10 +16,11 @@ export type CurseEffectId = (typeof CURSE_EFFECT_IDS)[number];
 const id = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'ids are camelCase');
 const seconds = z.number().positive();
 const label = z.string().min(1);
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 const attribute = z.number().int().min(ATTRIBUTE_MIN).max(ATTRIBUTE_MAX);
 
-export const AttributesSchema = z
+const AttributesSchema = z
   .object({
     strength: attribute,
     speed: attribute,
@@ -32,22 +33,22 @@ export const AttributesSchema = z
   });
 export type Attributes = z.infer<typeof AttributesSchema>;
 
-export const CharacterSchema = z.object({
+const CharacterSchema = z.object({
   id,
   name: label,
   archetype: label,
   /** Kit colour as #rrggbb. */
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  color,
   attributes: AttributesSchema,
   /** Id of this character's signature power. */
   signature: id,
 });
 export type CharacterDef = z.infer<typeof CharacterSchema>;
 
-export const KeeperSchema = CharacterSchema.omit({ signature: true });
+const KeeperSchema = CharacterSchema.omit({ signature: true });
 export type KeeperDef = z.infer<typeof KeeperSchema>;
 
-export const PowerUpSchema = z.object({
+const PowerUpSchema = z.object({
   id,
   name: label,
   description: label,
@@ -57,19 +58,12 @@ export const PowerUpSchema = z.object({
 });
 export type PowerUpDef = z.infer<typeof PowerUpSchema>;
 
-export const CurseSchema = z.object({
-  id,
-  name: label,
-  description: label,
-  effect: z.enum(CURSE_EFFECT_IDS),
-  seconds,
-  enabled: z.boolean(),
-});
+const CurseSchema = PowerUpSchema.extend({ effect: z.enum(CURSE_EFFECT_IDS) });
 export type CurseDef = z.infer<typeof CurseSchema>;
 
 const signatureBase = { id, name: label, description: label, enabled: z.boolean() };
 
-export const SignatureSchema = z.discriminatedUnion('kind', [
+const SignatureSchema = z.discriminatedUnion('kind', [
   z.object({
     ...signatureBase,
     kind: z.literal('lightningDash'),
@@ -110,7 +104,7 @@ export const SignatureSchema = z.discriminatedUnion('kind', [
 ]);
 export type SignatureDef = z.infer<typeof SignatureSchema>;
 
-export const PickupSchema = z.object({
+const PickupSchema = z.object({
   orbIntervalSeconds: seconds,
   starIntervalSeconds: seconds,
   /** A cursed orb appears this often. Whoever touches it, human or bot, gets a random curse. */
@@ -121,7 +115,7 @@ export const PickupSchema = z.object({
 export type PickupSettings = z.infer<typeof PickupSchema>;
 
 const dimension = z.number().positive();
-export const StadiumSchema = z.object({
+const StadiumSchema = z.object({
   id,
   name: label,
   arena: z.object({
@@ -134,7 +128,7 @@ export const StadiumSchema = z.object({
   }).refine((a) => a.goalHalfWidth < a.halfWidth && a.goalHeight < a.ceilingHeight, {
     message: 'the goal must fit inside the arena',
   }),
-  standColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  standColor: color,
 });
 export type StadiumDef = z.infer<typeof StadiumSchema>;
 

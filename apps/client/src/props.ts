@@ -1,7 +1,8 @@
 import { Color3, DynamicTexture, FresnelParameters, Mesh, MeshBuilder, Quaternion, Vector3, VertexData, type Scene, type StandardMaterial } from './babylon';
 import { BALL, PLAYER, type DecoyView, type PickupView, type TeamId, type ViewState, type WallView } from '@spf/sim';
-import type { CharacterModel, Pose } from './character-model';
+import type { CharacterModel } from './character-model';
 import type { Materials } from './materials';
+import { IDLE_POSE } from './player-pose';
 import { frozenSign, iceWall, smokeRings } from './power-art';
 import { syncById } from './sync';
 
@@ -66,6 +67,18 @@ interface PickupMeshes {
   readonly shadow?: Mesh;
 }
 
+interface DecoyMeshes {
+  readonly model: CharacterModel;
+  readonly ball: Mesh;
+  readonly smoke: ReturnType<typeof smokeRings>;
+}
+
+function disposeDecoy({ model, ball, smoke }: DecoyMeshes): void {
+  model.dispose();
+  ball.dispose();
+  smoke.dispose();
+}
+
 function createOrbShadowTexture(scene: Scene): DynamicTexture {
   const size = 64;
   const centre = size / 2;
@@ -85,7 +98,7 @@ function createOrbShadowTexture(scene: Scene): DynamicTexture {
 export class PropsView {
   private readonly pickups = new Map<number, PickupMeshes>();
   private readonly walls = new Map<number, Mesh>();
-  private readonly decoys = new Map<number, { model: CharacterModel; ball: Mesh; smoke: ReturnType<typeof smokeRings> }>();
+  private readonly decoys = new Map<number, DecoyMeshes>();
   private readonly smokeMaterial: StandardMaterial;
   private readonly orbGlass: StandardMaterial;
   private readonly orbCore: StandardMaterial;
@@ -158,11 +171,7 @@ export class PropsView {
     this.orbShadowTexture.dispose();
     this.iceMaterial.emissiveTexture?.dispose();
     for (const wall of this.walls.values()) wall.dispose();
-    for (const decoy of this.decoys.values()) {
-      decoy.model.dispose();
-      decoy.ball.dispose();
-      decoy.smoke.dispose();
-    }
+    for (const decoy of this.decoys.values()) disposeDecoy(decoy);
     this.pickups.clear();
     this.walls.clear();
     this.decoys.clear();
@@ -193,17 +202,7 @@ export class PropsView {
       return { mesh: createStarMesh(this.scene, name, this.starMaterial, 0.9) };
     }
 
-    if (pickup.kind === 'curse') return this.createCurse(name);
-
-    const mesh = MeshBuilder.CreateSphere(name, { diameter: ORB_DIAMETER, segments: 24 }, this.scene);
-    mesh.material = this.orbGlass;
-    mesh.isPickable = false;
-
-    const core = MeshBuilder.CreateSphere(`${name}-core`, { diameter: ORB_DIAMETER * 0.7, segments: 20 }, this.scene);
-    core.material = this.orbCore;
-    core.parent = mesh;
-    core.isPickable = false;
-
+    const mesh = pickup.kind === 'curse' ? this.createCurse(name) : this.createOrb(name);
     const shadow = MeshBuilder.CreateDisc(`${name}-shadow`, { radius: 0.9, tessellation: 24 }, this.scene);
     shadow.material = this.orbShadow;
     shadow.parent = mesh;
@@ -212,8 +211,20 @@ export class PropsView {
     return { mesh, shadow };
   }
 
-  /** A dark, spiky ball with sickly green spines: nothing like a friendly orb, so nobody grabs it by mistake. */
-  private createCurse(name: string): PickupMeshes {
+  private createOrb(name: string): Mesh {
+    const mesh = MeshBuilder.CreateSphere(name, { diameter: ORB_DIAMETER, segments: 24 }, this.scene);
+    mesh.material = this.orbGlass;
+    mesh.isPickable = false;
+
+    const core = MeshBuilder.CreateSphere(`${name}-core`, { diameter: ORB_DIAMETER * 0.7, segments: 20 }, this.scene);
+    core.material = this.orbCore;
+    core.parent = mesh;
+    core.isPickable = false;
+    return mesh;
+  }
+
+  /** A dark, spiky ball with sickly green spines. */
+  private createCurse(name: string): Mesh {
     const mesh = MeshBuilder.CreateSphere(name, { diameter: CURSE_DIAMETER, segments: 16 }, this.scene);
     mesh.material = this.curseCore;
     mesh.isPickable = false;
@@ -241,12 +252,7 @@ export class PropsView {
           : Quaternion.RotationAxis(axis.normalize(), Math.acos(out.y));
     }
 
-    const shadow = MeshBuilder.CreateDisc(`${name}-shadow`, { radius: 0.9, tessellation: 24 }, this.scene);
-    shadow.material = this.orbShadow;
-    shadow.parent = mesh;
-    shadow.rotation.x = Math.PI / 2;
-    shadow.isPickable = false;
-    return { mesh, shadow };
+    return mesh;
   }
 
   private syncWalls(walls: readonly WallView[]): void {
@@ -272,33 +278,11 @@ export class PropsView {
       (entry, decoy) => {
         const yaw = Math.atan2(decoy.vx, decoy.vz);
         entry.smoke.update(decoy, yaw, this.clock);
-        entry.model.update(decoy.x, decoy.z, yaw, decoyPose(Math.hypot(decoy.vx, decoy.vz)), dtSeconds);
+        const pose = { ...IDLE_POSE, speed: Math.hypot(decoy.vx, decoy.vz), presence: DECOY_PRESENCE };
+        entry.model.update(decoy.x, decoy.z, yaw, pose, dtSeconds);
         entry.ball.position.set(decoy.x + Math.sin(yaw) * PLAYER.carryDistance, BALL.radius, decoy.z + Math.cos(yaw) * PLAYER.carryDistance);
       },
-      (entry) => {
-        entry.model.dispose();
-        entry.ball.dispose();
-        entry.smoke.dispose();
-      },
+      disposeDecoy,
     );
   }
-}
-
-function decoyPose(speed: number): Pose {
-  return {
-    speed,
-    action: 'none',
-    charging: false,
-    kicking: false,
-    calling: false,
-    down: false,
-    downLeft: 0,
-    frozen: 0,
-    immune: false,
-    shield: false,
-    star: false,
-    curse: null,
-    vomiting: false,
-    presence: DECOY_PRESENCE,
-  };
 }

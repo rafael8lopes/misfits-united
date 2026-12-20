@@ -1,34 +1,23 @@
-import { NICKNAME_MAX_LENGTH } from '@spf/protocol';
+import { isRoomCode, NICKNAME_MAX_LENGTH, ROOM_CODE_LENGTH } from '@spf/protocol';
 import { useState } from 'react';
+import { readPreference, savePreference } from '../preferences';
 import type { Launch } from '../runtime';
-import { isRoomCode, pageServer, roomFromSearch } from '../server-url';
+import { pageServer, roomFromSearch } from '../server-url';
 import { useGame } from '../store';
 import { Back } from './Home';
 import { Icon } from './Art';
 
 const NICKNAME_KEY = 'spf.nickname';
 
-function lastNickname() {
-  try {
-    return window.localStorage.getItem(NICKNAME_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
 export function OnlineMenu({ launch }: { launch: Launch }) {
   const { connecting, error } = useGame((state) => state.online);
-  const [nickname, setNickname] = useState(lastNickname);
+  const [nickname, setNickname] = useState(() => readPreference(NICKNAME_KEY) ?? '');
   const [code, setCode] = useState(() => roomFromSearch(window.location.search) ?? '');
   const server = pageServer();
   const ready = nickname.trim().length > 0 && !connecting && server.url !== null;
   function connect(join: boolean) {
     if (!ready || (join && !isRoomCode(code))) return;
-    try {
-      window.localStorage.setItem(NICKNAME_KEY, nickname.trim());
-    } catch {
-      /* Private sessions can still play. */
-    }
+    savePreference(NICKNAME_KEY, nickname.trim());
     launch(({ online }) => {
       if (join) void online.join(code, nickname);
       else void online.create(nickname);
@@ -73,7 +62,7 @@ export function OnlineMenu({ launch }: { launch: Launch }) {
               className="field code"
               aria-label="Room code"
               value={code}
-              maxLength={4}
+              maxLength={ROOM_CODE_LENGTH}
               placeholder="CODE"
               autoCapitalize="characters"
               disabled={connecting}

@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER_PORT, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@spf/protocol';
+import { DEFAULT_SERVER_PORT, isRoomCode } from '@spf/protocol';
 import { isOfficialServer, OFFICIAL_SERVER } from './official-server';
 
 const LOCAL_SERVER = `ws://localhost:${DEFAULT_SERVER_PORT}`;
@@ -9,7 +9,7 @@ export function devServersEnabled(dev: boolean, flag: string | undefined): boole
   return dev && flag === 'true';
 }
 
-export interface ServerSource {
+interface ServerSource {
   readonly allowDevServers: boolean;
   /** Shared links carry ?room=CODE and may include a development server. */
   readonly search: string;
@@ -19,7 +19,7 @@ export interface ServerSource {
   readonly configured: string | undefined;
 }
 
-export type ServerChoice = { readonly url: string; readonly error?: undefined } | { readonly url: null; readonly error: string };
+type ServerChoice = { readonly url: string; readonly error?: undefined } | { readonly url: null; readonly error: string };
 
 /** The join form can check the link before the renderer and network client finish loading. */
 export function pageServer(): ServerChoice {
@@ -73,10 +73,6 @@ function parse(text: string, hostname: string, configured: string | undefined): 
 export function roomFromSearch(search: string): string | null {
   const code = new URLSearchParams(search).get('room')?.trim().toUpperCase() ?? '';
   return isRoomCode(code) ? code : null;
-}
-
-export function isRoomCode(code: string): boolean {
-  return code.length === ROOM_CODE_LENGTH && [...code].every((letter) => ROOM_CODE_ALPHABET.includes(letter));
 }
 
 /** The link a host sends to friends. */

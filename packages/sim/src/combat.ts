@@ -3,8 +3,8 @@ import type { TeamId } from './formation';
 import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
-import { ACTIONS, BALL, COMBAT, CURSE, KEEPER, KICK, PASS, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind } from './tuning';
-import type { PlayerState, PowerWorld, SimEvent } from './types';
+import { ACTIONS, BALL, COMBAT, CURSE, KEEPER, KICK, PASS, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind, type ActionSpec } from './tuning';
+import type { KickKind, PlayerState, PowerWorld, SimEvent } from './types';
 
 export interface CombatContext {
   readonly arena: ArenaConfig;
@@ -15,9 +15,9 @@ export interface CombatContext {
   readonly world: PowerWorld;
 }
 
-export interface ActionOverrides {
-  readonly ticks?: number;
-  readonly speed?: number;
+/** A tackle, recovery or knockdown locks out new actions. */
+export function canAct(player: PlayerState): boolean {
+  return player.down === 0 && player.actionTicks === 0 && player.recovery === 0;
 }
 
 /** A keeper with the ball in hand cannot be tackled, robbed or knocked down by anyone. */
@@ -38,26 +38,22 @@ export function isGuardedFrom(ctx: Pick<CombatContext, 'world'>, ballId: number,
   return ctx.world.releases.some((release) => release.ballId === ballId && release.team !== team);
 }
 
-export function canAfford(player: PlayerState, kind: ActionKind): boolean {
-  return player.effects.infiniteStamina > 0 || player.stamina >= ACTIONS[kind].stamina;
-}
-
-/** Starts a tackle. The caller has already checked the player is free to act. */
+/** Starts a tackle or dash in the direction the player is facing. */
 export function startAction(
-  ctx: CombatContext,
   player: PlayerState,
   kind: ActionKind,
-  dirX: number,
-  dirZ: number,
-  overrides: ActionOverrides = {},
+  motion: Pick<ActionSpec, 'ticks' | 'speed'> = ACTIONS[kind],
 ): void {
   const spec = ACTIONS[kind];
-  if (player.effects.infiniteStamina === 0) player.stamina -= spec.stamina;
+  if (player.effects.infiniteStamina === 0) {
+    if (player.stamina < spec.stamina) return;
+    player.stamina -= spec.stamina;
+  }
   player.action = kind;
-  player.actionTicks = overrides.ticks ?? spec.ticks;
-  player.actionSpeed = overrides.speed ?? spec.speed;
-  player.actionDirX = dirX;
-  player.actionDirZ = dirZ;
+  player.actionTicks = motion.ticks;
+  player.actionSpeed = motion.speed;
+  player.actionDirX = player.facingX;
+  player.actionDirZ = player.facingZ;
   player.shootCharge = 0;
   if (spec.immunity > 0) player.immunity = spec.immunity;
 }
@@ -99,8 +95,7 @@ export function knockDown(ctx: CombatContext, player: PlayerState, ticks?: numbe
   if (player.down > 0) return;
   dropBall(ctx, player);
   player.effects.invisible = 0;
-  const { knockdownMinTicks: min, knockdownMaxTicks: max } = COMBAT;
-  player.down = player.downTicks = ticks ?? min + Math.floor(ctx.rng.next() * (max - min + 1));
+  player.down = player.downTicks = ticks ?? ctx.rng.int(COMBAT.knockdownMinTicks, COMBAT.knockdownMaxTicks);
   player.action = 'none';
   player.actionTicks = 0;
   player.recovery = 0;
@@ -126,7 +121,7 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
   for (const ball of ctx.physics.balls) {
     if (ball.y > PLAYER.pickupMaxBallHeight || isGuardedFrom(ctx, ball.id, tackler.team)) continue;
     const owner = ctx.players.find((p) => p.carriedBallId === ball.id);
-    if (owner && (owner.team === tackler.team || owner.immunity > 0 || owner.down > 0 || isProtectedKeeper(owner))) continue;
+    if (owner && !canTackle(tackler, owner)) continue;
     if (Math.hypot(ball.x - tipX, ball.z - tipZ) > TACKLE_BALL_TOUCH_RADIUS) continue;
 
     giveBall(ctx, tackler, ball.id);
@@ -135,13 +130,17 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
   }
 
   for (const target of ctx.players) {
-    if (target.team === tackler.team || target.down > 0 || target.immunity > 0 || isProtectedKeeper(target)) continue;
+    if (!canTackle(tackler, target)) continue;
     if (Math.hypot(target.x - tipX, target.z - tipZ) > PLAYER.radius + 0.25) continue;
 
     bodyHit(ctx, tackler, target, kind);
     return true;
   }
   return false;
+}
+
+function canTackle(tackler: PlayerState, target: PlayerState): boolean {
+  return target.team !== tackler.team && target.down === 0 && target.immunity === 0 && !isProtectedKeeper(target);
 }
 
 /** A shrunk player is light, so they lose body contacts more often. */
@@ -238,7 +237,7 @@ export function kickBall(
   ballId: number,
   speed: number,
   loft: number,
-  kind: 'pass' | 'shot' | 'lob',
+  kind: KickKind,
 ): void {
   carryBall(ctx, player);
   const ball = ctx.physics.getBall(ballId);

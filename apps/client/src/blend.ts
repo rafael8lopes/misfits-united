@@ -1,10 +1,11 @@
 import type { PlayerView, ViewState } from '@spf/sim';
 
 /** Things further apart than this between two snapshots were teleported (a kick-off reset), not moved. */
-const TELEPORT_DISTANCE = 4;
+export const TELEPORT_DISTANCE = 4;
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const jumped = (a: { x: number; z: number }, b: { x: number; z: number }): boolean => Math.hypot(b.x - a.x, b.z - a.z) > TELEPORT_DISTANCE;
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const jumped = (a: { x: number; z: number }, b: { x: number; z: number }): boolean =>
+  Math.hypot(b.x - a.x, b.z - a.z) > TELEPORT_DISTANCE;
 
 function blendPlayer(a: PlayerView, b: PlayerView, t: number): PlayerView {
   const nearer = t < 0.5 ? a : b;
@@ -26,13 +27,13 @@ function blendPlayer(a: PlayerView, b: PlayerView, t: number): PlayerView {
 
 /** Anything with an id in both states moves smoothly. Anything in only one is taken as it is in the nearer one. */
 function blendById<T extends { id: number; x: number; z: number }>(before: readonly T[], after: readonly T[], t: number, move: (a: T, b: T) => T): T[] {
-  const earlier = new Map(before.map((item) => [item.id, item]));
-  const later = new Map(after.map((item) => [item.id, item]));
-  const nearer = t < 0.5 ? before : after;
+  const [nearer, farther] = t < 0.5 ? [before, after] : [after, before];
+  if (!nearer.length) return [];
+  const byId = new Map(farther.map((item) => [item.id, item]));
   return nearer.map((item) => {
-    const a = earlier.get(item.id);
-    const b = later.get(item.id);
-    return a && b && !jumped(a, b) ? move(a, b) : item;
+    const other = byId.get(item.id);
+    if (!other || jumped(item, other)) return item;
+    return t < 0.5 ? move(item, other) : move(other, item);
   });
 }
 

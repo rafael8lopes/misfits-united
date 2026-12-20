@@ -1,9 +1,8 @@
 import type { Room } from '@colyseus/sdk';
 import {
-  CONTENT_FINGERPRINT,
   decodeSnapshot,
+  joinOptions,
   MESSAGE,
-  PROTOCOL_VERSION,
   ProtocolError,
   ROOM_NAME,
   ErrorMessageSchema,
@@ -95,11 +94,7 @@ export class Online {
     store.setOnline({ connecting: true, error: null });
     try {
       const client = new GameClient(server.url);
-      const options = {
-        version: PROTOCOL_VERSION,
-        fingerprint: CONTENT_FINGERPRINT,
-        nickname: nickname.trim(),
-      };
+      const options = joinOptions(nickname);
       const room = code === null ? await client.create(ROOM_NAME, options) : await client.joinById(code, options);
       this.attach(room);
       store.setOnline({ connecting: false, clientId: room.sessionId });

@@ -31,7 +31,7 @@ export function installAudio() {
       const button = e.target instanceof Element && e.target.closest('button');
       if (!button) return;
       const picked = button.getAttribute('aria-checked') === 'true';
-      const character = button.dataset.testid?.split('character-')[1];
+      const character = button.dataset.character;
       if (character && !picked) audio.say('select', 2, character);
       audio.play(picked || /back|cancel|quit|leave/i.test(button.textContent ?? '') ? 'back' : character ? 'ready' : 'click', 'Interface');
     },

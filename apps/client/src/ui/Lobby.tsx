@@ -1,15 +1,14 @@
 import { CHARACTERS, findCharacter, findSignature } from '@spf/content';
-import { MATCH_SECONDS, type MemberInfo, type SeatInfo } from '@spf/protocol';
-import { SLOT_NAMES, type TeamId } from '@spf/sim';
+import type { MemberInfo, SeatInfo } from '@spf/protocol';
+import { SLOT_NAMES } from '@spf/sim';
 import { useState } from 'react';
 import type { Online } from '../online';
 import { pageServer, shareLink } from '../server-url';
 import { isHost, useGame } from '../store';
 import { Icon, portraits } from './Art';
-import { ChoiceGroup } from './ChoiceGroup';
+import { MatchLength } from './MatchLength';
 
 const TEAM_NAMES = ['Home', 'Away'] as const;
-const LENGTHS: number[] = [...MATCH_SECONDS];
 
 function Readiness({ ready }: { ready: boolean }) {
   return <span className="readiness-label">{ready ? 'Ready' : 'Not ready'}</span>;
@@ -36,7 +35,7 @@ function Seat({
       <span className="seat-who">
         {taken ? (
           <>
-            {name} · {findCharacter(seat.character ?? '')?.name}
+            {name} · {findCharacter(seat.character)?.name}
             {member && <Readiness ready={member.ready} />}
           </>
         ) : (
@@ -109,6 +108,7 @@ export function Lobby({ online }: { online: Online }) {
           {CHARACTERS.map((c) => (
             <button
               key={c.id}
+              data-character={c.id}
               data-testid={'character-' + c.id}
               role="radio"
               aria-checked={character === c.id}
@@ -127,7 +127,7 @@ export function Lobby({ online }: { online: Online }) {
           <b>{power?.name}</b> {power?.description}
         </p>
         <div className="teams">
-          {([0, 1] as const).map((team: TeamId) => (
+          {([0, 1] as const).map((team) => (
             <section key={team}>
               <h2>{TEAM_NAMES[team]}</h2>
               <ul className="seats">
@@ -179,19 +179,7 @@ export function Lobby({ online }: { online: Online }) {
             Leave room
           </button>
           {host ? (
-            <div className="duration">
-              <Icon name="clock" /> Match length
-              <ChoiceGroup
-                label="Match length"
-                options={LENGTHS}
-                value={lobby.matchSeconds}
-                format={(seconds) => seconds / 60 + ' min'}
-                onChange={(seconds) => {
-                  const matchSeconds = MATCH_SECONDS.find((allowed) => allowed === seconds);
-                  if (matchSeconds) online.setSettings({ matchSeconds });
-                }}
-              />
-            </div>
+            <MatchLength seconds={lobby.matchSeconds} onChange={(settings) => online.setSettings(settings)} />
           ) : (
             <span>Match length · {lobby.matchSeconds / 60} min</span>
           )}

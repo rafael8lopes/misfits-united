@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
+import { NEUTRAL_COMMAND as still } from './commands';
 import type { Simulation } from './simulation';
 import { patchPlayer, placeBall, player, runAll, scenario } from './test-helpers';
 import { ACTIONS, COMBAT, KEEPER, PLAYER } from './tuning';
 import type { SimEvent } from './types';
 
-const still: PlayerCommand = NEUTRAL_COMMAND;
-
-/**
- * Team 0 tackler at (0, -6) and a team 1 carrier next to the centre ball. The carrier picks the ball up
- * facing the tackler, so a head-on tackle reaches the ball first.
- */
-function headOn(): Simulation {
-  const sim = scenario([
-    { team: 0, slot: 1, x: 0, z: -6 },
-    { team: 1, slot: 1, x: 0, z: 1.5 },
-  ]);
+/** Facing the carrier reaches the ball first. Coming from behind hits the player first. */
+function tackleScenario(from: 'front' | 'behind', seed = 1): Simulation {
+  const sim = scenario(
+    [
+      { team: 0, slot: 1, x: 0, z: from === 'front' ? -6 : 6 },
+      { team: 1, slot: 1, x: 0, z: 1.5 },
+    ],
+    seed,
+  );
   runAll(sim, [still, { ...still, moveZ: -1 }], 8);
   expect(player(sim, 1).carriedBallId).not.toBeNull();
   return sim;
@@ -40,7 +38,7 @@ function tackleWhenClose(sim: Simulation, button: 'pass' | 'shoot', closeness = 
 
 describe('tackles', () => {
   it('steals the ball when the tackle reaches it first, without damage', () => {
-    const sim = headOn();
+    const sim = tackleScenario('front');
     const events = tackleWhenClose(sim, 'pass', 2.7);
 
     expect(events).toContainEqual({ type: 'steal', playerId: 0, fromId: 1 });
@@ -51,17 +49,13 @@ describe('tackles', () => {
   });
 
   it('a slide tackle also steals the ball', () => {
-    const sim = headOn();
+    const sim = tackleScenario('front');
     const events = tackleWhenClose(sim, 'shoot', 3.4);
     expect(events).toContainEqual({ type: 'steal', playerId: 0, fromId: 1 });
   });
 
   it.each(['pass', 'shoot'] as const)('damages both players on body contact but only a slide knocks down the defender (%s)', (button) => {
-    const sim = scenario([
-      { team: 0, slot: 1, x: 0, z: 6 },
-      { team: 1, slot: 1, x: 0, z: 1.5 },
-    ]);
-    runAll(sim, [still, { ...still, moveZ: -1 }], 8);
+    const sim = tackleScenario('behind');
     patchPlayer(sim, 0, { stats: { ...player(sim, 0).stats, strength: 10 } });
     const events = tackleWhenClose(sim, button, 2.3);
 
@@ -84,11 +78,7 @@ describe('tackles', () => {
   });
 
   it('passes through a player who is immune', () => {
-    const sim = scenario([
-      { team: 0, slot: 1, x: 0, z: 6 },
-      { team: 1, slot: 1, x: 0, z: 1.5 },
-    ]);
-    runAll(sim, [still, { ...still, moveZ: -1 }], 8);
+    const sim = tackleScenario('behind');
     patchPlayer(sim, 1, { immunity: 500 });
     const events = tackleWhenClose(sim, 'pass', 2.3);
 
@@ -97,11 +87,11 @@ describe('tackles', () => {
   });
 
   it('refuses to tackle without enough stamina', () => {
-    const sim = headOn();
+    const sim = tackleScenario('front');
     const events: SimEvent[] = [];
     for (let i = 0; i < 80; i++) {
       patchPlayer(sim, 0, { stamina: ACTIONS.standing.stamina - 1 });
-      const near = Math.hypot(player(sim, 1).z - player(sim, 0).z, 0) <= 2.7;
+      const near = Math.abs(player(sim, 1).z - player(sim, 0).z) <= 2.7;
       events.push(...sim.step([{ ...still, moveZ: 1, pass: near }, still]));
     }
     expect(events.some((e) => e.type === 'steal' || e.type === 'tackle')).toBe(false);
@@ -120,11 +110,7 @@ describe('tackles', () => {
 
 describe('health and knockdown', () => {
   it('knocks a player down at zero health, and they return at half health with brief immunity', () => {
-    const sim = scenario([
-      { team: 0, slot: 1, x: 0, z: 6 },
-      { team: 1, slot: 1, x: 0, z: 1.5 },
-    ]);
-    runAll(sim, [still, { ...still, moveZ: -1 }], 8);
+    const sim = tackleScenario('behind');
     patchPlayer(sim, 1, { health: 3 });
     tackleWhenClose(sim, 'pass', 2.3);
 
@@ -141,14 +127,7 @@ describe('health and knockdown', () => {
   it('lasts a seeded random time, so some players get up sooner than others', () => {
     const lengths = new Set<number>();
     for (let seed = 1; seed <= 8; seed++) {
-      const sim = scenario(
-        [
-          { team: 0, slot: 1, x: 0, z: 6 },
-          { team: 1, slot: 1, x: 0, z: 1.5 },
-        ],
-        seed,
-      );
-      runAll(sim, [still, { ...still, moveZ: -1 }], 8);
+      const sim = tackleScenario('behind', seed);
       patchPlayer(sim, 1, { health: 3 });
       tackleWhenClose(sim, 'pass', 2.3);
 
@@ -210,7 +189,7 @@ describe('goalkeeper', () => {
 
   it('catches a high ball that an outfield player could not reach', () => {
     const sim = scenario([{ team: 0, slot: 0, x: 0, z: -29 }]);
-    placeBall(sim, 0.5, 2.0, -28.5);
+    placeBall(sim, 0.5, -28.5, { y: 2 });
     runAll(sim, [still], 2);
     expect(player(sim).carriedBallId).not.toBeNull();
   });
@@ -220,7 +199,7 @@ describe('goalkeeper', () => {
       { team: 0, slot: 0, x: 0, z: -29 },
       { team: 1, slot: 1, x: 0, z: -26.8 },
     ]);
-    placeBall(sim, 0, 0.35, -28.5);
+    placeBall(sim, 0, -28.5);
     runAll(sim, [still, still], 2);
     expect(player(sim, 0).carriedBallId).not.toBeNull();
 
@@ -237,7 +216,7 @@ describe('goalkeeper', () => {
       { team: 0, slot: 0, x: 0, z: -29 },
       { team: 1, slot: 1, x: 0, z: -27.6 },
     ]);
-    placeBall(sim, 0, 0.35, -28.5);
+    placeBall(sim, 0, -28.5);
     runAll(sim, [still, still], 2);
     expect(player(sim, 0).carriedBallId).not.toBeNull();
 
@@ -265,7 +244,7 @@ describe('missed tackles', () => {
     ['slide', 'shoot', true],
   ] as const)('only freezes the tackler after a missed slide (%s)', (kind, button, freezes) => {
     const sim = scenario([{ team: 0, slot: 1, x: 0, z: -6 }]);
-    placeBall(sim, 20, 0.35, 20);
+    placeBall(sim, 20, 20);
     const spec = ACTIONS[kind];
     runAll(sim, [{ ...still, [button]: true }], 1);
     runAll(sim, [still], spec.ticks - 1);

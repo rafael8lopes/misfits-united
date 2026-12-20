@@ -1,28 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
+import { NEUTRAL_COMMAND as idle, type PlayerCommand } from './commands';
 import { hashSnapshot } from './hash';
 import { Simulation, type PlayerSpawn } from './simulation';
-import { patchPlayer, player, run, runAll } from './test-helpers';
+import { arena, NEVER, patchPlayer, placeBall, player, run, runAll } from './test-helpers';
 import { KEEPER, POWERS, TICK_RATE } from './tuning';
-
-const idle: PlayerCommand = NEUTRAL_COMMAND;
-const NEVER = 1e6;
-
-/** A scripted match with no pickups spawning unless asked for. */
-function arena(spawns: readonly PlayerSpawn[], pickups: ConstructorParameters<typeof Simulation>[0]['pickups'] = {}): Simulation {
-  return new Simulation({
-    seed: 1,
-    players: spawns,
-    pickups: { orbIntervalSeconds: NEVER, starIntervalSeconds: NEVER, curseIntervalSeconds: NEVER, ...pickups },
-  });
-}
-
-function placeBallAt(sim: Simulation, x: number, z: number, vx = 0, vz = 0): void {
-  const snap = sim.snapshot();
-  const ball = snap.physics.balls[0];
-  if (!ball) throw new Error('no ball');
-  sim.restore({ ...snap, physics: { ...snap.physics, balls: [{ ...ball, x, y: 0.35, z, vx, vy: 0, vz }] } });
-}
 
 describe('attributes', () => {
   const speedOf = (character: string): number => {
@@ -123,7 +104,7 @@ describe('pickups', () => {
   it('keeps held power-ups, but not timed effects, through a goal reset', () => {
     const sim = arena(quiet);
     patchPlayer(sim, 0, { orb: 'shield', star: true, effects: { ...player(sim).effects, speedBurst: 500 } });
-    placeBallAt(sim, 0, 31, 0, 25);
+    placeBall(sim, 0, 31, { vz: 25 });
     run(sim, idle, 4 * TICK_RATE);
 
     expect(sim.goals).toEqual([1, 0]);
@@ -174,15 +155,19 @@ describe('power-ups', () => {
     expect(player(sim).effects.speedBurst).toBeLessThanOrEqual(5 * TICK_RATE);
   });
 
-  it('shield absorbs the next tackle: no damage, no knockdown, and the tackler stumbles', () => {
+  function tackleWithEffect(effect: 'shield' | 'invisible') {
     const sim = arena([
       { team: 0, slot: 1, x: 0, z: -3 },
       { team: 1, slot: 1, x: 0, z: -1.5 },
     ]);
-    placeBallAt(sim, 20, 20);
-    sim.players[1]!.effects.shield = 600;
+    placeBall(sim, 20, 20);
+    player(sim, 1).effects[effect] = 600;
     runAll(sim, [{ ...idle, shoot: true }, idle], 12);
+    return sim;
+  }
 
+  it('shield absorbs the next tackle: no damage, no knockdown, and the tackler stumbles', () => {
+    const sim = tackleWithEffect('shield');
     expect(player(sim, 1).effects.shield).toBe(0);
     expect(player(sim, 1).health).toBe(player(sim, 1).stats.maxHealth);
     expect(player(sim, 1).down).toBe(0);
@@ -190,13 +175,7 @@ describe('power-ups', () => {
   });
 
   it('damage reveals an invisible player', () => {
-    const sim = arena([
-      { team: 0, slot: 1, x: 0, z: -3 },
-      { team: 1, slot: 1, x: 0, z: -1.5 },
-    ]);
-    placeBallAt(sim, 20, 20);
-    sim.players[1]!.effects.invisible = 600;
-    runAll(sim, [{ ...idle, shoot: true }, idle], 12);
+    const sim = tackleWithEffect('invisible');
     expect(player(sim, 1).effects.invisible).toBe(0);
   });
 
@@ -218,7 +197,7 @@ describe('power-ups', () => {
   it('a goal with a spare ball in play still counts once and leaves one ball', () => {
     const sim = arena([{ team: 0, slot: 1, x: 0, z: 25 }]);
     run(sim, { ...idle, moveZ: 1 }, 1);
-    placeBallAt(sim, 0, 29);
+    placeBall(sim, 0, 29);
     const snap = sim.snapshot();
     const ball = snap.physics.balls[0]!;
     sim.restore({
@@ -278,7 +257,7 @@ describe('signature powers', () => {
       { team: 0, slot: 1, x: 0, z: 26, character: 'brick' },
       { team: 1, slot: 0, x: 0, z: 29 },
     ]);
-    placeBallAt(sim, 0, 28.5);
+    placeBall(sim, 0, 28.5);
     runAll(sim, [idle, idle], 2);
     expect(player(sim, 1).carriedBallId).not.toBeNull();
 
@@ -309,7 +288,7 @@ describe('signature powers', () => {
     run(sim, press, 2);
     expect(player(sim, 0).star).toBe(true);
 
-    placeBallAt(sim, 0, 11);
+    placeBall(sim, 0, 11);
     runAll(sim, [{ ...idle, moveZ: 1 }, idle], 5);
     expect(player(sim, 0).carriedBallId).not.toBeNull();
 
@@ -344,7 +323,7 @@ describe('signature powers', () => {
 
     const shootAtWall = (): number => {
       patchPlayer(sim, 0, { x: 15, z: -20 });
-      placeBallAt(sim, 0, -10.5, 0, 20);
+      placeBall(sim, 0, -10.5, { vz: 20 });
       runAll(sim, [idle, idle], 40);
       return sim.balls[0]!.z;
     };

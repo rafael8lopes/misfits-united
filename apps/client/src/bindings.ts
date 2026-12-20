@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { readSettings, savePreference } from './preferences';
 
 export const defaults = {
   up: ['KeyW', 'ArrowUp'],
@@ -33,27 +34,25 @@ export function keyName(code: string): string {
 }
 
 function load(): Bindings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-    const seen = new Set<string>();
-    for (const action of actions) {
-      const keys: unknown = saved?.[action];
-      if (!Array.isArray(keys) || keys.length !== defaults[action].length) return defaults;
-      for (const key of keys) {
-        if (typeof key !== 'string' || !supported(key) || seen.has(key)) return defaults;
-        seen.add(key);
-      }
+  const saved = readSettings(storageKey);
+  const result = { ...defaults };
+  const seen = new Set<string>();
+  for (const action of actions) {
+    const keys = saved[action];
+    if (!Array.isArray(keys) || keys.length !== defaults[action].length) return defaults;
+    for (const key of keys) {
+      if (typeof key !== 'string' || !supported(key) || seen.has(key)) return defaults;
+      seen.add(key);
     }
-    return Object.fromEntries(actions.map((action) => [action, saved[action]])) as Bindings;
-  } catch {
-    return defaults;
+    result[action] = keys;
   }
+  return result;
 }
 
 // Swap occupied keys so every action stays reachable.
 export function rebind(keys: Bindings, action: Action, slot: number, code: string): Bindings {
   const old = keys[action][slot];
-  if (!old || !supported(code)) return keys;
+  if (!old || old === code || !supported(code)) return keys;
   const next = { ...keys };
   for (const name of actions) {
     next[name] = keys[name].map((key) => (key === old ? code : key === code ? old : key));
@@ -68,10 +67,6 @@ export const useBindings = create<{
   keys: load(),
   save(keys) {
     set({ keys });
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(keys));
-    } catch {
-      // Private browsing may only allow settings for this session.
-    }
+    savePreference(storageKey, JSON.stringify(keys));
   },
 }));

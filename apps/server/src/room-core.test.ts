@@ -1,6 +1,7 @@
 import { CHARACTERS } from '@spf/content';
 import {
-  CONTENT_FINGERPRINT,
+  decodeSnapshot,
+  joinOptions,
   MESSAGE,
   PROTOCOL_VERSION,
   quantiseCommand,
@@ -8,7 +9,7 @@ import {
   type LobbyState,
   type MatchStartMessage,
 } from '@spf/protocol';
-import { captureStatus, hashSnapshot, lineupsFromPicks, OUTFIELD_SLOTS, Simulation, type PlayerCommand } from '@spf/sim';
+import { hashSnapshot, lineupsFromPicks, OUTFIELD_SLOTS, Simulation, type PlayerCommand } from '@spf/sim';
 import { describe, expect, it } from 'vitest';
 import type { Seat } from './lobby';
 import { RoomCore } from './room-core';
@@ -18,13 +19,17 @@ const [A, B] = CHARACTERS.map((character) => character.id) as [string, string];
 const SEED = 7;
 const SECONDS = 180;
 
-const joinOptions = (nickname: string) => ({ version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT, nickname });
-
 class Room {
   readonly network = new FakeNetwork();
   readonly core = new RoomCore({ code: 'ABCD', outbox: this.network, newSeed: () => SEED });
 
   constructor(private readonly conditions: NetworkConditions = PERFECT) {}
+
+  client(id: string): FakeClient {
+    const client = this.network.clients.get(id);
+    if (!client) throw new Error(`Missing test client ${id}`);
+    return client;
+  }
 
   join(id: string): FakeClient {
     const client = this.network.add(new FakeClient(id, id.charCodeAt(0), this.conditions));
@@ -188,7 +193,7 @@ describe('a match over the network', () => {
   it('tells each player which character they control', () => {
     const room = startTwoPlayerMatch(PERFECT);
     room.deliver();
-    const start = last<MatchStartMessage>(room.network.clients.get('a') as FakeClient, MESSAGE.matchStart);
+    const start = last<MatchStartMessage>(room.client('a'), MESSAGE.matchStart);
     expect(start.controlled).toBe(1);
     expect(start.looks).toHaveLength(10);
     expect(start.looks[1]).toEqual({ team: 0, slot: 1, keeper: false, characterId: A });
@@ -196,13 +201,13 @@ describe('a match over the network', () => {
       [1, 'a'],
       [7, 'b'],
     ]);
-    expect(last<MatchStartMessage>(room.network.clients.get('b') as FakeClient, MESSAGE.matchStart).controlled).toBe(5 + 2);
+    expect(last<MatchStartMessage>(room.client('b'), MESSAGE.matchStart).controlled).toBe(5 + 2);
   });
 
   it('applies a perfect connection exactly two ticks late', () => {
     const room = startTwoPlayerMatch(PERFECT);
     const recorded = room.play(600);
-    const sent = (room.network.clients.get('a') as FakeClient).sent;
+    const sent = room.client('a').sent;
 
     for (let tick = 10; tick < 600; tick++) {
       const applied = recorded[tick]?.[1];
@@ -223,17 +228,30 @@ describe('a match over the network', () => {
     expect(replay.phase).toBe('ended');
     expect(hashSnapshot(replay.snapshot())).toBe(hashSnapshot(session.simulation.snapshot()));
 
+    const score = session.simulation.goals;
     for (const id of ['a', 'b']) {
-      const client = room.network.clients.get(id) as FakeClient;
+      const client = room.client(id);
       const final = client.snapshots.at(-1);
       expect(final?.status.phase).toBe('ended');
-      expect(final?.status.score).toEqual(captureStatus(session.simulation).score);
+      expect(final?.status.score).toEqual(score);
 
       const goals = client.snapshots.flatMap((snapshot) => snapshot.events).filter((event) => event.type === 'goal');
-      expect(goals).toHaveLength(captureStatus(session.simulation).score[0] + captureStatus(session.simulation).score[1]);
+      expect(goals).toHaveLength(score[0] + score[1]);
       expect(client.snapshots.length).toBeGreaterThan(recorded.length / 2 - 5);
     }
-    expect(last<LobbyState>(room.network.clients.get('a') as FakeClient, MESSAGE.lobby).status).toBe('ended');
+    expect(last<LobbyState>(room.client('a'), MESSAGE.lobby).status).toBe('ended');
+  });
+
+  it('sends pending events once to the whole room, even if a player reconnects between batches', () => {
+    const session = startTwoPlayerMatch(PERFECT).core.match!;
+    for (let left = session.simulation.phaseRemainingTicks; left > 0; left--) session.tick();
+
+    expect(decodeSnapshot(session.snapshotFor('b')).events).toEqual([]);
+    const batch = session.snapshots(['a', 'b']);
+    for (const id of ['a', 'b']) {
+      expect(decodeSnapshot(batch.get(id)!).events).toEqual([{ type: 'phase', phase: 'playing' }]);
+    }
+    expect(decodeSnapshot(session.snapshots(['a']).get('a')!).events).toEqual([]);
   });
 
   it('lets a bot play for a dropped player and gives the character back when they reconnect', () => {
@@ -244,8 +262,8 @@ describe('a match over the network', () => {
       if (tick === dropAt) room.core.disconnect('b');
       if (tick === backAt) room.core.reconnect('b');
     });
-    const sent = (room.network.clients.get('b') as FakeClient).sent;
-    const human = (tick: number): string => JSON.stringify(sent[tick - 2] && quantiseCommand(sent[tick - 2] as PlayerCommand));
+    const client = room.client('b');
+    const human = (tick: number) => JSON.stringify(quantiseCommand(client.sent[tick - 2]!));
     const applied = (tick: number): string => JSON.stringify(recorded[tick]?.[5 + 2]);
     const same = (from: number, to: number): number => Array.from({ length: to - from }, (_, at) => from + at).filter((tick) => applied(tick) === human(tick)).length;
 
@@ -254,7 +272,6 @@ describe('a match over the network', () => {
     expect(same(backAt + 20, 1500)).toBeGreaterThan(270);
     expect(room.core.match?.playing).toBe(2);
 
-    const client = room.network.clients.get('b') as FakeClient;
     expect(client.messages.filter((message) => message.type === MESSAGE.matchStart)).toHaveLength(2);
     expect(last<LobbyState>(client, MESSAGE.lobby).you).toEqual({ team: 1, slot: 2 });
   });
@@ -310,7 +327,7 @@ describe('a match over the network', () => {
     room.send('a', MESSAGE.rematch);
     expect(room.core.match).toBeNull();
     room.deliver();
-    const lobby = last<LobbyState>(room.network.clients.get('a') as FakeClient, MESSAGE.lobby);
+    const lobby = last<LobbyState>(room.client('a'), MESSAGE.lobby);
     expect(lobby.status).toBe('lobby');
     expect(lobby.members[1]?.ready).toBe(false);
   });

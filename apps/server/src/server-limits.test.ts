@@ -1,6 +1,6 @@
 import { CloseCode } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
-import { CONTENT_FINGERPRINT, MESSAGE, PROTOCOL_VERSION, ROOM_NAME } from '@spf/protocol';
+import { joinOptions, MESSAGE, ROOM_NAME } from '@spf/protocol';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
@@ -10,17 +10,15 @@ vi.hoisted(() => {
 import { createGameServer } from './server';
 import { createMetrics } from './observability/metrics';
 import { Monitoring } from './observability/monitoring';
+import { listenForTest } from './test-network';
 
 const metrics = createMetrics();
 const server = createGameServer('direct', new Monitoring(metrics));
 let url: string;
-const options = { nickname: 'Host', version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT };
+const options = joinOptions('Host');
 
 beforeAll(async () => {
-  await server.listen(0, '127.0.0.1');
-  const address = server.transport.server?.address();
-  if (!address || typeof address === 'string') throw new Error('Missing test port');
-  url = `http://127.0.0.1:${address.port}`;
+  url = await listenForTest(server);
 });
 
 afterAll(() => server.gracefullyShutdown(false));

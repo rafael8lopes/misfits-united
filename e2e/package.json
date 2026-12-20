@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test --pass-with-no-tests",
-    "typecheck": "tsc --noEmit"
+    "test": "playwright test",
+    "typecheck": "tsc"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

@@ -1,12 +1,15 @@
-import { CURSE_EFFECT_IDS, POWER_UPS, SIGNATURES } from '@spf/content';
+import { CURSE_EFFECT_IDS, POWER_UP_IDS, SIGNATURES } from '@spf/content';
 import {
+  ACTION_CODES,
   captureSelf,
   captureStatus,
   captureView,
   goalView,
+  KICK_KINDS,
   PHASES,
+  PICKUP_KINDS,
+  SURFACES,
   type MatchStatus,
-  type PickupKind,
   type PlayerView,
   type SelfView,
   type SimEvent,
@@ -25,7 +28,7 @@ import {
   toFraction,
 } from './binary';
 import { PLAYER_COUNT } from './messages';
-import { ACTION_CODES, SNAPSHOT_MESSAGE } from './version';
+import { SNAPSHOT_MESSAGE } from './version';
 
 /** Everything one player needs to draw the match and fill the HUD at one moment. */
 export interface Snapshot {
@@ -95,10 +98,8 @@ const PLAYER_FLAGS = ['carrying', 'charging', 'kicking', 'calling', 'down', 'imm
 /** Bit 0 of a player's flags says the rest of the entry is withheld. */
 const HIDDEN_BIT = 1;
 const MAX_SPEED = 31.875;
-const KICK_KINDS = ['pass', 'shot', 'lob'] as const;
 /** The pickup byte holds the kind in its low two bits and this flag above them. */
 const EXPIRING_BIT = 4;
-const PICKUP_KINDS = ['orb', 'star', 'curse'] as const satisfies readonly PickupKind[];
 
 const index = <T>(list: readonly T[], item: T, what: string): number => {
   const found = list.indexOf(item);
@@ -113,7 +114,6 @@ const fromIndex = <T>(list: readonly T[], at: number, what: string): T => {
 };
 const optionalFromIndex = <T>(list: readonly T[], at: number, what: string): T | null => (at === NONE ? null : fromIndex(list, at, what));
 
-const POWER_UP_IDS = POWER_UPS.map((powerUp) => powerUp.id);
 const SIGNATURE_IDS = SIGNATURES.map((signature) => signature.id);
 const id16 = (id: number): number => id & 0xffff;
 
@@ -187,6 +187,28 @@ function bounded(value: number, max: number): number {
   return value;
 }
 
+function readPlayerId(r: ByteReader): number {
+  return bounded(r.u8(), PLAYER_COUNT - 1);
+}
+
+function readOptionalPlayerId(r: ByteReader): number | null {
+  const id = r.u8();
+  return id === NONE ? null : bounded(id, PLAYER_COUNT - 1);
+}
+
+function readTeam(r: ByteReader): TeamId {
+  const team = r.u8();
+  if (team !== 0 && team !== 1) throw new ProtocolError(`Bad team ${team}`);
+  return team;
+}
+
+function readWinner(r: ByteReader): TeamId | null {
+  const winner = r.u8();
+  if (winner === NONE) return null;
+  if (winner !== 0 && winner !== 1) throw new ProtocolError(`Bad winner ${winner}`);
+  return winner;
+}
+
 export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_SNAPSHOT_BYTES) throw new ProtocolError('Invalid snapshot payload');
   const r = new ByteReader(bytes);
@@ -198,15 +220,8 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const clockSeconds = r.u16();
   const goldenGoal = bounded(r.u8(), 1) === 1;
   const score: [number, number] = [r.u8(), r.u8()];
-  const winnerByte = r.u8();
-  const winner = winnerByte === NONE ? null : (winnerByte as TeamId);
-  if (winner !== null && winner !== 0 && winner !== 1) throw new ProtocolError(`Bad winner ${winnerByte}`);
-  let goal = null;
-  if (phase === 'goal') {
-    const team = readTeam(r);
-    const id = r.u8();
-    goal = goalView(team, id === NONE ? null : bounded(id, PLAYER_COUNT - 1), tick, phaseTicks);
-  }
+  const winner = readWinner(r);
+  const goal = phase === 'goal' ? goalView(readTeam(r), readOptionalPlayerId(r), tick, phaseTicks) : null;
 
   const stamina = fromFraction(r.u8());
   const health = fromFraction(r.u8());
@@ -293,12 +308,14 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     height: r.u8() / 10,
   }));
 
-  const decoys = Array.from({ length: bounded(r.u8(), 64) }, () => {
-    const id = r.u16();
-    const team = r.u8();
-    if (team !== 0 && team !== 1) throw new ProtocolError(`Bad team ${team}`);
-    return { id, team: team as TeamId, x: fromFixed(r.i16()), z: fromFixed(r.i16()), vx: fromFixed(r.i16()), vz: fromFixed(r.i16()) };
-  });
+  const decoys = Array.from({ length: bounded(r.u8(), 64) }, () => ({
+    id: r.u16(),
+    team: readTeam(r),
+    x: fromFixed(r.i16()),
+    z: fromFixed(r.i16()),
+    vx: fromFixed(r.i16()),
+    vz: fromFixed(r.i16()),
+  }));
 
   const events = Array.from({ length: bounded(r.u16(), MAX_SNAPSHOT_EVENTS) }, () => readEvent(r));
   r.finish();
@@ -313,7 +330,6 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   };
 }
 
-const SURFACES = ['grass', 'board', 'post', 'bar', 'ice'] as const;
 const EVENT_CODES = {
   goal: 1,
   kick: 2,
@@ -332,20 +348,22 @@ const EVENT_CODES = {
   cursed: 16,
 } as const satisfies Record<SimEvent['type'], number>;
 
+const eventSpeed = (speed: number): number => Math.min(0xffff, Math.round(speed * 100));
+
 function writeEvent(w: ByteWriter, event: SimEvent): void {
   w.u8(EVENT_CODES[event.type]);
   switch (event.type) {
     case 'impact':
-      w.u8(index(SURFACES, event.surface, 'surface')).u32(event.ballId).u16(Math.min(65535, Math.round(event.speed * 100)));
+      w.u8(index(SURFACES, event.surface, 'surface')).u32(event.ballId).u16(eventSpeed(event.speed));
       break;
     case 'receive':
-      w.u8(event.playerId).u16(Math.min(65535, Math.round(event.speed * 100)));
+      w.u8(event.playerId).u16(eventSpeed(event.speed));
       break;
     case 'goal':
       w.u8(event.team).u32(event.tick);
       break;
     case 'kick':
-      w.u8(event.playerId).u8(index(KICK_KINDS, event.kind, 'kick')).u16(Math.min(0xffff, Math.round(event.speed * 100)));
+      w.u8(event.playerId).u8(index(KICK_KINDS, event.kind, 'kick')).u16(eventSpeed(event.speed));
       break;
     case 'steal':
       w.u8(event.playerId).u8(event.fromId ?? NONE);
@@ -382,56 +400,44 @@ function writeEvent(w: ByteWriter, event: SimEvent): void {
   }
 }
 
-function readTeam(r: ByteReader): TeamId {
-  const team = r.u8();
-  if (team !== 0 && team !== 1) throw new ProtocolError(`Bad team ${team}`);
-  return team;
-}
-
 function readEvent(r: ByteReader): SimEvent {
   const code = r.u8();
   switch (code) {
     case EVENT_CODES.impact:
       return { type: 'impact', surface: fromIndex(SURFACES, r.u8(), 'surface'), ballId: r.u32(), speed: r.u16() / 100 };
     case EVENT_CODES.receive:
-      return { type: 'receive', playerId: bounded(r.u8(), PLAYER_COUNT - 1), speed: r.u16() / 100 };
+      return { type: 'receive', playerId: readPlayerId(r), speed: r.u16() / 100 };
     case EVENT_CODES.goal:
       return { type: 'goal', team: readTeam(r), tick: r.u32() };
     case EVENT_CODES.kick:
-      return { type: 'kick', playerId: bounded(r.u8(), PLAYER_COUNT - 1), kind: fromIndex(KICK_KINDS, r.u8(), 'kick'), speed: r.u16() / 100 };
-    case EVENT_CODES.steal: {
-      const playerId = bounded(r.u8(), PLAYER_COUNT - 1);
-      const from = r.u8();
-      return { type: 'steal', playerId, fromId: from === NONE ? null : bounded(from, PLAYER_COUNT - 1) };
-    }
+      return { type: 'kick', playerId: readPlayerId(r), kind: fromIndex(KICK_KINDS, r.u8(), 'kick'), speed: r.u16() / 100 };
+    case EVENT_CODES.steal:
+      return { type: 'steal', playerId: readPlayerId(r), fromId: readOptionalPlayerId(r) };
     case EVENT_CODES.tackle:
-      return { type: 'tackle', tacklerId: bounded(r.u8(), PLAYER_COUNT - 1), targetId: bounded(r.u8(), PLAYER_COUNT - 1), loserId: bounded(r.u8(), PLAYER_COUNT - 1) };
+      return { type: 'tackle', tacklerId: readPlayerId(r), targetId: readPlayerId(r), loserId: readPlayerId(r) };
     case EVENT_CODES.knockdown:
-      return { type: 'knockdown', playerId: bounded(r.u8(), PLAYER_COUNT - 1) };
+      return { type: 'knockdown', playerId: readPlayerId(r) };
     case EVENT_CODES.pickupSpawn:
       return { type: 'pickupSpawn', kind: fromIndex(PICKUP_KINDS, r.u8(), 'pickup') };
     case EVENT_CODES.pickupTaken:
       return {
         type: 'pickupTaken',
-        playerId: bounded(r.u8(), PLAYER_COUNT - 1),
+        playerId: readPlayerId(r),
         kind: fromIndex(PICKUP_KINDS, r.u8(), 'pickup'),
         powerUp: optionalFromIndex(POWER_UP_IDS, r.u8(), 'power-up'),
       };
     case EVENT_CODES.cursed:
-      return { type: 'cursed', playerId: bounded(r.u8(), PLAYER_COUNT - 1), curse: fromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse') };
+      return { type: 'cursed', playerId: readPlayerId(r), curse: fromIndex(CURSE_EFFECT_IDS, r.u8(), 'curse') };
     case EVENT_CODES.powerUp:
-      return { type: 'powerUp', playerId: bounded(r.u8(), PLAYER_COUNT - 1), powerUp: fromIndex(POWER_UP_IDS, r.u8(), 'power-up') };
+      return { type: 'powerUp', playerId: readPlayerId(r), powerUp: fromIndex(POWER_UP_IDS, r.u8(), 'power-up') };
     case EVENT_CODES.signature:
-      return { type: 'signature', playerId: bounded(r.u8(), PLAYER_COUNT - 1), signature: fromIndex(SIGNATURE_IDS, r.u8(), 'signature') };
+      return { type: 'signature', playerId: readPlayerId(r), signature: fromIndex(SIGNATURE_IDS, r.u8(), 'signature') };
     case EVENT_CODES.phase:
       return { type: 'phase', phase: fromIndex(PHASES, r.u8(), 'phase') };
     case EVENT_CODES.goldenGoal:
       return { type: 'goldenGoal' };
-    case EVENT_CODES.matchEnd: {
-      const winner = r.u8();
-      if (winner !== NONE && winner !== 0 && winner !== 1) throw new ProtocolError(`Bad winner ${winner}`);
-      return { type: 'matchEnd', winner: winner === NONE ? null : winner };
-    }
+    case EVENT_CODES.matchEnd:
+      return { type: 'matchEnd', winner: readWinner(r) };
     default:
       throw new ProtocolError(`Unknown event code ${code}`);
   }

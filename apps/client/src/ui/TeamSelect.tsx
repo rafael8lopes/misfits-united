@@ -37,6 +37,7 @@ export function TeamSelect() {
               key={c.id}
               role="checkbox"
               aria-checked={picked}
+              data-character={c.id}
               data-testid={'character-' + c.id}
               className={'card' + (mine ? ' mine' : '')}
               disabled={!picked && vacancy === -1}

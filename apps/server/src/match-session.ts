@@ -34,6 +34,7 @@ interface Human {
  */
 export class MatchSession {
   readonly simulation: Simulation;
+  readonly looks: readonly PlayerLook[];
   /** The commands the last tick simulated, for every player. Tests replay them to check the result. */
   lastCommands: readonly PlayerCommand[] = [];
   private readonly bots: BotDriver;
@@ -42,6 +43,7 @@ export class MatchSession {
 
   constructor(setup: MatchSetup) {
     this.simulation = new Simulation({ seed: setup.seed, matchSeconds: setup.matchSeconds, lineups: lineupsFromPicks(setup.seed, setup.seats) });
+    this.looks = captureLooks(this.simulation);
     this.bots = new BotDriver(setup.seed);
     for (const seat of setup.seats) {
       const index = playerIndex(this.simulation, seat.team, seat.slot);
@@ -61,10 +63,6 @@ export class MatchSession {
   /** The index of the character a client controls, or null for a spectator. */
   controlled(clientId: string): number | null {
     return this.humans.get(clientId)?.index ?? null;
-  }
-
-  looks(): PlayerLook[] {
-    return captureLooks(this.simulation);
   }
 
   /** The nickname of the human playing each character, by player index. Null where a bot plays. */
@@ -106,22 +104,17 @@ export class MatchSession {
     this.events.push(...this.simulation.step(this.lastCommands));
   }
 
-  /** The current picture for one client, without taking the events the others are still owed. */
-  snapshotFor(clientId: string): Uint8Array {
-    const human = this.humans.get(clientId);
-    return encodeSnapshot(buildSnapshot(this.simulation, [], human ?? { team: 0, index: 0 }));
+  /** Reconnecting clients get the current state without consuming the next batch of events. */
+  snapshotFor(clientId: string, events: readonly SimEvent[] = []): Uint8Array {
+    const viewer = this.humans.get(clientId) ?? { team: 0, index: 0 };
+    return encodeSnapshot(buildSnapshot(this.simulation, events, viewer));
   }
 
   /** One snapshot for each recipient, all holding the events since the last call. Spectators watch as the first team. */
   snapshots(recipients: Iterable<string>): Map<string, Uint8Array> {
     const out = new Map<string, Uint8Array>();
-    const events = this.events;
+    for (const id of recipients) out.set(id, this.snapshotFor(id, this.events));
     this.events = [];
-
-    for (const clientId of recipients) {
-      const human = this.humans.get(clientId);
-      out.set(clientId, encodeSnapshot(buildSnapshot(this.simulation, events, human ?? { team: 0, index: 0 })));
-    }
     return out;
   }
 }

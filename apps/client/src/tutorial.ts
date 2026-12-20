@@ -1,6 +1,6 @@
-import { NEUTRAL_COMMAND, TICK_RATE, type PlayerCommand, type SimEvent } from '@spf/sim';
+import { TICK_RATE, type PlayerCommand, type SimEvent } from '@spf/sim';
 import { LocalMatch } from './local-match';
-import type { HudState } from './store';
+import { DEFAULT_TEAM, type HudState } from './store';
 
 export const lessons = ['Move', 'Sprint', 'Pass', 'Shoot', 'Power-up', 'Signature', 'Complete'] as const;
 export type Lesson = (typeof lessons)[number];
@@ -14,7 +14,7 @@ export class Tutorial extends LocalMatch {
   private movingTicks = 0;
 
   constructor() {
-    super({ seed: 9, seconds: 3600, team: ['tundra', 'mist', 'volt', 'ember'], position: 4 });
+    super({ seed: 9, seconds: 3600, team: DEFAULT_TEAM, position: 4 });
     this.kickoff = this.simulation.snapshot();
     this.resetDrill();
   }
@@ -58,7 +58,6 @@ export class Tutorial extends LocalMatch {
     if (sim.clockSeconds < 60 || sim.phase !== 'playing' || sim.players[this.controlled]!.carriedBallId === null) this.resetDrill();
     const moving = lesson === 'Move' || lesson === 'Sprint';
     const command: PlayerCommand = {
-      ...NEUTRAL_COMMAND,
       moveX: moving ? input.moveX : 0,
       moveZ: moving ? input.moveZ : 0,
       sprint: lesson === 'Sprint' && input.sprint,

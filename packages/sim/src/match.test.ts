@@ -3,7 +3,7 @@ import { NEUTRAL_COMMAND } from './commands';
 import { attackSign, STRIKER_SLOT } from './formation';
 import { Simulation } from './simulation';
 import { KICK, MATCH, TICK_RATE } from './tuning';
-import { forward, pickUpBall, player, run, runAll, scenario } from './test-helpers';
+import { forward, pickUpBall, placeBall, player, run, runAll, scenario } from './test-helpers';
 
 function idle(count: number) {
   return Array.from({ length: count }, () => NEUTRAL_COMMAND);
@@ -131,13 +131,8 @@ describe('keeper knock-back', () => {
   const shotAtKeeper = (speed: number, seed = 1): { down: number; caught: boolean } => {
     const sim = scenario([{ team: 0, slot: 1, x: 0, z: 0 }, { team: 1, slot: 0 }], seed);
     const keeper = player(sim, 1);
-    const snap = sim.snapshot();
-    const ball = snap.physics.balls[0];
-    if (!ball) throw new Error('no ball');
-    sim.restore({
-      ...snap,
-      physics: { ...snap.physics, balls: [{ ...ball, x: keeper.x, y: 1, z: keeper.z - 3 * Math.sign(keeper.z), vx: 0, vy: 0, vz: speed * Math.sign(keeper.z) }] },
-    });
+    const direction = Math.sign(keeper.z);
+    placeBall(sim, keeper.x, keeper.z - 3 * direction, { y: 1, vz: speed * direction });
     run(sim, NEUTRAL_COMMAND, 20);
     return { down: player(sim, 1).down, caught: player(sim, 1).carriedBallId !== null };
   };

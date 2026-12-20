@@ -2,11 +2,12 @@ import { Client } from '@colyseus/sdk';
 import { ProtobufLogsSerializer, ProtobufTraceSerializer } from '@opentelemetry/otlp-transformer';
 import { RandomIdGenerator } from '@opentelemetry/sdk-trace';
 import { CHARACTERS } from '@spf/content';
-import { CONTENT_FINGERPRINT, MESSAGE, PROTOCOL_VERSION, ROOM_NAME } from '@spf/protocol';
+import { joinOptions, MESSAGE, ROOM_NAME } from '@spf/protocol';
 import { once } from 'node:events';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createGameServer } from '../server';
+import { listenForTest } from '../test-network';
 import { startMonitoring } from './index';
 import { createMetrics, listenMetrics } from './metrics';
 import { Monitoring } from './monitoring';
@@ -65,8 +66,7 @@ it('keeps scrapes private, exports only allowlisted fields and correlates a reje
   const monitoring = new Monitoring(metrics, diagnostics);
   const game = createGameServer('direct', monitoring);
   game.onShutdown(() => diagnostics.shutdown());
-  await game.listen(0, '127.0.0.1');
-  const url = 'http://127.0.0.1:' + port(game.transport.server as Server);
+  const url = await listenForTest(game);
   const metricsUrl = 'http://127.0.0.1:' + port(scrape);
   try {
     expect((await fetch(url + '/__healthcheck')).status).toBe(200);
@@ -80,7 +80,7 @@ it('keeps scrapes private, exports only allowlisted fields and correlates a reje
     expect(idle).toContain('nodejs_eventloop_lag_p99_seconds');
     expect(idle).toContain('nodejs_gc_duration_seconds_count');
 
-    const options = { nickname: 'SENTINELname', version: PROTOCOL_VERSION, fingerprint: CONTENT_FINGERPRINT };
+    const options = joinOptions('SENTINELname');
     const client = new Client(url, { headers: { authorization: 'Bearer SENTINELauth', 'fly-client-ip': '192.0.2.83' } });
     const room = await client.create(ROOM_NAME, options);
     room.onMessage(MESSAGE.lobby, () => undefined);

@@ -2,7 +2,9 @@ import { NEUTRAL_COMMAND, type PlayerCommand } from '@spf/sim';
 import { ByteReader, ByteWriter, ProtocolError } from './binary';
 import { INPUT_MESSAGE } from './version';
 
-/** A client repeats its last few commands in every packet, so one lost or late packet drops nothing. */
+/** Send the latest command plus two previous ticks to cover a lost packet. */
+export const REPEATED_COMMANDS = 3;
+/** Hard limit on the number of commands the codec accepts. */
 export const MAX_INPUT_COMMANDS = 8;
 
 export interface InputMessage {

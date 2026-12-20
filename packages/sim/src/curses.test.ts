@@ -1,22 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CURSE_EFFECT_IDS, CURSES, type CurseEffectId } from '@spf/content';
-import { NEUTRAL_COMMAND, type PlayerCommand } from './commands';
+import { NEUTRAL_COMMAND as idle, type PlayerCommand } from './commands';
 import { hashSnapshot } from './hash';
-import { Simulation, type PlayerSpawn } from './simulation';
-import { patchPlayer, player, run, runAll } from './test-helpers';
+import { Simulation } from './simulation';
+import { arena, NEVER, patchPlayer, placeBall, player, run, runAll } from './test-helpers';
 import { CURSE, KEEPER, TICK_RATE, ticksOf } from './tuning';
 import { activeCurse, captureSelf, captureView } from './view';
-
-const idle: PlayerCommand = NEUTRAL_COMMAND;
-const NEVER = 1e6;
-
-function arena(spawns: readonly PlayerSpawn[], pickups: ConstructorParameters<typeof Simulation>[0]['pickups'] = {}): Simulation {
-  return new Simulation({
-    seed: 1,
-    players: spawns,
-    pickups: { orbIntervalSeconds: NEVER, starIntervalSeconds: NEVER, curseIntervalSeconds: NEVER, ...pickups },
-  });
-}
 
 function curse(sim: Simulation, effect: CurseEffectId, index = 0, seconds = 30): void {
   patchPlayer(sim, index, { effects: { ...player(sim, index).effects, [effect]: ticksOf(seconds) } });
@@ -100,9 +89,7 @@ describe('cursed orbs', () => {
   it('do not survive a goal reset', () => {
     const sim = arena([{ team: 0, slot: 1, x: 0, z: 0 }]);
     curse(sim, 'slippery');
-    const snap = sim.snapshot();
-    const ball = snap.physics.balls[0]!;
-    sim.restore({ ...snap, physics: { ...snap.physics, balls: [{ ...ball, x: 0, y: 0.35, z: 31, vx: 0, vy: 0, vz: 25 }] } });
+    placeBall(sim, 0, 31, { vz: 25 });
     run(sim, idle, 4 * TICK_RATE);
     expect(sim.goals).toEqual([1, 0]);
     expect(activeCurse(player(sim))).toBeNull();
@@ -182,14 +169,14 @@ describe('the curses', () => {
     const wins = (tiny: boolean): number => {
       let won = 0;
       for (let seed = 1; seed <= 40; seed++) {
-        const sim = new Simulation({
-          seed,
-          players: [
+        const sim = arena(
+          [
             { team: 0, slot: 1, x: 0, z: 0, character: 'tundra' },
             { team: 1, slot: 1, x: 0, z: 1.2, character: 'tundra' },
           ],
-          pickups: { orbIntervalSeconds: NEVER, starIntervalSeconds: NEVER, curseIntervalSeconds: NEVER },
-        });
+          {},
+          seed,
+        );
         if (tiny) curse(sim, 'tiny', 1);
         patchPlayer(sim, 0, { facingX: 0, facingZ: 1, carriedBallId: null });
         const events = runAll(sim, [{ ...idle, pass: true }, idle], 12);

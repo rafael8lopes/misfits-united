@@ -1,4 +1,5 @@
 import type { ArenaConfig } from '../arena';
+import { canAct } from '../combat';
 import { NEUTRAL_COMMAND, type PlayerCommand } from '../commands';
 import { attackSign, homePosition, type TeamId } from '../formation';
 import { Rng } from '../rng';
@@ -50,8 +51,7 @@ const SPRINT_STAMINA = 35;
 const PICKUP_RANGE = 16;
 
 /**
- * Drives every player that is not controlled by a human. Bots emit the same commands as humans, so the same
- * driver works headless in tests, in the browser and, later, on the server.
+ * Drives players without a human controller. Bots emit the same commands as humans in every match.
  *
  * Each outfield bot is a small role-based state machine: hold formation, chase the loose ball if closest,
  * carry and pass or shoot, press and tackle. Noise comes from a seeded generator, so runs are repeatable.
@@ -255,7 +255,7 @@ export class BotDriver {
     const gap = distance(player, carrier);
     const move = moveTo(player, target, player.stamina > SPRINT_STAMINA, 0.2);
 
-    const ready = player.recovery === 0 && player.actionTicks === 0 && memory.tackleCooldown === 0;
+    const ready = canAct(player) && memory.tackleCooldown === 0;
     if (ready && carrier.role !== 'keeper' && gap <= this.settings.tackleRange && this.shouldDecide(view, player) && this.rng.next() < this.settings.tackleChance) {
       memory.tackleCooldown = this.settings.tackleCooldownTicks;
       const slide = gap > 2.2 && player.stamina >= ACTIONS.slide.stamina && this.rng.next() < 0.35;

@@ -1,6 +1,5 @@
-import { findCharacter } from '@spf/content';
-import { encodeInput, MAX_INPUT_COMMANDS, type MatchStartMessage, type Snapshot } from '@spf/protocol';
-import type { PlayerCommand, PlayerLook, SimEvent, TeamId, ViewState } from '@spf/sim';
+import { encodeInput, REPEATED_COMMANDS, type MatchStartMessage, type Snapshot } from '@spf/protocol';
+import { clamp, type PlayerCommand, type PlayerLook, type SimEvent, type TeamId, type ViewState } from '@spf/sim';
 import { blendViews } from './blend';
 import { buildHud } from './hud';
 import type { MatchResult, MatchSource } from './match-source';
@@ -17,8 +16,6 @@ const RESYNC_TICKS = 12;
 /** How much of the gap to the target the picture closes each tick. */
 const CATCH_UP = 0.05;
 const SNAPSHOTS_KEPT = 90;
-/** Commands sent in every packet. A lost packet then costs nothing, because the next one repeats them. */
-const REPEATED_COMMANDS = 3;
 
 /** A match played on a server. It shows what the server sends and sends back what the player presses. */
 export class RemoteMatch implements MatchSource {
@@ -71,30 +68,21 @@ export class RemoteMatch implements MatchSource {
 
   view(): ViewState {
     const { snapshots } = this;
-    const first = snapshots[0];
-    if (!first || this.renderTick === null) throw new Error('No snapshot has arrived yet');
-
-    const at = Math.max(this.indexAt(this.renderTick), 0);
-    const before = snapshots[at] ?? first;
-    const after = snapshots[at + 1] ?? before;
-    const span = after.tick - before.tick;
-    return span > 0 ? blendViews(before.view, after.view, Math.min(1, Math.max(0, (this.renderTick - before.tick) / span))) : before.view;
+    const at = this.shownIndex();
+    const before = snapshots[at];
+    if (!before || this.renderTick === null) throw new Error('No snapshot has arrived yet');
+    const after = snapshots[at + 1];
+    if (!after) return before.view;
+    const amount = (this.renderTick - before.tick) / (after.tick - before.tick);
+    return blendViews(before.view, after.view, clamp(amount, 0, 1));
   }
 
   hud(): HudState {
-    const shown = this.shown() ?? this.snapshots[0];
-    const me = this.controlled === null ? undefined : this.looks[this.controlled];
+    const shown = this.shown();
     if (!shown) throw new Error('No snapshot has arrived yet');
-
-    const character = me ? findCharacter(me.characterId) : undefined;
-    return buildHud(shown.status, shown.self, {
-      team: this.team,
-      slot: me?.slot ?? 0,
-      characterId: me?.characterId ?? '',
-      signatureId: character?.signature ?? null,
-      star: this.controlled !== null && (shown.view.players[this.controlled]?.star ?? false),
-      spectating: this.controlled === null,
-    });
+    const me = this.controlled === null ? undefined : this.looks[this.controlled];
+    const star = this.controlled !== null && !!shown.view.players[this.controlled]?.star;
+    return buildHud(shown.status, shown.self, me, star);
   }
 
   result(): MatchResult | null {
@@ -112,8 +100,8 @@ export class RemoteMatch implements MatchSource {
   private sendInput(input: PlayerCommand): void {
     if (!this.connected || this.controlled === null) return;
     this.sent.push(input);
-    if (this.sent.length > MAX_INPUT_COMMANDS) this.sent.shift();
-    this.send(encodeInput({ seq: ++this.seq, commands: this.sent.slice(-REPEATED_COMMANDS) }));
+    if (this.sent.length > REPEATED_COMMANDS) this.sent.shift();
+    this.send(encodeInput({ seq: ++this.seq, commands: this.sent }));
   }
 
   /** Moves the drawn moment forward one tick, steering gently toward `INTERPOLATION_TICKS` behind the newest snapshot. */
@@ -125,19 +113,20 @@ export class RemoteMatch implements MatchSource {
 
     const next = this.renderTick + 1;
     const gap = target - next;
-    this.renderTick = Math.abs(gap) > RESYNC_TICKS ? target : next + gap * CATCH_UP;
-    this.renderTick = Math.min(Math.max(this.renderTick, first), newest.tick);
+    const adjusted = Math.abs(gap) > RESYNC_TICKS ? target : next + gap * CATCH_UP;
+    this.renderTick = clamp(adjusted, first, newest.tick);
   }
 
   /** The latest snapshot the picture has reached. */
   private shown(): Snapshot | undefined {
-    if (this.renderTick === null) return undefined;
-    return this.snapshots[Math.max(this.indexAt(this.renderTick), 0)];
+    return this.snapshots[this.shownIndex()];
   }
 
-  /** Index of the last snapshot at or before `tick`, or -1. */
-  private indexAt(tick: number): number {
-    for (let at = this.snapshots.length - 1; at >= 0; at--) if ((this.snapshots[at]?.tick ?? Infinity) <= tick) return at;
-    return -1;
+  /** After a stall the previous picture may have fallen out of the buffer. Start at the oldest remaining one. */
+  private shownIndex(): number {
+    if (this.renderTick === null) return -1;
+    let at = this.snapshots.length - 1;
+    while (at > 0 && this.snapshots[at]!.tick > this.renderTick) at--;
+    return at;
   }
 }

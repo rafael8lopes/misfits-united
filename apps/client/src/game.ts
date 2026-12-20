@@ -3,6 +3,7 @@ import { Tutorial } from './tutorial';
 import { MatchAudio } from './audio/match';
 import { audio } from './audio/mixer';
 import type { AbstractEngine, ArcRotateCamera, Scene } from './babylon';
+import { lerp } from './blend';
 import { KEEPER, findSignature, findCharacter, findCurseByEffect, findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
 import { followAction, resetCamera } from './camera';
@@ -23,8 +24,13 @@ const HUD_INTERVAL_MS = 100;
 const PICKUP_NOTICE_MS = 3000;
 /** Pause after full time before the result screen, so the final moments are visible. */
 const RESULT_DELAY_MS = 1500;
+const IMPACT_MS = 850;
 /** Shots at least this fast, close to a fully charged one, shake the camera. */
 const POWER_SHOT_SPEED = KICK.shotMaxSpeed * 0.9;
+
+function isPowerShot(event: SimEvent): boolean {
+  return event.type === 'kick' && event.kind === 'shot' && event.speed >= POWER_SHOT_SPEED;
+}
 
 /** Runs one match at a time: the simulation, its bots, input, and the view that draws them. */
 export class Game {
@@ -108,22 +114,14 @@ export class Game {
   /** Plays a match from any source: the one in this browser, or one running on a server. */
   play(source: MatchSource): void {
     this.hideRegular();
-    this.view?.dispose();
-
-    audio.stop();
+    this.stop();
     this.sounds = new MatchAudio(source);
     this.source = source;
-    this.celebration = undefined;
-    resetCamera(this.camera);
     this.camera.alpha = teamCameraAlpha(source.team);
-    this.view = new MatchView(this.scene, source, source.team);
+    this.view = new MatchView(this.scene, source);
     this.previous = this.current = source.view();
     this.snapCamera = true;
     this.stillFrame = false;
-    this.fx.reset(this.camera);
-    this.endedAtMs = undefined;
-    this.impact = undefined;
-    this.pickupNotice = null;
 
     const store = useGame.getState();
     store.setResult(null);
@@ -161,7 +159,11 @@ export class Game {
     audio.stop();
     this.sounds = undefined;
     this.source = undefined;
+    this.previous = this.current = undefined;
     this.celebration = undefined;
+    this.endedAtMs = undefined;
+    this.impact = undefined;
+    this.pickupNotice = null;
     resetCamera(this.camera);
     this.fx.reset(this.camera);
     this.arrow.hide();
@@ -200,7 +202,7 @@ export class Game {
           this.celebration = new GoalCelebration(goal, this.current.players, source.looks, this.camera);
         }
         const before = still ? goal.elapsedTicks : (this.previous.goal?.elapsedTicks ?? goal.elapsedTicks);
-        this.celebration.update(this.camera, before + (goal.elapsedTicks - before) * alpha);
+        this.celebration.update(this.camera, lerp(before, goal.elapsedTicks, alpha));
       } else {
         if (this.celebration) {
           this.celebration = undefined;
@@ -231,7 +233,7 @@ export class Game {
   private shakeFor(events: readonly SimEvent[]): void {
     for (const event of events) {
       if (event.type === 'signature') this.fx.trigger(1, 1);
-      else if (event.type === 'kick' && event.kind === 'shot' && event.speed >= POWER_SHOT_SPEED) this.fx.trigger(0.5, 0.6);
+      else if (isPowerShot(event)) this.fx.trigger(0.5, 0.6);
       else if (event.type === 'goal') this.fx.trigger(0.7, 0.8);
     }
   }
@@ -269,7 +271,7 @@ export class Game {
     }
     const messages: string[] = [];
     const { keys } = useBindings.getState();
-    if (this.impact && now - this.impact.tick >= 850) this.impact = undefined;
+    if (this.impact && now - this.impact.tick >= IMPACT_MS) this.impact = undefined;
     for (const event of events) {
       if (!('playerId' in event)) continue;
       const player = this.current?.players[event.playerId];
@@ -279,8 +281,7 @@ export class Game {
         break;
       }
       if (event.type === 'knockdown') this.impact = { word: 'WHAM!', tick: now };
-      if (event.type === 'kick' && event.kind === 'shot' && event.speed >= POWER_SHOT_SPEED)
-        this.impact = { word: 'BOOM!', tick: now };
+      if (isPowerShot(event)) this.impact = { word: 'BOOM!', tick: now };
     }
     for (const event of events) {
       if (event.type === 'cursed' && event.playerId === source.controlled) {

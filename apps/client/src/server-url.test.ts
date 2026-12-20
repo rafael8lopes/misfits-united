@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Client } from '@colyseus/sdk';
+import { isRoomCode } from '@spf/protocol';
 import { endpointFor } from './official-server';
-import { chooseServer, devServersEnabled, isRoomCode, roomFromSearch, shareLink } from './server-url';
+import { chooseServer, devServersEnabled, roomFromSearch, shareLink } from './server-url';
 
 const page = (search: string, hostname = 'super-power-football.pages.dev', configured?: string) =>
   chooseServer({ allowDevServers: true, search, hostname, configured });

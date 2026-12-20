@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+declare global {
+  interface Window {
+    playback(): { music: number; total: number; loaded: string[]; played: string[] };
+  }
+}
+
 test('audio unlocks on input, persists preferences and separates music, dialogue and match loops', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -37,19 +43,14 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
       }
       return start.apply(this, args);
     };
-    Object.assign(window, {
-      playback: () => ({
-        music: [...active].filter(({ buffer }) => buffer && musicBanks.includes(decoded.get(buffer) ?? '')).length,
-        total: active.size,
-        loaded: [...decoded.values()],
-        played: [...played],
-      }),
+    window.playback = () => ({
+      music: [...active].filter(({ buffer }) => buffer && musicBanks.includes(decoded.get(buffer) ?? '')).length,
+      total: active.size,
+      loaded: [...decoded.values()],
+      played: [...played],
     });
   });
-  const playback = () =>
-    page.evaluate(() =>
-      (window as unknown as { playback: () => { music: number; total: number; loaded: string[]; played: string[] } }).playback(),
-    );
+  const playback = () => page.evaluate(() => window.playback());
   const music = async () => (await playback()).music;
   const loops = async () => (await playback()).total;
   await page.goto('/');

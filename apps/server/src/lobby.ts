@@ -11,8 +11,6 @@ import {
 } from '@spf/protocol';
 import { OUTFIELD_SLOTS, type TeamId } from '@spf/sim';
 
-export { MAX_MEMBERS } from '@spf/protocol';
-
 /** A seat held by a human. */
 export interface Seat extends SeatChoice {
   readonly clientId: string;
@@ -23,6 +21,7 @@ export type LobbyResult = { readonly ok: true } | { readonly ok: false; readonly
 
 const OK: LobbyResult = { ok: true };
 const fail = (code: ErrorCode, message: string): LobbyResult => ({ ok: false, code, message });
+const ALREADY_STARTED = fail('notInLobby', 'The match has already started');
 const seatKey = (team: TeamId, slot: number): string => `${team}:${slot}`;
 
 interface Member {
@@ -37,7 +36,7 @@ interface Member {
  */
 export class Lobby {
   status: RoomStatus = 'lobby';
-  matchSeconds: number = MATCH_SECONDS[0];
+  matchSeconds: Settings['matchSeconds'] = MATCH_SECONDS[0];
   private readonly members: Member[] = [];
   private readonly seatsByKey = new Map<string, Seat>();
 
@@ -81,11 +80,12 @@ export class Lobby {
   }
 
   sit(clientId: string, choice: SeatChoice): LobbyResult {
-    if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    if (this.status !== 'lobby') return ALREADY_STARTED;
     const member = this.members.find((m) => m.clientId === clientId);
     if (!member) return fail('invalid', 'Join the room first');
 
-    const current = this.seatsByKey.get(seatKey(choice.team, choice.slot));
+    const key = seatKey(choice.team, choice.slot);
+    const current = this.seatsByKey.get(key);
     if (current && current.clientId !== clientId) return fail('seatTaken', 'Someone is already sitting there');
 
     const sameCharacter = this.seats.some(
@@ -94,25 +94,25 @@ export class Lobby {
     if (sameCharacter) return fail('characterTaken', 'A teammate already plays that character');
 
     this.freeSeatOf(clientId);
-    this.seatsByKey.set(seatKey(choice.team, choice.slot), { ...choice, clientId, nickname: member.nickname });
+    this.seatsByKey.set(key, { ...choice, clientId, nickname: member.nickname });
     return OK;
   }
 
   standUp(clientId: string): LobbyResult {
-    if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    if (this.status !== 'lobby') return ALREADY_STARTED;
     this.freeSeatOf(clientId);
     return OK;
   }
 
   setMatchSeconds(clientId: string, settings: Settings): LobbyResult {
-    if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    if (this.status !== 'lobby') return ALREADY_STARTED;
     if (!this.isHost(clientId)) return fail('notHost', 'Only the host can change the settings');
     this.matchSeconds = settings.matchSeconds;
     return OK;
   }
 
   setReady(clientId: string, ready: boolean): LobbyResult {
-    if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    if (this.status !== 'lobby') return ALREADY_STARTED;
     const member = this.members.find((member) => member.clientId === clientId);
     if (!member || this.isHost(clientId)) return fail('invalid', 'Only guests need to ready up');
     member.ready = ready;
@@ -128,7 +128,7 @@ export class Lobby {
 
   /** Moves to `playing` once someone is seated and every guest is ready. */
   start(clientId: string): LobbyResult {
-    if (this.status !== 'lobby') return fail('notInLobby', 'The match has already started');
+    if (this.status !== 'lobby') return ALREADY_STARTED;
     if (!this.isHost(clientId)) return fail('notHost', 'Only the host can start the match');
     if (this.seatsByKey.size === 0) return fail('invalid', 'Take a seat first');
     if (this.members.some((member, at) => at > 0 && !member.ready)) return fail('notReady', 'Wait for every guest to ready up');
@@ -165,7 +165,7 @@ export class Lobby {
         const slot = at + 1;
         const seat = this.seatsByKey.get(seatKey(team, slot));
         return seat
-          ? { team, slot, kind: 'human', clientId: seat.clientId, nickname: seat.nickname, character: seat.character }
+          ? { ...seat, kind: 'human' }
           : { team, slot, kind: 'bot', clientId: null, nickname: null, character: null };
       }),
     );

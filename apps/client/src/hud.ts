@@ -1,40 +1,31 @@
 import { findCharacter, findCurseByEffect, findPowerUp, findSignature } from '@spf/content';
-import { TICK_RATE, type MatchStatus, type SelfView, type TeamId } from '@spf/sim';
+import { TICK_RATE, type MatchStatus, type PlayerLook, type SelfView } from '@spf/sim';
 import type { HudState } from './store';
 
-/** Who the HUD is about. */
-export interface HudSubject {
-  readonly team: TeamId;
-  readonly slot: number;
-  readonly characterId: string;
-  readonly signatureId: string | null;
-  /** A star has charged the signature power. */
-  readonly star: boolean;
-  readonly spectating: boolean;
-}
-
-/** Turns the match status and the controlled character's own numbers into what the HUD shows. */
-export function buildHud(status: MatchStatus, self: SelfView, subject: HudSubject): HudState {
+/** Spectators have no controlled player and watch from the home side. */
+export function buildHud(status: MatchStatus, self: SelfView, player: PlayerLook | undefined, star: boolean): HudState {
+  const character = player && findCharacter(player.characterId);
+  const signature = character && findSignature(character.signature);
   return {
     phase: status.phase,
     countdown: status.phase === 'countdown' ? Math.ceil(status.phaseTicks / TICK_RATE) : 0,
     clockSeconds: status.clockSeconds,
     goldenGoal: status.goldenGoal,
     score: status.score,
-    team: subject.team,
-    spectating: subject.spectating,
+    team: player?.team ?? 0,
+    spectating: !player,
     stamina: self.stamina,
     sprintLocked: self.sprintLocked,
     health: self.health,
     charge: self.charge,
     down: self.down,
     frozen: self.frozen,
-    slot: subject.slot,
-    characterId: subject.characterId,
-    characterName: findCharacter(subject.characterId)?.name ?? '',
+    slot: player?.slot ?? 0,
+    characterId: player?.characterId ?? '',
+    characterName: character?.name ?? '',
     orb: self.orb === null ? null : (findPowerUp(self.orb)?.name ?? null),
-    signature: subject.signatureId === null ? null : { name: findSignature(subject.signatureId)?.name ?? '', ready: subject.star },
-    effects: self.effects.map((id) => findPowerUp(id)?.name ?? id),
+    signature: signature ? { kind: signature.kind, name: signature.name, ready: star } : null,
+    effects: self.effects,
     curse: self.curse === null ? null : { effect: self.curse, name: findCurseByEffect(self.curse)?.name ?? self.curse, left: self.curseLeft },
   };
 }
