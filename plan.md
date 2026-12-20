@@ -341,7 +341,7 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 - Match audio uses bundled effects, voices and adaptive music (see [Match audio](docs/status.md#match-audio)). Built: procedural team-colour goal confetti and bursts for power-ups and signatures. The client generates the particle texture locally.
 - Built: the away-team camera flip online (3.8).
 
-**Measure the targets.** The playtest logs frame rate, server step time and snapshot bytes against section 7. M8 is gated on those numbers.
+**Measure the targets.** The playtest logs frame rate, server step time and snapshot bytes against section 7. The [Grafana implementation plan](docs/grafana-plan.md) covers server measurements, alerts and rollout. M8 is gated on the playtest numbers.
 
 **Friends playtest, and the exit criteria for v1.**
 1. Four friends finish three online matches in one session with no crash or stuck match.

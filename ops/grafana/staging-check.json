@@ -1,0 +1,82 @@
+{
+  "apiVersion": "rules.alerting.grafana.app/v1beta1",
+  "kind": "AlertRule",
+  "metadata": {
+    "name": "spf-staging-check",
+    "annotations": {
+      "grafana.app/folder": "${FOLDER_UID}"
+    }
+  },
+  "spec": {
+    "title": "The Loose Screw · Staging notification test",
+    "trigger": {
+      "interval": "30s"
+    },
+    "for": "0s",
+    "paused": true,
+    "noDataState": "Ok",
+    "execErrState": "Error",
+    "labels": {
+      "app": "super-power-football-staging",
+      "environment": "staging",
+      "service": "the-loose-screw-server",
+      "severity": "test"
+    },
+    "annotations": {
+      "summary": "Staging notification test",
+      "description": "Expected during a staging match. Check that the alert resolves after the match ends."
+    },
+    "panelRef": {
+      "dashboardUID": "spf-server",
+      "panelID": 20
+    },
+    "expressions": {
+      "A": {
+        "datasourceUID": "${DS_FLY}",
+        "relativeTimeRange": {
+          "from": "5m",
+          "to": "0s"
+        },
+        "model": {
+          "refId": "A",
+          "expr": "sum(spf_active_matches{app=\"super-power-football-staging\"}) > bool 0",
+          "instant": true,
+          "range": false,
+          "intervalMs": 15000,
+          "maxDataPoints": 43200
+        }
+      },
+      "B": {
+        "source": true,
+        "model": {
+          "refId": "B",
+          "type": "threshold",
+          "expression": "A",
+          "conditions": [
+            {
+              "type": "query",
+              "query": {
+                "params": [
+                  "B"
+                ]
+              },
+              "reducer": {
+                "type": "last",
+                "params": []
+              },
+              "operator": {
+                "type": "and"
+              },
+              "evaluator": {
+                "type": "gt",
+                "params": [
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

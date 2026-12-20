@@ -9,6 +9,12 @@ primary_region = "cdg"
   # On shared-cpu-1x, two active matches averaged 7.3% of a core in staging.
   SPF_MAX_ROOMS = "1"
   PORT = "2567"
+  SPF_METRICS_PORT = "9091"
+
+# Private Fly Prometheus scrape. Only the game port belongs in http_service.
+[metrics]
+  port = 9091
+  path = "/metrics"
 
 [http_service]
   internal_port = 2567

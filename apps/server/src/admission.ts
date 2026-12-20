@@ -1,6 +1,7 @@
 import { STATUS_CODES, Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { MAX_MEMBERS } from '@spf/protocol';
 import { isIP, type Socket } from 'node:net';
+import { Monitoring } from './observability/monitoring';
 
 const WINDOW_MS = 60_000;
 const MAX_TRACKED_ADDRESSES = 4096;
@@ -33,11 +34,12 @@ export class AdmissionServer extends Server {
   private limited = 0;
   private busy = 0;
 
-  constructor(private readonly mode: ProxyMode) {
+  constructor(private readonly mode: ProxyMode, private readonly monitoring = new Monitoring()) {
     super();
     const sweep = setInterval(() => {
       if (this.limited || this.busy) {
         console.info('Admission rejections in the last minute', { limited: this.limited, busy: this.busy, openSockets: this.openSockets });
+        this.monitoring.diagnostics?.admission(this.limited, this.busy, this.openSockets);
         this.limited = 0;
         this.busy = 0;
       }
@@ -54,7 +56,9 @@ export class AdmissionServer extends Server {
     const req = args[0] as IncomingMessage;
     if (event === 'upgrade' || (event === 'request' && req.method === 'POST')) {
       const upgrade = event === 'upgrade';
+      if (!upgrade) this.monitoring.matchmaking(req.url, args[1] as ServerResponse);
       const status = this.admit(req, upgrade);
+      this.monitoring.metrics?.admission.inc({ operation: upgrade ? 'upgrade' : 'http', outcome: status || 'accepted' });
       if (status) {
         if (status === 429) this.limited++;
         else this.busy++;
@@ -70,10 +74,15 @@ export class AdmissionServer extends Server {
         return true;
       }
     }
-    return super.emit(event, ...args);
+    try {
+      return super.emit(event, ...args);
+    } catch (error) {
+      if (event === 'request' && req.method === 'POST') this.monitoring.failure('matchmake');
+      throw error;
+    }
   }
 
-  private admit(req: IncomingMessage, upgrade: boolean): number {
+  private admit(req: IncomingMessage, upgrade: boolean): 0 | 429 | 503 {
     const ip = clientAddress(req, this.mode);
     const now = performance.now();
     let usage = this.addresses.get(ip);

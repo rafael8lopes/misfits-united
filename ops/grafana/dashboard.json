@@ -1,0 +1,1896 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_FLY",
+      "label": "Fly Prometheus",
+      "description": "Fly organization metrics, including private game scrapes",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "uid": "spf-server",
+  "title": "The Loose Screw · Match server",
+  "description": "Match timing, connections and Fly Machine resources. Select one app and drag over a match to inspect the same interval on every chart.",
+  "tags": [
+    "the-loose-screw",
+    "fly"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "graphTooltip": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "app",
+        "label": "Fly app",
+        "query": "super-power-football,super-power-football-staging",
+        "current": {
+          "text": "super-power-football",
+          "value": "super-power-football"
+        },
+        "options": [
+          {
+            "text": "super-power-football",
+            "value": "super-power-football",
+            "selected": true
+          },
+          {
+            "text": "super-power-football-staging",
+            "value": "super-power-football-staging",
+            "selected": false
+          }
+        ],
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Last game scrape",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Time since the newest private game sample. A stopped staging Machine is expected to go blank.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - max(timestamp(spf_server_info{app=\"${app}\"}))",
+          "legendFormat": "Last game scrape",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 45
+              },
+              {
+                "color": "red",
+                "value": 180
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Matches in play",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Zero between games. The Machine currently accepts one room.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(spf_active_matches{app=\"${app}\"})",
+          "legendFormat": "Matches in play",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Connected members",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Players and spectators. Disconnected members with reserved seats are excluded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(spf_connections{app=\"${app}\"})",
+          "legendFormat": "Connected members",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 12
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Memory available",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Lowest available share of memory on any reporting Machine.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(100 * fly_instance_memory_mem_available{app=\"${app}\"} / fly_instance_memory_mem_total{app=\"${app}\"})",
+          "legendFormat": "Memory available",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 15
+              },
+              {
+                "color": "green",
+                "value": 25
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Match timing",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 6,
+      "title": "Full step",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "description": "One minute of active ticks, including simulation, snapshot construction and sends. Dashed line at the 60 Hz budget.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(1000 * histogram_quantile(0.5, sum by (le) (rate(spf_step_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(spf_step_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p95",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (rate(spf_step_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p99",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 18.337000000000003,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 16.67,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Simulation",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Input queues, bots and simulation. The target is under 2 ms. Values below the first 0.5 ms bucket are interpolated.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(1000 * histogram_quantile(0.5, sum by (le) (rate(spf_simulation_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(spf_simulation_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p95",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (rate(spf_simulation_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p99",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2.2,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 2,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Time between tick starts",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "description": "A long interval can be a scheduling gap even when steps are cheap. Percentiles in the 25–50 ms bucket are interpolated. The expected mean is 16.67 ms.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(1000 * histogram_quantile(0.5, sum by (le) (rate(spf_tick_interval_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(spf_tick_interval_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p95",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (rate(spf_tick_interval_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p99",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "D",
+          "expr": "(1000 * sum(rate(spf_tick_interval_seconds_sum{app=\"${app}\"}[1m])) / (sum(rate(spf_tick_interval_seconds_count{app=\"${app}\"}[1m])) > 0)) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "Mean",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 18.337000000000003,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 16.67,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Snapshot construction",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "description": "One measurement per recipient batch, including catch-up snapshots on reconnect. Sends are timed in the full step.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(1000 * histogram_quantile(0.5, sum by (le) (rate(spf_snapshot_build_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(spf_snapshot_build_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p95",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (rate(spf_snapshot_build_seconds_bucket{app=\"${app}\"}[1m])))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "p99",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Simulation and delivery rates",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "description": "Expect 60 steps and 30 snapshots per connected member per second in a steady match. The first minute includes warm-up.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(spf_step_seconds_count{app=\"${app}\"}[1m]))) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "Steps",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(rate(spf_snapshots_sent_total{app=\"${app}\"}[1m])) / (sum(avg_over_time(spf_connections{app=\"${app}\"}[1m])) > 0)) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "Snapshots per member",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Snapshot payload per member",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 8,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "description": "Payload bytes divided by mean connected members over one minute. Excludes framing and other traffic. Check the 20 kB/s target on the client.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(spf_snapshot_bytes_total{app=\"${app}\"}[1m])) / (sum(avg_over_time(spf_connections{app=\"${app}\"}[1m])) > 0)) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "Payload",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 22000.0,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 20000,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 29,
+      "title": "Ticks over budget",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 16,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "description": "Share of steps above each exact histogram boundary in the last minute. A short spike at kickoff can disappear in a whole-match average.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (1 - sum(rate(spf_simulation_seconds_bucket{app=\"${app}\",le=\"0.002\"}[1m])) / (sum(rate(spf_simulation_seconds_count{app=\"${app}\"}[1m])) > 0)) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "Simulation > 2 ms",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "100 * (1 - sum(rate(spf_step_seconds_bucket{app=\"${app}\",le=\"0.01667\"}[1m])) / (sum(rate(spf_step_seconds_count{app=\"${app}\"}[1m])) > 0)) and on() (sum(spf_active_matches{app=\"${app}\"}) > 0)",
+          "legendFormat": "Full step > 16.67 ms",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Machine and Node.js",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 13,
+      "title": "CPU usage and throttling",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Fly reports centiseconds per second. On one shared vCPU this is percent of a core.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(fly_instance_cpu{app=\"${app}\",mode=~\"user|system|nice|irq|softirq\"}[1m]))",
+          "legendFormat": "Busy",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(fly_instance_cpu_throttle{app=\"${app}\"}[1m]))",
+          "legendFormat": "Throttled",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Machine and process memory",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "description": "RSS includes memory outside the JavaScript heap.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(fly_instance_memory_mem_available{app=\"${app}\"})",
+          "legendFormat": "Available",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "max(process_resident_memory_bytes{app=\"${app}\"})",
+          "legendFormat": "Process RSS",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "max(nodejs_heap_size_used_bytes{app=\"${app}\"})",
+          "legendFormat": "Heap used",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Event loop and garbage collection",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Event loop sampled every 2 ms and reset on scrape. GC uses one-minute histograms.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * max(nodejs_eventloop_lag_p99_seconds{app=\"${app}\"})",
+          "legendFormat": "Event loop p99",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(nodejs_gc_duration_seconds_bucket{app=\"${app}\"}[1m])))",
+          "legendFormat": "GC p99",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Restarts and exits",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Changes count observed restarts on a retained Machine. A Machine replacement starts a new series. Fly exit samples can be absent.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(changes(process_start_time_seconds{app=\"${app}\"}[1h]))",
+          "legendFormat": "Process restarts in 1h",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "max(max_over_time(fly_instance_exit_oom{app=\"${app}\"}[1h]))",
+          "legendFormat": "Out of memory in 1h",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(fly_instance_up{app=\"${app}\"})",
+          "legendFormat": "Reporting Machines",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "Machine network traffic",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Compare all traffic on eth0 to the lower bound for game traffic.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(fly_instance_net_sent_bytes{app=\"${app}\",device=\"eth0\"}[1m]))",
+          "legendFormat": "Outgoing",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(fly_instance_net_recv_bytes{app=\"${app}\",device=\"eth0\"}[1m]))",
+          "legendFormat": "Incoming",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(spf_snapshot_bytes_total{app=\"${app}\"}[1m]))",
+          "legendFormat": "All snapshot payloads",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "HTTP responses at the edge",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 46,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Completed HTTP responses only. WebSocket frames are excluded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rate(fly_edge_http_responses_count{app=\"${app}\"}[1m]))",
+          "legendFormat": "HTTP {{status}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 19,
+      "title": "Rooms and connections",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "Occupancy",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Reserved seats stay in the game but leave the connected counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(spf_rooms{app=\"${app}\"})",
+          "legendFormat": "Rooms",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (role) (spf_connections{app=\"${app}\"})",
+          "legendFormat": "{{role}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(spf_active_matches{app=\"${app}\"})",
+          "legendFormat": "Active matches",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "Match events · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 55,
+        "w": 12,
+        "h": 8
+      },
+      "description": "A match is abandoned when the last player leaves before full time, or a playing room is disposed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(spf_match_events_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "{{outcome}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Admission attempts and failed requests · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 12,
+        "h": 8
+      },
+      "description": "POST and WebSocket upgrade decisions, with unsuccessful matchmaking requests by method. The failed requests are a subset of POST attempts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (increase(spf_admission_attempts_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "{{operation}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (operation) (increase(spf_matchmaking_requests_total{app=\"${app}\",outcome=~\"failed|aborted\"}[5m]))",
+          "legendFormat": "Failed · {{operation}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 23,
+      "title": "Admission rejections · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 63,
+        "w": 12,
+        "h": 8
+      },
+      "description": "429 is a per-address limit. 503 is the server limit. Room creation can also fail later at the one-room cap.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation, outcome) (increase(spf_admission_attempts_total{app=\"${app}\",outcome=~\"429|503\"}[5m]))",
+          "legendFormat": "{{operation}} · {{outcome}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(spf_admission_attempts_total{app=\"${app}\",outcome=~\"429|503\"}[5m]))",
+          "legendFormat": "All rejected",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 11.0,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 10,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 24,
+      "title": "Room creation and joins · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Version and content mismatches are expected rejections. Compare with HTTP failures before room entry.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(spf_room_creations_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "Create · {{outcome}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (outcome) (increase(spf_joins_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "Join · {{outcome}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 25,
+      "title": "Connection losses and recovery · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "description": "One drop can later become a successful reconnect or an expired reservation. Only unexpected drops trigger this rule.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(spf_connection_drops_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "Unexpected drops",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (outcome) (increase(spf_reconnections_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "Reconnect · {{outcome}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3.3000000000000003,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 3,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 26,
+      "title": "Server and exporter errors",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 27,
+      "title": "Unexpected exceptions · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Filter Loki by service and environment, then inspect the operation and any sampled trace.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(spf_server_errors_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "All exceptions",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (operation) (increase(spf_server_errors_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "{{operation}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3.3000000000000003,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "transparent"
+              },
+              {
+                "value": 3,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    },
+    {
+      "id": 28,
+      "title": "Telemetry losses · 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 80,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Records lost to queue pressure, transport errors or collector rejections. Intentional trace sampling is excluded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_FLY}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (signal) (increase(spf_telemetry_dropped_total{app=\"${app}\"}[5m]))",
+          "legendFormat": "{{signal}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "drawStyle": "line",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      }
+    }
+  ]
+}

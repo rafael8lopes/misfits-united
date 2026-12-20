@@ -1,9 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AdmissionServer } from './admission';
+import { AdmissionServer, MAX_ROOMS } from './admission';
+import { MAX_MEMBERS } from './lobby';
+import { createMetrics } from './observability/metrics';
+import { Monitoring } from './observability/monitoring';
 
-function fixture(mode: 'direct' | 'local-tunnel' | 'fly' = 'direct') {
-  const server = new AdmissionServer(mode);
+function fixture(mode: 'direct' | 'local-tunnel' | 'fly' = 'direct', monitoring?: Monitoring) {
+  const server = new AdmissionServer(mode, monitoring);
   server.on('request', () => undefined);
   server.on('upgrade', () => undefined);
   function attempt(event: 'request' | 'upgrade', ip = '127.0.0.1', headers = {}) {
@@ -18,6 +21,24 @@ function fixture(mode: 'direct' | 'local-tunnel' | 'fly' = 'direct') {
 afterEach(() => vi.useRealTimers());
 
 describe('admission before Colyseus dispatch', () => {
+  it('keeps bounded, cumulative decisions after the minute summary resets', async () => {
+    vi.useFakeTimers();
+    const metrics = createMetrics();
+    const attempt = fixture('direct', new Monitoring(metrics));
+    const limit = MAX_ROOMS * MAX_MEMBERS;
+    for (let i = 0; i < limit; i++) attempt('upgrade', 'client-' + Math.floor(i / 4));
+    attempt('upgrade', 'another-client');
+    for (let i = 0; i < 21; i++) attempt('request');
+    vi.advanceTimersByTime(60_000);
+    attempt('request');
+    const text = await metrics.registry.metrics();
+    expect(text).toContain('spf_admission_attempts_total{operation="http",outcome="accepted"} 21');
+    expect(text).toContain('spf_admission_attempts_total{operation="http",outcome="429"} 1');
+    expect(text).toContain('spf_admission_attempts_total{operation="upgrade",outcome="503"} 1');
+    expect(text).toContain('spf_admission_attempts_total{operation="upgrade",outcome="accepted"} ' + limit);
+    expect(text).not.toMatch(/client-|127\.0\.0\.1/);
+  });
+
   it('counts pending sockets and releases a slot on close, even after a failed handshake', () => {
     const attempt = fixture();
     const first = attempt('upgrade');

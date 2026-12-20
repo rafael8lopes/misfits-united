@@ -15,6 +15,7 @@ import {
 import { TICK_RATE } from '@spf/sim';
 import { Lobby, type LobbyResult } from './lobby';
 import { MatchSession } from './match-session';
+import { Monitoring } from './observability/monitoring';
 
 /** Snapshots go out at 30 Hz while the simulation runs at 60 Hz. */
 const SNAPSHOT_EVERY_TICKS = TICK_RATE / 30;
@@ -28,6 +29,7 @@ export interface Outbox {
 export interface RoomCoreOptions {
   readonly code: string;
   readonly outbox: Outbox;
+  readonly monitoring?: Monitoring;
   readonly newSeed?: () => number;
   /** Plays every match for this many seconds instead of the host's choice. Only for end-to-end tests. */
   readonly matchSeconds?: number;
@@ -41,11 +43,18 @@ const INVALID: LobbyResult = { ok: false, code: 'invalid', message: 'That messag
  */
 export class RoomCore {
   private readonly lobby: Lobby;
+  private readonly monitoring: Monitoring;
   private session: MatchSession | null = null;
   private ticks = 0;
+  private lastStepAt: number | undefined;
 
   constructor(private readonly options: RoomCoreOptions) {
     this.lobby = new Lobby(options.code);
+    this.monitoring = options.monitoring ?? new Monitoring();
+  }
+
+  seated(id: string): boolean {
+    return this.lobby.seatOf(id) !== undefined;
   }
 
   get inLobby(): boolean {
@@ -92,7 +101,11 @@ export class RoomCore {
     this.options.outbox.json(clientId, MESSAGE.lobby, this.lobby.state(clientId));
     if (!this.session) return;
     this.sendMatchStart(clientId);
-    this.options.outbox.bytes(clientId, MESSAGE.snapshot, this.session.snapshotFor(clientId));
+    const { metrics } = this.monitoring;
+    const start = metrics ? performance.now() : 0;
+    const snapshot = this.session.snapshotFor(clientId);
+    metrics?.snapshotBuild.observe((performance.now() - start) / 1000);
+    this.options.outbox.bytes(clientId, MESSAGE.snapshot, snapshot);
   }
 
   leave(clientId: string): void {
@@ -100,22 +113,41 @@ export class RoomCore {
     this.lobby.leave(clientId);
 
     if (this.session && this.lobby.status === 'playing' && this.session.playing === 0) {
+      this.endMatch('abandoned');
       this.session = null;
       this.lobby.returnToLobby();
     }
     this.broadcastLobby();
   }
 
+  dispose(): void {
+    if (this.session && this.lobby.status === 'playing') this.endMatch('abandoned');
+    this.session = null;
+  }
+
+  private endMatch(outcome: 'completed' | 'abandoned'): void {
+    const { metrics, diagnostics } = this.monitoring;
+    metrics?.activeMatches.dec();
+    metrics?.matches.inc({ outcome });
+    diagnostics?.event(outcome === 'completed' ? 'match.completed' : 'match.abandoned');
+    this.lastStepAt = undefined;
+  }
+
   message(clientId: string, type: string, payload: unknown): void {
     if (!this.lobby.has(clientId)) return;
 
-    const result = this.handle(clientId, type, payload);
-    if (!result.ok) {
-      const error: ErrorMessage = { code: result.code, message: result.message };
-      this.options.outbox.json(clientId, MESSAGE.error, error);
-      return;
-    }
-    this.broadcastLobby();
+    const handle = () => {
+      const result = this.handle(clientId, type, payload);
+      if (!result.ok) {
+        const error: ErrorMessage = { code: result.code, message: result.message };
+        this.options.outbox.json(clientId, MESSAGE.error, error);
+      } else {
+        this.broadcastLobby();
+      }
+      return result;
+    };
+    if (type === MESSAGE.start) this.monitoring.action('start', handle);
+    else this.monitoring.guard('message', handle);
   }
 
   /** A binary input packet. Anything malformed is dropped. */
@@ -123,7 +155,9 @@ export class RoomCore {
     try {
       this.session?.receive(clientId, decodeInput(bytes));
     } catch (error) {
-      if (!(error instanceof ProtocolError)) throw error;
+      if (error instanceof ProtocolError) return;
+      this.monitoring.failure('input');
+      throw error;
     }
   }
 
@@ -132,13 +166,27 @@ export class RoomCore {
     const { session } = this;
     if (!session || this.lobby.status !== 'playing') return;
 
-    session.tick();
-    this.ticks++;
-    if (this.ticks % SNAPSHOT_EVERY_TICKS === 0 || session.ended) this.sendSnapshots(session);
+    const { metrics } = this.monitoring;
+    const start = metrics ? performance.now() : 0;
+    if (metrics && this.lastStepAt !== undefined) metrics.tickInterval.observe((start - this.lastStepAt) / 1000);
+    this.lastStepAt = start;
+    try {
+      const simulationStart = metrics ? performance.now() : 0;
+      session.tick();
+      metrics?.simulation.observe((performance.now() - simulationStart) / 1000);
+      this.ticks++;
+      if (this.ticks % SNAPSHOT_EVERY_TICKS === 0 || session.ended) this.sendSnapshots(session);
 
-    if (session.ended) {
-      this.lobby.finish();
-      this.broadcastLobby();
+      if (session.ended) {
+        this.lobby.finish();
+        this.endMatch('completed');
+        this.broadcastLobby();
+      }
+    } catch (error) {
+      this.monitoring.failure('step');
+      throw error;
+    } finally {
+      metrics?.step.observe((performance.now() - start) / 1000);
     }
   }
 
@@ -181,6 +229,9 @@ export class RoomCore {
     const newSeed = this.options.newSeed ?? ((): number => randomInt(2 ** 31));
     this.session = new MatchSession({ seed: newSeed(), matchSeconds: this.matchSeconds, seats: this.lobby.seats });
     this.ticks = 0;
+    this.lastStepAt = undefined;
+    this.monitoring.metrics?.activeMatches.inc();
+    this.monitoring.metrics?.matches.inc({ outcome: 'started' });
     for (const clientId of this.lobby.memberIds) this.sendMatchStart(clientId);
   }
 
@@ -197,7 +248,11 @@ export class RoomCore {
   }
 
   private sendSnapshots(session: MatchSession): void {
-    for (const [clientId, bytes] of session.snapshots(this.lobby.memberIds)) this.options.outbox.bytes(clientId, MESSAGE.snapshot, bytes);
+    const { metrics } = this.monitoring;
+    const start = metrics ? performance.now() : 0;
+    const snapshots = session.snapshots(this.lobby.memberIds);
+    metrics?.snapshotBuild.observe((performance.now() - start) / 1000);
+    for (const [clientId, bytes] of snapshots) this.options.outbox.bytes(clientId, MESSAGE.snapshot, bytes);
   }
 
   private broadcastLobby(): void {
