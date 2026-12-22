@@ -35,9 +35,9 @@ export interface HudState
   readonly slot: number;
   readonly characterId: string;
   readonly characterName: string;
-  /** Name of the held orb power-up (E), if any. */
+  /** Power-up awarded by a Lucky Chip (E), if any. */
   readonly orb: string | null;
-  /** The character's signature power (F) and whether a star has charged it. */
+  /** The character's signature power (F) and whether a Golden Pint has charged it. */
   readonly signature: { readonly kind: SignatureDef['kind']; readonly name: string; readonly ready: boolean } | null;
   /** The curse on the human's character, with the fraction of it still to run. */
   readonly curse: { readonly effect: CurseEffectId; readonly name: string; readonly left: number } | null;

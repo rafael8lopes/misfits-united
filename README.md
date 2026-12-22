@@ -15,6 +15,8 @@ pnpm dev
 
 Open the address printed by Vite in a desktop browser with WebGL 2 and a keyboard. Choose **How to play** for six short drills or **Play offline** to [pick a squad](docs/preview/squad.webp).
 
+A **Golden Pint** charges your signature move (**F**). A **Lucky Chip** gives you a random power-up (**E**). Dodge the triangular **Yard Hazard** or it’ll curse you on contact.
+
 Select **Meet the regulars** on the squad screen to see [the cast](docs/preview/regulars.webp), hear their voices and watch their goal celebrations. Click a portrait or use the left and right arrow keys. Escape returns to your unchanged squad.
 
 [See the pitch](docs/preview/match.webp) · [Watch the celebrations](docs/preview/celebrations.webp) · [See the signature moves](docs/preview/signatures.webp) · [Hear the match mix](assets/audio-preview.mp3)

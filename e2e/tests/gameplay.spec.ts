@@ -219,17 +219,55 @@ test.describe('a match', () => {
     await expect.poll(arrow).toBe(false);
   });
 
-  test('announces orb and star pickups and lets the player use the orb', async ({ page }) => {
+  test('draws all three pickup prints, respects reduced motion and removes them on expiry', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await startMatch(page);
     await finishKickoff(page);
-    await expect(page.getByTestId('orb-slot')).toContainText('No power-up');
+    const names = await page.evaluate(() => {
+      const { world } = window.__spf!.game.simulation!;
+      return (['star', 'orb', 'curse'] as const).map((kind, i) => {
+        const id = world.nextId++;
+        world.pickups.push({ id, kind, x: -17, z: (i - 1) * 5, ticksLeft: 600 });
+        return kind + '-' + id;
+      });
+    });
+    const prints = () =>
+      page.evaluate((names) => {
+        const { scene } = window.__spf!;
+        return names.map((name) => {
+          const mesh = scene.getMeshByName(name);
+          if (!mesh?.isEnabled() || !mesh.material?.getActiveTextures().some((t) => t.hasAlpha && t.isReady())) return null;
+          return [mesh.material.name, mesh.rotation.length() === 0];
+        });
+      }, names);
+    const labels = ['Golden Pint', 'Lucky Chip', 'Yard Hazard'];
+    await expect.poll(prints).toEqual(labels.map((label) => [label, true]));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(prints).toEqual(labels.map((label) => [label, false]));
+    await page.evaluate(() => {
+      for (const pickup of window.__spf!.game.simulation!.world.pickups) pickup.ticksLeft = 1;
+    });
+    const anyRemaining = () =>
+      page.evaluate((names) => {
+        const { scene } = window.__spf!;
+        return scene.meshes.some((mesh) => names.some((name) => mesh.name === name || mesh.name.startsWith(name + '-')));
+      }, names);
+    await expect.poll(anyRemaining).toBe(false);
+  });
+
+  test('announces Lucky Chips and Golden Pints and lets the player use the power-up', async ({ page }) => {
+    await startMatch(page);
+    await finishKickoff(page);
+    const signature = page.getByTestId('signature-slot');
+    await expect(signature).toContainText('Find a Golden Pint');
+    await expect(page.getByTestId('orb-slot')).toContainText('Find a Lucky Chip');
 
     await givePickup(page, 'orb');
     const orb = page.getByTestId('orb-slot');
     const notice = page.getByTestId('pickup-message');
     await expect(orb).not.toContainText('No power-up');
     const powerName = await orb.locator('span').innerText();
-    await expect(notice).toHaveText(`Orb collected! ${powerName} · Press E`);
+    await expect(notice).toHaveText(`Lucky Chip collected! ${powerName} · Press E`);
 
     await page.evaluate(() => {
       const { scene } = window.__spf!;
@@ -253,14 +291,14 @@ test.describe('a match', () => {
     await expect(page.locator('.slot.effect')).toHaveCount(1);
 
     await givePickup(page, 'star');
-    const signature = page.getByTestId('signature-slot');
     await expect(signature).toContainText('READY');
+    await expect.poll(() => meshEnabled(page, 'player-4-pint')).toBe(true);
     const specialName = await signature.locator('span').innerText();
     await expect(notice).toHaveText(`${specialName} ready! Press F`);
     await expect(notice).toBeEmpty();
   });
 
-  test('curses the human who touches a cursed orb, shows it in the HUD, and lifts it again', async ({ page }) => {
+  test('shows a Yard Hazard on contact and clears it when the curse lifts', async ({ page }) => {
     await startMatch(page);
     await finishKickoff(page);
     await expect(page.getByTestId('curse-slot')).toHaveCount(0);
@@ -268,6 +306,7 @@ test.describe('a match', () => {
     await givePickup(page, 'curse');
     const curse = page.getByTestId('curse-slot');
     await expect(curse).toBeVisible();
+    await expect(curse).toContainText('Yard Hazard');
     await expect(curse).toContainText('Cursed:');
     await expect(page.getByTestId('pickup-message')).toContainText('Cursed!');
 
@@ -424,6 +463,8 @@ test('teaches six drills and takes the player straight to the squad', async ({ p
   ] as const) {
     await page.keyboard.press(key);
     await expect(prompt).toContainText(lesson, { timeout: 15000 });
+    if (lesson === 'Power-up') await expect(page.locator('.lesson')).toContainText('Lucky Chip');
+    if (lesson === 'Signature') await expect(page.locator('.lesson')).toContainText('Golden Pint');
   }
   await page.evaluate(() => {
     const { scene } = window.__spf!;
@@ -436,6 +477,7 @@ test('teaches six drills and takes the player straight to the squad', async ({ p
   await page.keyboard.press('KeyF');
   await expect(page.locator('body')).toHaveAttribute('data-hot-sauce', 'visible');
   await expect(page.getByRole('heading', { name: 'Ready!' })).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.pickup-guide b')).toHaveText(['Golden Pint', 'Lucky Chip', 'Yard Hazard']);
   await page.getByRole('button', { name: 'Play offline' }).click();
   await expect(page.getByRole('button', { name: 'Kick off' })).toBeEnabled();
 });

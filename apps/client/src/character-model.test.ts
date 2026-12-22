@@ -15,8 +15,8 @@ function player(crest: Crest, keeper = false) {
       fabric: materials.flat('player', Color3.White()),
       kit: Color3.Green(), trim: Color3.Black(), skin: Color3.White(), accent: Color3.Yellow(),
     },
-  }, 'test');
-  return { scene, model, engine };
+  }, 'test', materials);
+  return { scene, model, engine, materials };
 }
 
 /** Use the actual sole vertices. The corners of a rotated bounding box can be below ground. */
@@ -64,7 +64,7 @@ it('grounds every goal pose, clears gameplay effects and returns to idle after t
       }
       expect(scene.getMeshByName('test-' + expression)?.isEnabled()).toBe(true);
       expect(scene.getMeshByName('test-goal-prop')?.isEnabled()).toBe(!!move(0).showProp);
-      for (const part of ['star', 'call', 'shield', 'normal']) expect(scene.getMeshByName('test-' + part)?.isEnabled()).toBe(false);
+      for (const part of ['pint', 'call', 'shield', 'normal']) expect(scene.getMeshByName('test-' + part)?.isEnabled()).toBe(false);
     }
     model.update(0, 0, 0, idle, 0);
     expect(scene.getMeshByName('test-normal')?.isEnabled()).toBe(true);
@@ -76,8 +76,36 @@ it('grounds every goal pose, clears gameplay effects and returns to idle after t
   }
 });
 
+it('keeps charged and cursed badges side by side, with the pass request above both', () => {
+  const { scene, model, engine } = player('ponytail');
+  try {
+    const pint = scene.getMeshByName('test-pint')!;
+    const hazard = scene.getMeshByName('test-hazard')!;
+    const call = scene.getMeshByName('test-call')!;
+    const marked = { ...idle, star: true, curse: 'slow' as const };
+    model.update(0, 0, Math.PI, marked, 0);
+    expect(pint.isEnabled()).toBe(true);
+    expect(hazard.isEnabled()).toBe(true);
+    expect(pint.position.x).toBeLessThan(0);
+    expect(scene.getTransformNodeByName('test-curse')!.position.x).toBeGreaterThan(0);
+    const height = model.nameplateHeight;
+    model.update(0, 0, 0, { ...marked, calling: true }, 0);
+    expect(call.isEnabled()).toBe(true);
+    expect(model.nameplateHeight).toBeGreaterThan(height);
+    expect(model.nameplateHeight).toBeGreaterThan(call.position.y);
+    model.update(0, 0, 0, { ...idle, star: true }, 0);
+    expect(hazard.isEnabled()).toBe(false);
+    expect(pint.position.x).toBe(0);
+    model.update(0, 0, 0, { ...idle, down: true, downLeft: 1 }, 0.3);
+    expect(pint.isEnabled()).toBe(false);
+    expect(scene.meshes.filter((m) => m.name === 'test-dizzy-star' && m.isEnabled())).toHaveLength(3);
+  } finally {
+    engine.dispose();
+  }
+});
+
 it('hides the entire player, including the bucket hat, then restores and disposes it', () => {
-  const { scene, model, engine } = player('bucket');
+  const { scene, model, engine, materials } = player('bucket');
   try {
     model.update(0, 0, 0, { ...idle, presence: 0 }, 0);
     expect(scene.meshes.some((mesh) => mesh.isEnabled())).toBe(false);
@@ -87,7 +115,10 @@ it('hides the entire player, including the bucket hat, then restores and dispose
     expect(visible.every((mesh) => mesh.visibility === 0.3)).toBe(true);
     model.dispose();
     expect(scene.meshes).toHaveLength(0);
-    expect(scene.materials.map((m) => m.name)).toEqual(['player']);
+    expect(scene.materials.map((m) => m.name).sort()).toEqual(['Golden Pint', 'Yard Hazard', 'player']);
+    materials.dispose();
+    expect(scene.materials).toHaveLength(0);
+    expect(scene.textures).toHaveLength(0);
   } finally {
     engine.dispose();
   }

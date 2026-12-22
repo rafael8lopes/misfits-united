@@ -1,3 +1,5 @@
+import type { PickupKind } from '@spf/sim';
+import { PICKUP_ART } from '../pickup-art';
 import ash from './art/ash.webp';
 import bouncer from './art/bouncer.webp';
 import frosty from './art/frosty.webp';
@@ -7,6 +9,11 @@ import ron from './art/ron.webp';
 
 // Keep the wire IDs stable for rooms and replays.
 export const portraits: Record<string, string> = { volt: ron, brick: rita, ember: pepper, mist: ash, tundra: frosty, keeper: bouncer };
+
+export function PickupIcon({ kind }: { kind: PickupKind }) {
+  const { src, name } = PICKUP_ART[kind];
+  return <img className="pickup-icon" src={src} alt={name} />;
+}
 
 const paths = {
   pause: <path fill="currentColor" d="M5 4h4v16H5zM15 4h4v16h-4z" />,
@@ -44,7 +51,6 @@ const paths = {
     </>
   ),
   bolt: <path d="M15 2 4 14h7l-2 8L20 9h-7z" fill="currentColor" />,
-  star: <path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="currentColor" />,
   link: <path d="m10 14 4-4m-5 0 5-6a4.5 4.5 0 0 1 6 6l-3 3m-2 1-5 6a4.5 4.5 0 0 1-6-6l3-3" />,
 };
 

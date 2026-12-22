@@ -279,7 +279,6 @@ export class MatchAudio {
           break;
         case 'pickupSpawn':
           audio.play(e.kind, 'Powers', 0.55);
-          if (e.kind === 'star') audio.say('star');
           break;
         case 'cursed':
           voice(e.playerId, 'curse');

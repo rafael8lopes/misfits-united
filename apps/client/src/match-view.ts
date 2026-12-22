@@ -24,18 +24,6 @@ const MARKER_COLOUR = Color3.Yellow();
 const AIM_START = PLAYER.carryDistance + BALL.radius + 0.1;
 const AIM_HEIGHT = 0.06;
 
-/** Nameplate heights, raised to clear the star and the pass-call markers above a character. */
-const NAMEPLATE_HEIGHT = 3.15;
-const NAMEPLATE_OVER_STAR = 3.95;
-const NAMEPLATE_OVER_CALL = 4.0;
-const NAMEPLATE_OVER_BOTH = 4.7;
-
-function nameplateHeight(player: PlayerView): number {
-  const calling = player.calling && !player.down;
-  if (calling) return player.star ? NAMEPLATE_OVER_BOTH : NAMEPLATE_OVER_CALL;
-  return player.star ? NAMEPLATE_OVER_STAR : NAMEPLATE_HEIGHT;
-}
-
 /** A ground marker pointing along local +Z, with a dark rim and a two-tone face. */
 function aimArrow(scene: Scene, materials: Materials): TransformNode {
   const pivot = new TransformNode('aim-pivot', scene);
@@ -182,7 +170,7 @@ export class MatchView {
         meshes.aim.position.set(x, AIM_HEIGHT, z);
         meshes.aim.rotation.y = yaw;
       }
-      meshes.nameplate?.place(x, nameplateHeight(player), z, celebration ? 0 : presence);
+      meshes.nameplate?.place(x, meshes.model.nameplateHeight, z, celebration ? 0 : presence);
     });
 
     syncById(

@@ -24,7 +24,7 @@ export class PlayerModels {
 
   constructor(
     private readonly scene: Scene,
-    materials: Materials,
+    private readonly materials: Materials,
   ) {
     this.shadowMaterial = materials.create('shadow', (m) => {
       m.diffuseColor = Color3.Black();
@@ -66,6 +66,7 @@ export class PlayerModels {
         height: 1 + (speed - 5) * 0.02,
       },
       name,
+      this.materials,
     );
   }
 }

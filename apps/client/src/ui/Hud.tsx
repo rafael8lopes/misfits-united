@@ -1,6 +1,7 @@
 import { findPowerUp } from '@spf/content';
 import { clamp, SLOT_NAMES, type Phase } from '@spf/sim';
-import { portraits } from './Art';
+import { PickupIcon, portraits } from './Art';
+import { PICKUP_ART } from '../pickup-art';
 import { Training } from './Lesson';
 import type { Game } from '../game';
 import { useGame } from '../store';
@@ -27,6 +28,29 @@ function Bar({ id, value, className }: { id: string; value: number; className?: 
   return (
     <div className="bar">
       <div id={id} className={className} style={{ width: percent(value) }} />
+    </div>
+  );
+}
+
+interface PowerSlotProps {
+  kind: 'star' | 'orb';
+  binding: string;
+  name: string;
+  ready: boolean;
+}
+
+function PowerSlot({ kind, binding, name, ready }: PowerSlotProps) {
+  const signature = kind === 'star';
+  return (
+    <div
+      className={`slot pickup ${signature ? 'pint' : 'chip'}${ready ? ' ready' : ''}`}
+      data-testid={signature ? 'signature-slot' : 'orb-slot'}
+    >
+      <PickupIcon kind={kind} />
+      <span>{name}</span>
+      <small>
+        <kbd>{binding}</kbd> {ready ? 'READY' : `Find a ${PICKUP_ART[kind].name}`}
+      </small>
     </div>
   );
 }
@@ -100,15 +124,18 @@ export function Hud({ game }: { game: Game }) {
           </div>
 
           <div className="powers">
-            <div className={hud.orb ? 'slot filled' : 'slot'} data-testid="orb-slot">
-              <kbd>{keyName(keys.power[0]!)}</kbd>
-              <span>{hud.orb ?? 'No power-up'}</span>
-            </div>
             {hud.signature && (
-              <div className={hud.signature.ready ? 'slot star ready' : 'slot star'} data-testid="signature-slot">
-                <kbd>{keyName(keys.signature[0]!)}</kbd>
-                <span>{hud.signature.name}</span>
-                <em>{hud.signature.ready ? 'READY' : 'Find a star'}</em>
+              <PowerSlot kind="star" binding={keyName(keys.signature[0]!)} name={hud.signature.name} ready={hud.signature.ready} />
+            )}
+            <PowerSlot kind="orb" binding={keyName(keys.power[0]!)} name={hud.orb ?? 'No power-up'} ready={!!hud.orb} />
+            {hud.curse && (
+              <div className="slot pickup curse" data-testid="curse-slot" data-curse={hud.curse.effect}>
+                <PickupIcon kind="curse" />
+                <span>{PICKUP_ART.curse.name}</span>
+                <small>Cursed: {hud.curse.name}</small>
+                <div className="curse-timer">
+                  <div style={{ width: percent(hud.curse.left) }} />
+                </div>
               </div>
             )}
             {hud.effects.map((effect) => (
@@ -116,14 +143,6 @@ export function Hud({ game }: { game: Game }) {
                 {findPowerUp(effect)?.name ?? effect}
               </div>
             ))}
-            {hud.curse && (
-              <div className="slot curse" data-testid="curse-slot" data-curse={hud.curse.effect}>
-                <span>Cursed: {hud.curse.name}</span>
-                <div className="curse-timer">
-                  <div style={{ width: percent(hud.curse.left) }} />
-                </div>
-              </div>
-            )}
           </div>
           {!hud.lesson && (
             <div className="help">

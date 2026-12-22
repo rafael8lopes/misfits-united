@@ -19,7 +19,7 @@ export function Home({ launch }: { launch: Launch }) {
           <img src={crest} alt="Misfits United" fetchPriority="high" />
         </h1>
         <p className="league">
-          <Icon name="star" /> 5v5 Pub Football <Icon name="star" />
+          <Icon name="bolt" /> 5v5 Pub Football <Icon name="bolt" />
         </p>
         <nav aria-label="Main menu">
           <button className="primary" onClick={() => open('setup')}>

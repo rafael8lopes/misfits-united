@@ -23,6 +23,18 @@ The [title screen](preview/home.webp) introduces the regulars as a group. Their 
 
 [Watch the six celebrations together](preview/celebrations.webp). This short loop, the lineup and the power demonstrations are staged in the game renderer. They use the actual match meshes, lighting and effects. The normal five-a-side match keeps its own formation and timing. Players wear team colours with individual trim so a familiar hat never has to identify a side.
 
+## Pickups
+
+The [match preview](preview/match.webp) stages all three pickups together. The same [illustrations](../apps/client/src/pickup-art.ts) appear on the pitch, in the HUD and during training. Keep the faces readable from either end of the ground, with a small shadow marking the point of contact.
+
+| Pickup | Cue on the pitch | Effect |
+|---|---|---|
+| [Golden Pint](../apps/client/src/ui/art/golden-pint.webp) | The tankard from the crest tips and spills foam. | Charges the regular’s signature move. |
+| [Lucky Chip](../apps/client/src/ui/art/lucky-chip.webp) | A blue chip from Rita’s table wobbles with its question mark in view. | Grants a random power-up, replacing any unused one. |
+| [Yard Hazard](../apps/client/src/ui/art/yard-hazard.webp) | A battered triangular skull sign rattles. | Applies a temporary curse on contact. |
+
+Over a player’s head, show a charged pint beside any curse. Butterfingers keeps its no-entry sign and Fog keeps its cloud. Reserve the circling stars for knockdowns. With reduced motion enabled, pickups stay still and dim as they expire.
+
 ## The house sponsors
 
 The [pitch boards](preview/match.webp) carry five fake local businesses. Use one symbol and a name at pitch distance. On the [pause screen](preview/pause.webp), the bouncer stamps the selected player’s ad onto the bill. The spade, beer mug, chilli, pizza slice and bolt share the same vector paths in both places. The designs and slogans live in [sponsors.ts](../apps/client/src/sponsors.ts).
@@ -36,6 +48,24 @@ The loading screen, [main menu](preview/home.webp) and [midfield](preview/signat
 Source illustrations made with the built-in imagegen tool. The compressed WebP assets live in `apps/client/src/ui/art/`. The cards and end strips were sliced from sheets. Local Bangers and Barlow Condensed webfonts and their SIL Open Font Licenses are in `apps/client/public/fonts/`. The glyphs, field paint, stadium and player meshes are drawn in code.
 
 ## Illustration prompts
+
+### golden-pint, lucky-chip and yard-hazard
+
+The built-in imagegen tool used the main menu as a style reference. Each cell of the transparent sheet was exported as a 256 × 256 WebP.
+
+<details>
+<summary>Pickup sheet prompt</summary>
+
+```text
+Use case: stylized-concept. Design a single panoramic horizontal lineup of THREE in-world pickup illustrations for Misfits United, an original five-a-side football game played behind a scrapyard pub. Use the supplied title screen only as an art-direction reference, specifically the spilling beer mug on the crest and the blue poker chips on the table. Distill that rough, funny hand-inked screenprint into three bold game silhouettes that will read at 40 pixels.
+Format: wide 3:1 transparent sprite sheet. Exactly three individual objects in ONE ROW, centred in three equal square cells, same visual weight and about the same height. Leave comfortable clear air on all four sides of each. No scene, no panels, no people, no labels, no border, no UI. True alpha between and around objects.
+LEFT: the signature pickup. The big slightly tipsy gold glass tankard from the crest, broad open handle on the right, bright amber lager, comical mound of creamy ivory froth spilling over the rim to the left, two exuberant splash droplets, two tiny red impact ticks. Make it feel like a toast. No crest or lettering.
+CENTRE: the mystery power-up. A single chunky blue and ivory poker chip from Rita's table, propped nearly face-on with just a hint of 3D thickness on lower right. Rich peacock blue face, bright cyan edges, six bold ivory inlays around the chunky rim. Fill the blue centre with ONE huge, crisply legible, jaunty warm ivory question mark "?" painted in heavy brush style with petrol shadow. No currency.
+RIGHT: the hazard. A crooked and badly battered TRIANGULAR scrapyard warning sign with the point up. Dark bruised purple folded scrap-metal triangle, a thick chipped luminous acid yellow-green triangular border, an oversized bone ivory cartoon skull with two black X eyes in the middle, grimacing. Torn jagged metal corner, two little sharp shards and a couple of nasty chartreuse sludge drips hanging below, unmistakable danger. No pole or stand.
+All three feel drawn by the same comic artist as the menu. Fiercely confident thick irregular near-black petrol contour ink, large graphic shapes, hot flat cel colours, strong cream edge highlights, economical hatch marks and sparse halftone shadow patches, chipped paint, tactile and punchy. Keep forms very simple and clear against green turf. No fine background detail, no white sticker outlines, no glow, no cast shadows, no glossy mobile icons, no gradients. The question mark is the only typography.
+```
+
+</details>
 
 ### pub.webp
 

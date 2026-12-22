@@ -6,7 +6,7 @@ import { Materials } from './materials';
 import { playerFace, playerHead } from './player-head';
 import { arm, leg, torso } from './player-kit';
 import { IDLE_POSE, type Pose } from './player-pose';
-import { createStarMesh } from './props';
+import { createStarMesh, pickupMesh } from './props';
 
 export type Crest = 'none' | 'ponytail' | 'quiff' | 'bouffant' | 'bucket' | 'beanie';
 
@@ -59,9 +59,8 @@ const VOMIT_BLOBS = 7;
 const CLOUD_PUFFS = 4;
 /** How quickly a shrunk character changes size, per second. */
 const RESIZE_RATE = 8;
-/** Heights of the curse marker over the head, clear of the star and call markers. */
-const CURSE_MARKER_HEIGHT = 3.2;
-const CURSE_MARKER_HEIGHT_WITH_STAR = 3.9;
+const MARKER_HEIGHT = 3.44;
+const MARKER_GAP = 1.16;
 
 interface CurseVisuals {
   readonly iceBoots: readonly Mesh[];
@@ -69,7 +68,7 @@ interface CurseVisuals {
   readonly vomitBlobs: readonly Mesh[];
   /** Floats over the head while any curse is on. */
   readonly marker: TransformNode;
-  readonly diamond: Mesh;
+  readonly hazard: Mesh;
   readonly noSign: TransformNode;
   readonly cloud: TransformNode;
   readonly cloudPuffs: readonly Mesh[];
@@ -102,7 +101,8 @@ export class CharacterModel {
   private readonly arms: readonly [TransformNode, TransformNode];
   private readonly prop: Mesh | undefined;
   private readonly shieldBubble: Mesh;
-  private readonly starMarker: Mesh;
+  private readonly markers: TransformNode;
+  private readonly pint: Mesh;
   private readonly callMarker: Mesh;
   private readonly dizzy: TransformNode;
   private readonly dizzyStars: Mesh[] = [];
@@ -118,8 +118,8 @@ export class CharacterModel {
   private phase = 0;
   private appliedPresence = 1;
 
-  constructor(scene: Scene, look: CharacterLook, name: string) {
-    // A decoy can disappear many times during one match. Only the fabric is shared.
+  constructor(scene: Scene, look: CharacterLook, name: string, shared: Materials) {
+    // A decoy can disappear many times during a match. Fabric and pickup prints outlive it.
     this.materials = new Materials(scene);
     const { palette, bulk, height } = look;
     this.accent = palette.accent;
@@ -214,10 +214,14 @@ export class CharacterModel {
     this.shieldBubble.isPickable = false;
     this.shieldBubble.setEnabled(false);
 
-    this.starMarker = createStarMesh(scene, `${name}-star`, this.materials.glow('star-marker', new Color3(1, 0.85, 0.2)), 0.35);
-    this.starMarker.parent = this.root;
-    this.starMarker.position.y = 3.27;
-    this.starMarker.setEnabled(false);
+    this.markers = new TransformNode(name + '-markers', scene);
+    this.markers.parent = this.root;
+    this.markers.position.y = MARKER_HEIGHT;
+    this.markers.billboardMode = TransformNode.BILLBOARDMODE_ALL;
+    this.markers.setEnabled(false);
+    this.pint = pickupMesh(scene, shared, name + '-pint', 'star', 0.87);
+    this.pint.parent = this.markers;
+    this.register(this.pint);
 
     this.callMarker = MeshBuilder.CreateCylinder(
       `${name}-call`,
@@ -257,7 +261,14 @@ export class CharacterModel {
     this.ice.isPickable = false;
     this.ice.setEnabled(false);
 
-    this.curses = this.buildCurseVisuals(scene, name);
+    this.curses = this.buildCurseVisuals(scene, name, shared);
+  }
+
+  /** Clear both the status row and the bouncing pass request, even on taller players. */
+  get nameplateHeight(): number {
+    const aboveBadges = MARKER_HEIGHT + (this.markers.isEnabled() ? MARKER_GAP : 0);
+    // The label stays full size when Shrunk and must clear the top of the arrow's bounce.
+    return this.root.scaling.y * aboveBadges + (this.callMarker.isEnabled() ? 1.5 : 0) + (1 - this.size) * 0.55;
   }
 
   /** Places and poses the character. `yaw` is the direction it faces, in radians. */
@@ -283,11 +294,15 @@ export class CharacterModel {
     this.poseCurse(pose, dtSeconds);
 
     this.shieldBubble.setEnabled(pose.shield);
-    this.starMarker.setEnabled(pose.star);
-    this.starMarker.rotation.y += dtSeconds * 3;
+    // One camera-facing row keeps the two badges side by side through turns.
+    const marked = pose.star || pose.curse !== null;
+    this.markers.setEnabled(marked);
+    this.pint.setEnabled(pose.star);
+    this.pint.position.x = pose.curse ? -0.55 : 0;
+    this.curses.marker.position.x = pose.star ? 0.55 : 0;
 
     this.callMarker.setEnabled(pose.calling && !pose.down);
-    this.callMarker.position.y = (pose.star ? 3.9 : 3.2) + Math.sin(this.clock * 8) * 0.15;
+    this.callMarker.position.y = MARKER_HEIGHT + (marked ? MARKER_GAP : 0) + Math.sin(this.clock * 8) * 0.15;
     this.setPresence(pose.immune ? Math.min(pose.presence, 0.6) : pose.presence);
   }
 
@@ -414,10 +429,10 @@ export class CharacterModel {
   }
 
   /**
-   * Everything a curse adds to the model: ice boots for slippery, a puddle of goo for slow, a spinning diamond over
+   * Everything a curse adds to the model: ice boots for slippery, a puddle of goo for slow, a Yard Hazard over
    * the head (a no-entry sign for butterfingers, a cloud for fog), green sick while throwing up, and a smaller body.
    */
-  private buildCurseVisuals(scene: Scene, name: string): CurseVisuals {
+  private buildCurseVisuals(scene: Scene, name: string, shared: Materials): CurseVisuals {
     const iceBoot = this.materials.create('ice-boot', (m) => {
       m.diffuseColor = new Color3(0.75, 0.9, 1);
       m.emissiveColor = new Color3(0.3, 0.55, 0.9);
@@ -460,18 +475,15 @@ export class CharacterModel {
 
     const glow = (key: string, colour: Color3): StandardMaterial => this.materials.glow(key, colour);
     const marker = new TransformNode(`${name}-curse`, scene);
-    marker.parent = this.root;
+    marker.parent = this.markers;
     marker.setEnabled(false);
 
-    const diamond = MeshBuilder.CreatePolyhedron(`${name}-curse-diamond`, { type: 1, size: 0.3 }, scene);
-    diamond.parent = marker;
-    diamond.scaling.y = 1.5;
-    diamond.material = glow('curse-diamond', new Color3(0.75, 0.3, 1));
-    diamond.isPickable = false;
+    const hazard = pickupMesh(scene, shared, name + '-hazard', 'curse', 0.84);
+    hazard.parent = marker;
+    this.register(hazard);
 
     const noSign = new TransformNode(`${name}-no-sign`, scene);
     noSign.parent = marker;
-    noSign.billboardMode = TransformNode.BILLBOARDMODE_ALL;
     const red = glow('curse-no-sign', new Color3(1, 0.2, 0.2));
     const ring = MeshBuilder.CreateTorus(`${name}-no-ring`, { diameter: 0.8, thickness: 0.1, tessellation: 20 }, scene);
     ring.parent = noSign;
@@ -496,7 +508,7 @@ export class CharacterModel {
       puff.isPickable = false;
       cloudPuffs.push(puff);
     }
-    return { iceBoots, goo, vomitBlobs, marker, diamond, noSign, cloud, cloudPuffs };
+    return { iceBoots, goo, vomitBlobs, marker, hazard, noSign, cloud, cloudPuffs };
   }
 
   /** Shows the visuals of the curse the character is under, and nothing else. */
@@ -510,9 +522,7 @@ export class CharacterModel {
     fx.goo.setEnabled(curse === 'slow');
 
     fx.marker.setEnabled(curse !== null);
-    fx.marker.position.y = (pose.star ? CURSE_MARKER_HEIGHT_WITH_STAR : CURSE_MARKER_HEIGHT) + Math.sin(this.clock * 4) * 0.1;
-    fx.diamond.setEnabled(curse !== null && curse !== 'mute' && curse !== 'fog');
-    fx.diamond.rotation.y += dtSeconds * 3;
+    fx.hazard.setEnabled(curse !== null && curse !== 'mute' && curse !== 'fog');
     fx.noSign.setEnabled(curse === 'mute');
     fx.cloud.setEnabled(curse === 'fog');
     fx.cloudPuffs.forEach((puff, i) => (puff.position.y = (i % 2) * 0.1 + Math.sin(this.clock * 2 + i) * 0.05));

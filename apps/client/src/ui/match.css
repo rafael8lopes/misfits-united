@@ -273,26 +273,70 @@ kbd {
   box-shadow: 0 3px #ab9874;
   border-radius: 4px;
 }
-.slot em {
-  font-style: normal;
+.pint {
+  --pickup: var(--accent);
+}
+.chip {
+  --pickup: #76deff;
+}
+.curse {
+  --pickup: #d3f134;
+}
+.pickup-icon {
+  width: 44px;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 2px 0 #02090d);
+}
+.slot.pickup {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 9px;
+  padding: 7px 12px 8px 8px;
+  min-width: 180px;
+  position: relative;
+}
+.pickup .pickup-icon {
+  grid-row: span 2;
+}
+.pickup span,
+.pickup-guide b {
+  font: 400 21px/1 var(--title);
+  letter-spacing: 0.045em;
+  color: var(--pickup);
+}
+.pickup small,
+.pickup-guide small {
   font-size: 15px;
-  color: var(--accent);
 }
-.slot.filled {
-  border-color: #5ceeff;
+.pickup kbd,
+.pickup-guide kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-right: 3px;
+  font-size: 0.95em;
+  border-radius: 2px;
+  box-shadow: 0 2px #ab9874;
 }
-.slot.star.ready {
-  border-color: var(--accent);
+.slot.ready {
+  border-color: var(--pickup);
+}
+.pickup.ready small {
+  letter-spacing: 0.06em;
+  font-weight: 800;
+}
+.pickup.ready kbd {
+  background: var(--pickup);
 }
 .slot.effect {
   color: var(--ink);
 }
 .slot.curse {
-  display: grid;
-  border-color: #ca88ff;
+  border-color: #a660cf;
 }
 .curse-timer {
-  height: 5px;
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
   background: #ffffff40;
 }
 .curse-timer div {
@@ -342,6 +386,34 @@ kbd {
 .hud > .overlay {
   z-index: 2;
 }
+.hud .training-complete {
+  width: min(560px, 100%);
+  gap: 14px;
+  padding: clamp(14px, 3vw, 28px);
+}
+.pickup-guide {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--grain), var(--ink);
+  color: var(--paper);
+  padding: 12px 0;
+}
+.pickup-guide > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 5px;
+}
+.pickup-guide > div + div {
+  border-left: 1px solid #ffefc936;
+}
+.pickup-guide .pickup-icon {
+  width: clamp(48px, 8vh, 68px);
+}
+.pickup-guide small {
+  text-wrap: balance;
+}
 @media (max-width: 980px) {
   .help {
     display: none;
@@ -383,12 +455,21 @@ kbd {
     max-width: 100%;
     overflow-wrap: anywhere;
   }
-  .slot em {
-    font-size: 12px;
+  .slot.pickup {
+    min-width: min(140px, 100%);
+    padding: 5px 6px;
+    gap: 3px 5px;
   }
-  .slot kbd {
-    font-size: 13px;
-    padding: 2px 4px;
+  .pickup .pickup-icon {
+    width: 30px;
+  }
+  .pickup span,
+  .pickup-guide b {
+    font-size: 16px;
+  }
+  .pickup small,
+  .pickup-guide small {
+    font-size: 12px;
   }
   .scoreboard {
     font-size: 18px;

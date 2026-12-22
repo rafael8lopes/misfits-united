@@ -15,6 +15,7 @@ import type { KeyboardInput } from './input';
 import { LocalMatch } from './local-match';
 import type { MatchConfig, MatchSource } from './match-source';
 import { MatchView } from './match-view';
+import { PICKUP_ART } from './pickup-art';
 import type { Pitch } from './pitch';
 import { RegularPreview } from './regular-preview';
 import { useGame, type HudState } from './store';
@@ -300,7 +301,8 @@ export class Game {
         messages.push(`${hud.signature?.name || 'Special'} ready! Press ${keyName(keys.signature[0]!)}`);
       } else {
         const power = event.powerUp === null ? undefined : findPowerUp(event.powerUp);
-        messages.push(power ? `Orb collected! ${power.name} · Press ${keyName(keys.power[0]!)}` : 'Orb collected!');
+        const chip = `${PICKUP_ART.orb.name} collected!`;
+        messages.push(power ? `${chip} ${power.name} · Press ${keyName(keys.power[0]!)}` : chip);
       }
     }
     if (messages.length > 0) this.pickupNotice = { message: messages.join('  /  '), expiresAt: now + PICKUP_NOTICE_MS };

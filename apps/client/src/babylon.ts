@@ -28,7 +28,7 @@ export { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 export { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-export { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
+export { Texture } from '@babylonjs/core/Materials/Textures/texture';
 export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 export { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 export { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
