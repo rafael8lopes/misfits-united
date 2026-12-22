@@ -223,7 +223,8 @@ button.dark {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 54% 6%, #ffb94570, transparent 7%), radial-gradient(circle at 66% 4%, #ffce6580, transparent 6%),
+    radial-gradient(circle at 54% 6%, #ffb94570, transparent 7%),
+    radial-gradient(circle at 66% 4%, #ffce6580, transparent 6%),
     radial-gradient(circle at 96% 51%, #ff721859, transparent 3%);
   animation: glow 4s ease-in-out infinite alternate;
   pointer-events: none;
@@ -261,12 +262,13 @@ button.dark {
 .home-content h1 {
   width: min(100%, 47vh);
   transform: none;
-  filter: drop-shadow(0 9px 0 #030b0ec4);
+  filter: drop-shadow(0 0.5vmin 0 #030b0ec4);
   animation: stamp 0.32s ease-out;
 }
 .home-content img {
   display: block;
   width: 100%;
+  aspect-ratio: 1;
 }
 .league {
   display: flex;

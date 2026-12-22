@@ -13,7 +13,7 @@
       name="description"
       content="Play Misfits United, a 5v5 arcade football brawl in a scrapyard pub. Pick four regulars and play offline or with friends."
     />
-    <link rel="icon" href="/misfits-united.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/misfits-united.png" />
     <link rel="preload" href="/fonts/bangers-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       .boot {
@@ -33,6 +33,7 @@
       }
       .boot img {
         width: min(58vw, 42vh);
+        aspect-ratio: 1;
       }
     </style>
     <title>Misfits United</title>
@@ -41,7 +42,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="root">
       <div class="boot" role="status">
-        <img src="/src/ui/art/misfits-united.svg" alt="Misfits United" />
+        <img src="/src/ui/art/misfits-united.webp" alt="Misfits United" fetchpriority="high" />
         <span>Wiring up the floodlights…</span>
       </div>
     </div>

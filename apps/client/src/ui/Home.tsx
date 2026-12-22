@@ -1,7 +1,7 @@
 import type { Launch } from '../runtime';
 import { useGame } from '../store';
 import { Icon } from './Art';
-import crest from './art/misfits-united.svg';
+import crest from './art/misfits-united.webp';
 
 export function Home({ launch }: { launch: Launch }) {
   const notice = useGame((s) => s.notice);

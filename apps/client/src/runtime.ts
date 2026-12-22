@@ -7,7 +7,7 @@ import { KeyboardInput } from './input';
 import { Online } from './online';
 import { buildPitchScene } from './pitch';
 import { useGame } from './store';
-import crestUrl from './ui/art/misfits-united.svg';
+import crestUrl from './ui/art/misfits-united.webp';
 
 export interface Runtime {
   game: Game;
