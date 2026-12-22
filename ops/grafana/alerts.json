@@ -9,7 +9,7 @@
       }
     },
     "spec": {
-      "title": "The Loose Screw · Game telemetry missing for 3 minutes",
+      "title": "Misfits United · Game telemetry missing for 3 minutes",
       "trigger": {
         "interval": "30s"
       },
@@ -20,7 +20,7 @@
       "labels": {
         "app": "super-power-football",
         "environment": "production",
-        "service": "the-loose-screw-server",
+        "service": "misfits-united-server",
         "severity": "warning"
       },
       "annotations": {
@@ -91,7 +91,7 @@
       }
     },
     "spec": {
-      "title": "The Loose Screw · Available memory below 15% for 5 minutes",
+      "title": "Misfits United · Available memory below 15% for 5 minutes",
       "trigger": {
         "interval": "30s"
       },
@@ -102,7 +102,7 @@
       "labels": {
         "app": "super-power-football",
         "environment": "production",
-        "service": "the-loose-screw-server",
+        "service": "misfits-united-server",
         "severity": "warning"
       },
       "annotations": {
@@ -173,7 +173,7 @@
       }
     },
     "spec": {
-      "title": "The Loose Screw · p99 step above 16.67 ms for 1 minute",
+      "title": "Misfits United · p99 step above 16.67 ms for 1 minute",
       "trigger": {
         "interval": "30s"
       },
@@ -184,7 +184,7 @@
       "labels": {
         "app": "super-power-football",
         "environment": "production",
-        "service": "the-loose-screw-server",
+        "service": "misfits-united-server",
         "severity": "warning"
       },
       "annotations": {
@@ -255,7 +255,7 @@
       }
     },
     "spec": {
-      "title": "The Loose Screw · At least 10 admission rejections in 5 minutes",
+      "title": "Misfits United · At least 10 admission rejections in 5 minutes",
       "trigger": {
         "interval": "30s"
       },
@@ -266,7 +266,7 @@
       "labels": {
         "app": "super-power-football",
         "environment": "production",
-        "service": "the-loose-screw-server",
+        "service": "misfits-united-server",
         "severity": "warning"
       },
       "annotations": {
@@ -337,7 +337,7 @@
       }
     },
     "spec": {
-      "title": "The Loose Screw · At least 3 unexpected drops in 5 minutes",
+      "title": "Misfits United · At least 3 unexpected drops in 5 minutes",
       "trigger": {
         "interval": "30s"
       },
@@ -348,7 +348,7 @@
       "labels": {
         "app": "super-power-football",
         "environment": "production",
-        "service": "the-loose-screw-server",
+        "service": "misfits-united-server",
         "severity": "warning"
       },
       "annotations": {
@@ -419,7 +419,7 @@
       }
     },
     "spec": {
-      "title": "The Loose Screw · At least 3 unexpected exceptions in 5 minutes",
+      "title": "Misfits United · At least 3 unexpected exceptions in 5 minutes",
       "trigger": {
         "interval": "30s"
       },
@@ -430,7 +430,7 @@
       "labels": {
         "app": "super-power-football",
         "environment": "production",
-        "service": "the-loose-screw-server",
+        "service": "misfits-united-server",
         "severity": "warning"
       },
       "annotations": {

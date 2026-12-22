@@ -53,6 +53,7 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
       player.shootHeld ? 1 : 0,
       player.calling ? 1 : 0,
       player.kickLockout,
+      player.idleTicks,
       player.carriedBallId ?? -1,
       ACTION_CODES.indexOf(player.action),
       player.actionTicks,

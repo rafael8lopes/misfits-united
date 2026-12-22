@@ -108,6 +108,58 @@ describe('tackles', () => {
   });
 });
 
+describe('tackling an idle ball carrier', () => {
+  // Ash is too weak to win a body contact against Big Rita, even with a slide.
+  function behindIdleCarrier() {
+    const sim = scenario([
+      { team: 0, slot: 1, character: 'mist', x: 0, z: 1.8 },
+      { team: 1, slot: 1, character: 'brick', x: 0, z: 0 },
+    ]);
+    runAll(sim, [], COMBAT.idleStealTicks);
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
+    return sim;
+  }
+
+  it.each(['pass', 'shoot'] as const)('steals from behind without hurting either player (%s)', (button) => {
+    const sim = behindIdleCarrier();
+    const ballId = player(sim, 1).carriedBallId;
+
+    const events = sim.step([{ ...still, moveZ: -1, [button]: true }]);
+
+    expect(events).toEqual([{ type: 'steal', playerId: 0, fromId: 1 }]);
+    expect(player(sim, 0).carriedBallId).toBe(ballId);
+    expect(player(sim, 1).carriedBallId).toBeNull();
+    for (const p of sim.players) {
+      expect(p.health).toBe(p.stats.maxHealth);
+      expect(p.down).toBe(0);
+    }
+  });
+
+  it('still requires the tackle to connect', () => {
+    const sim = behindIdleCarrier();
+    runAll(sim, [{ ...still, moveZ: 1, pass: true }], ACTIONS.standing.ticks);
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
+  });
+
+  it.each([{ moveZ: -1 }, { shoot: true }])('resumes normal contact as soon as the carrier acts (%o)', (input) => {
+    const sim = behindIdleCarrier();
+    const events = sim.step([{ ...still, moveZ: -1, pass: true }, { ...still, ...input }]);
+
+    expect(events).toContainEqual({ type: 'tackle', tacklerId: 0, targetId: 1, loserId: 0 });
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
+  });
+
+  it('still lets a shield absorb a body hit', () => {
+    const sim = behindIdleCarrier();
+    player(sim, 1).effects.shield = 60;
+    sim.step([{ ...still, moveZ: -1, pass: true }]);
+
+    expect(player(sim, 1).effects.shield).toBe(0);
+    expect(player(sim, 1).carriedBallId).not.toBeNull();
+    expect(player(sim, 0).stumble).toBeGreaterThan(0);
+  });
+});
+
 describe('health and knockdown', () => {
   it('knocks a player down at zero health, and they return at half health with brief immunity', () => {
     const sim = tackleScenario('behind');

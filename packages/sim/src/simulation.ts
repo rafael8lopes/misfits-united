@@ -106,6 +106,12 @@ interface Edges {
 /** Character ids for formation slots 1 to 4 of each team. */
 export type Lineups = readonly [readonly string[], readonly string[]];
 
+const MOVE_DEADZONE = 0.01;
+
+function hasInput({ moveX, moveZ, sprint, pass, shoot, power, signature }: PlayerCommand): boolean {
+  return Math.hypot(moveX, moveZ) > MOVE_DEADZONE || sprint || pass || shoot || power || signature;
+}
+
 /** Two full teams of five. Without lineups everyone is a generic character. */
 function fullTeams(lineups?: Lineups): PlayerSpawn[] {
   return ([0, 1] as const).flatMap((team) =>
@@ -284,9 +290,11 @@ export class Simulation {
   private stepPlaying(commands: readonly PlayerCommand[], events: SimEvent[]): void {
     const ctx = this.context(events);
 
-    // Resolve controls before an earlier player can release or steal the ball this tick.
+    // Check everyone's input and possession before an earlier player can tackle a returning carrier.
     const attacking: [boolean, boolean] = [false, false];
     for (const p of this.playerList) {
+      const command = commands[p.id] ?? NEUTRAL_COMMAND;
+      p.idleTicks = hasInput(command) ? 0 : Math.min(p.idleTicks + 1, COMBAT.idleStealTicks);
       if (p.carriedBallId !== null) attacking[p.team] = true;
     }
     this.playerList.forEach((player, index) => {
@@ -383,6 +391,7 @@ export class Simulation {
       shootHeld: false,
       calling: false,
       kickLockout: 0,
+      idleTicks: 0,
       carriedBallId: null,
       action: 'none',
       actionTicks: 0,
@@ -464,7 +473,7 @@ export class Simulation {
     if (player.recovery > 0 && --player.recovery === 0) player.whiffTicks = 0;
 
     const inputLength = Math.hypot(command.moveX, command.moveZ);
-    const moving = inputLength > 0.01;
+    const moving = inputLength > MOVE_DEADZONE;
     const dirX = moving ? command.moveX / Math.max(1, inputLength) : 0;
     const dirZ = moving ? command.moveZ / Math.max(1, inputLength) : 0;
 

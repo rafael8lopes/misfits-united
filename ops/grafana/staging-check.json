@@ -8,7 +8,7 @@
     }
   },
   "spec": {
-    "title": "The Loose Screw · Staging notification test",
+    "title": "Misfits United · Staging notification test",
     "trigger": {
       "interval": "30s"
     },
@@ -19,7 +19,7 @@
     "labels": {
       "app": "super-power-football-staging",
       "environment": "staging",
-      "service": "the-loose-screw-server",
+      "service": "misfits-united-server",
       "severity": "test"
     },
     "annotations": {

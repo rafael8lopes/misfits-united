@@ -33,6 +33,8 @@ export class RegularPreview {
     private readonly characterId: string,
     number: number,
   ) {
+    camera.alpha = Math.PI / 2;
+    camera.beta = 1.37;
     this.materials = new Materials(scene);
     const models = new PlayerModels(scene, this.materials);
     this.model = models.player('regular', characterId, 0, characterId === KEEPER.id, number);
@@ -53,8 +55,6 @@ export class RegularPreview {
     const units = Math.max(3.2 / Math.max(1, width), 3.8 / Math.max(1, height));
     const x = units * (left + width / 2 - window.innerWidth / 2);
     const y = units * (top + height / 2 - window.innerHeight / 2);
-    camera.alpha = Math.PI / 2;
-    camera.beta = 1.37;
     camera.radius = (units * window.innerHeight) / (2 * Math.tan(camera.fov / 2));
     camera.target.set(x, 1.49 + y * Math.sin(camera.beta), STAGE_Z - y * Math.cos(camera.beta));
     if (!moved && !this.playing) return false;

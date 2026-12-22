@@ -10,10 +10,10 @@
     }
   ],
   "uid": "spf-server",
-  "title": "The Loose Screw · Match server",
+  "title": "Misfits United · Match server",
   "description": "Match timing, connections and Fly Machine resources. Select one app and drag over a match to inspect the same interval on every chart.",
   "tags": [
-    "the-loose-screw",
+    "misfits-united",
     "fly"
   ],
   "timezone": "utc",

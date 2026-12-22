@@ -2,7 +2,7 @@ import { keyName, useBindings } from './bindings';
 import { Tutorial } from './tutorial';
 import { MatchAudio } from './audio/match';
 import { audio } from './audio/mixer';
-import type { AbstractEngine, ArcRotateCamera, Scene } from './babylon';
+import type { AbstractEngine, ArcRotateCamera } from './babylon';
 import { lerp } from './blend';
 import { KEEPER, findSignature, findCharacter, findCurseByEffect, findPowerUp } from '@spf/content';
 import { FixedStepLoop, KICK, TICK_RATE, type SimEvent, type Simulation, type ViewState } from '@spf/sim';
@@ -15,6 +15,7 @@ import type { KeyboardInput } from './input';
 import { LocalMatch } from './local-match';
 import type { MatchConfig, MatchSource } from './match-source';
 import { MatchView } from './match-view';
+import type { Pitch } from './pitch';
 import { RegularPreview } from './regular-preview';
 import { useGame, type HudState } from './store';
 
@@ -54,11 +55,11 @@ export class Game {
 
   constructor(
     private readonly engine: AbstractEngine,
-    private readonly scene: Scene,
+    private readonly pitch: Pitch,
     private readonly camera: ArcRotateCamera,
     private readonly input: KeyboardInput,
   ) {
-    this.arrow = new OffscreenArrow(engine, scene);
+    this.arrow = new OffscreenArrow(engine, pitch.scene);
     const invalidate = () => {
       this.stillFrame = false;
     };
@@ -97,13 +98,16 @@ export class Game {
   showRegular(frame: HTMLElement, characterId: string, number: number): RegularPreview {
     this.hideRegular();
     this.stillFrame = false;
-    this.preview = new RegularPreview(this.scene, this.camera, frame, characterId, number);
+    this.preview = new RegularPreview(this.pitch.scene, this.camera, frame, characterId, number);
+    this.pitch.faceCrest(this.camera.alpha);
     return this.preview;
   }
 
   hideRegular(): void {
-    this.preview?.dispose();
+    if (!this.preview) return;
+    this.preview.dispose();
     this.preview = undefined;
+    this.pitch.faceCrest(this.camera.alpha);
   }
 
   start(config: MatchConfig): void {
@@ -118,7 +122,8 @@ export class Game {
     this.sounds = new MatchAudio(source);
     this.source = source;
     this.camera.alpha = teamCameraAlpha(source.team);
-    this.view = new MatchView(this.scene, source);
+    this.pitch.faceCrest(this.camera.alpha);
+    this.view = new MatchView(this.pitch.scene, source);
     this.previous = this.current = source.view();
     this.snapCamera = true;
     this.stillFrame = false;
@@ -165,6 +170,7 @@ export class Game {
     this.impact = undefined;
     this.pickupNotice = null;
     resetCamera(this.camera);
+    this.pitch.faceCrest(this.camera.alpha);
     this.fx.reset(this.camera);
     this.arrow.hide();
   }
@@ -224,8 +230,8 @@ export class Game {
       this.checkFullTime(now);
     }
     if (source || this.preview) {
-      this.scene.render();
-      this.stillFrame = still && this.scene.isReady();
+      this.pitch.scene.render();
+      this.stillFrame = still && this.pitch.scene.isReady();
     }
   }
 

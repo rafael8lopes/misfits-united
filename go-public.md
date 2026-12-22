@@ -1,4 +1,4 @@
-# The Loose Screw public launch plan
+# Misfits United public launch plan
 
 **Proposed beta target — 100 simultaneous matches with up to 800 active players.** Spectators add connections and traffic. Validate this target in staging before opening that many rooms to the public.
 

@@ -3,7 +3,7 @@
 export const sponsors = [
   {
     character: 'tundra',
-    name: 'Screw Loose Lager',
+    name: 'Misfits Lager',
     line: 'Piss poor since 1986',
     paper: '#edae1a',
     ink: '#19121b',

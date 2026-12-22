@@ -133,7 +133,7 @@ it('keeps scrapes private, exports only allowlisted fields and correlates a reje
     expect(request.authorized).toBe(true);
     expect(request.type).toBe('application/x-protobuf');
     const wire = request.data.toString('latin1');
-    expect(wire).toContain('the-loose-screw-server');
+    expect(wire).toContain('misfits-united-server');
     expect(wire).toContain('super-power-football-staging');
     expect(wire).not.toMatch(/SENTINEL|192\.0\.2\.83|127\.0\.0\.1|__healthcheck|\/metrics|sessionId|Authorization/i);
   }

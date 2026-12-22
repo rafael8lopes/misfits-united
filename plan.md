@@ -1,6 +1,6 @@
-# The Loose Screw — Plan
+# Misfits United — Plan
 
-A five-a-side arcade football game in the scrapyard behind The Loose Screw. Five adult pub regulars have distinct stats, powers, voices and comic portraits. Play offline against bots or invite friends to a room. See the [art direction](docs/art-direction.md).
+A five-a-side arcade football game in the scrapyard behind a pub. Five adult pub regulars have distinct stats, powers, voices and comic portraits. Play offline against bots or invite friends to a room. See the [art direction](docs/art-direction.md).
 
 **M0–M4 are built and have been played with a friend.** M4f (prediction) is skipped. M5 menus and art are implemented and await a first-time player test. M6 has a default stadium preset. Remaining work includes the v1 finish line in 5.5, stadiums, accounts and launch. See the [build log](docs/status.md).
 
@@ -64,7 +64,7 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 - Match length is 3, 4 or 5 minutes, chosen before the match. A draw goes to golden goal: sudden death for at most 60 seconds, then the match ends as a draw.
 - The pitch is enclosed by boards, so the ball never goes out of play and play cannot stall. There are no fouls and no offside.
 - After a goal there is a celebration of about 3 seconds with the clock stopped, then everyone resets to formation and the conceding team kicks off. The clock keeps running during knockdowns. Pause is offline only. Instant replays and shoot-outs are post-v1.
-- v1 has no AFK detection.
+- After one second without input, an unshielded outfield player with the ball can be tackled cleanly from any direction. The tackler still has to reach the player.
 
 ### 3.2 Attributes
 
@@ -103,7 +103,7 @@ An orb spawns every 10 seconds at a seeded random position outside the goal area
 
 A star spawns every 20 seconds (A17) and uses a distinct model, colour and sound. The character who collects it can fire their signature power once.
 
-The regulars at The Loose Screw each have a signature power.
+Each of the five Misfits United regulars has a signature power.
 
 | Character | Archetype | Signature power |
 |---|---|---|
@@ -140,7 +140,7 @@ A stadium is a validated data file, not code. Customizable fields:
 - Theme: skybox, lighting, time of day, weather, crowd and banner colours.
 - Pickup spawn rates.
 
-The Loose Screw Yard is the default preset. Its arena dimensions drive both physics and rendering, and its stand colour is part of the preset.
+Misfits United Yard is the default preset. Its arena dimensions drive both physics and rendering, and its stand colour is part of the preset.
 
 - [ ] **M6 — Stadium selection.** Add two more presets and a pre-match picker for local players and online hosts. Carry the selected stadium ID into the match, share it with guests and reuse it for rematches.
 
@@ -289,7 +289,7 @@ Built. Left for later: the goalkeeper dive and easy and hard bots (post-v1). Log
 
 ### 5.3 M3: characters and powers
 
-Built. The original balance run predates The Loose Screw. See the [M5 bot results](docs/status.md#m5--the-loose-screw) for the current roster. A manual playtest is still needed to tune `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`. Log: [docs/status.md](docs/status.md).
+Built. The original balance run predates the current roster. See the [M5 bot results](docs/status.md#m5--misfits-united) for the current roster. A manual playtest is still needed to tune `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`. Log: [docs/status.md](docs/status.md).
 
 ### 5.4 M4: online for friends
 
@@ -313,7 +313,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 | M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Skipped (A23) |
 | M4g | **Reconnect.** See 5.5. | See 5.5. | Built and tested locally |
 
-**How to host a game.** After the first Fly and Pages deployment, open [The Loose Screw](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+**How to host a game.** After the first Fly and Pages deployment, open [Misfits United](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
 
 **Testing a branch.** Install `cloudflared`, set `SPF_PAGE_URL` to the matching preview and run `pnpm share`. Open the printed link and create a room. Keep the terminal open during play. Ctrl+C closes the tunnel.
 

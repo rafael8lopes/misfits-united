@@ -38,6 +38,8 @@ export interface PlayerState {
   calling: boolean;
   /** Ticks until this player can pick up a ball again after kicking one. */
   kickLockout: number;
+  /** Consecutive playing ticks without input, capped at the idle steal threshold. */
+  idleTicks: number;
   carriedBallId: number | null;
   action: ActionKind | 'none';
   /** Ticks left in the current tackle. */

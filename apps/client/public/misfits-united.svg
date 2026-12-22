@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Misfits United</title>
+  <path d="M16 1 30 4V16Q30 25 16 31Q2 25 2 16V4Z" fill="#073b34" stroke="#ffb733" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M18 12H24Q27 18 18 20" fill="none" stroke="#fff6dd" stroke-width="2.5" stroke-linejoin="round"/>
+  <path fill="#ffb733" d="M8 11H21L20 24H9Z"/>
+  <path fill="#073b34" d="M12 14H13.5V22H12ZM16 14H17.5V22H16Z"/>
+  <path fill="#fff6dd" d="M8 13A3 3 0 0 1 11 8A4 4 0 0 1 18.5 8A3 3 0 0 1 21 13Z"/>
+</svg>

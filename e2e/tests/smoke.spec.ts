@@ -16,9 +16,11 @@ test('opens the pub with WebGL 2 by default', async ({ page }, testInfo) => {
   await openGame(page);
   await expect(page.locator('body')).toHaveAttribute('data-renderer', 'webgl2');
 
-  await expect(page).toHaveTitle('The Loose Screw');
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'The Loose Screw');
-  await expect(page.getByRole('heading', { name: 'The Loose Screw' })).toBeVisible();
+  await expect(page).toHaveTitle('Misfits United');
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Misfits United');
+  const crest = page.getByRole('heading', { name: 'Misfits United' }).getByRole('img');
+  await expect(crest).toBeVisible();
+  await crest.evaluate((image: HTMLImageElement) => image.decode());
   await expect(page.getByRole('button', { name: 'Play offline' })).toBeVisible();
   await testInfo.attach('pub', { body: await page.screenshot(), contentType: 'image/png' });
   expect(errors).toEqual([]);

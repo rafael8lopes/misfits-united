@@ -1,6 +1,6 @@
-# The Loose Screw
+# Misfits United
 
-![The Loose Screw main menu with the regulars gathered around Rita’s poker table](docs/preview/home.webp)
+![Misfits United main menu with the regulars gathered around Rita’s poker table](docs/preview/home.webp)
 
 Five-a-side football in a scrapyard behind a pub. Pick four regulars for a match lasting three, four or five minutes. The bouncer takes care of goal. Ash outruns the whole pub but folds in a tackle. Big Rita can clear a crowd with a single stomp.
 
@@ -23,7 +23,7 @@ To try a friends room entirely on your machine, start `pnpm dev:server` in one t
 
 ## Project notes
 
-**The Loose Screw** is the game’s name. The old project name `super-power-football` is deprecated. The existing hosting addresses and deployment identifiers stay in place to keep links and operations working. Internal package names, player IDs and saved preferences remain compatible. Deploy the client and server together when the roster changes.
+**Misfits United** is the game’s name. The old project name `super-power-football` is deprecated. The existing hosting addresses and deployment identifiers stay in place to keep links and operations working. Internal package names, player IDs and saved preferences remain compatible. Deploy the client and server together when the roster changes.
 
 See the [art direction and illustration prompts](docs/art-direction.md), [audio credits](apps/client/src/audio/README.md), [design plan](plan.md) and [build log](docs/status.md).
 

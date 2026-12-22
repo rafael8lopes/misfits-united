@@ -7,7 +7,7 @@ import type { ContentDef } from './schema';
 export const RAW_CONTENT: ContentDef = {
   stadiums: [{
     id: 'clubGround',
-    name: 'The Loose Screw Yard',
+    name: 'Misfits United Yard',
     arena: { halfWidth: 20, halfLength: 32, goalHalfWidth: 4, goalHeight: 2.6, goalDepth: 2.5, ceilingHeight: 14 },
     standColor: '#154650',
   }],

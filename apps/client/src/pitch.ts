@@ -15,6 +15,7 @@ import {
 } from './babylon';
 import type { StadiumDef } from '@spf/content';
 import { KEEPER, type ArenaConfig } from '@spf/sim';
+import { CAMERA_ALPHA } from './camera-rig';
 import { Materials } from './materials';
 import { buildStadium } from './stadium';
 
@@ -116,21 +117,10 @@ function stripedGrass(arena: ArenaConfig, scene: Scene, materials: Materials): S
       }
     }
   }
-  // Stencilled hex head and screw slot, centred on the kick-off spot.
-  ctx.rotate(-Math.PI / 4);
-  ctx.strokeStyle = 'rgba(238,237,155,.32)';
-  ctx.lineWidth = 0.21;
+  ctx.strokeStyle = 'rgba(255,201,87,.43)';
+  ctx.lineWidth = 0.12;
   ctx.beginPath();
-  ctx.arc(0, 0, CENTRE_CIRCLE_RADIUS - 0.52, 0, 2 * Math.PI);
-  ctx.stroke();
-  ctx.lineWidth = 0.42;
-  ctx.beginPath();
-  for (let i = 0; i <= 6; i++) {
-    const angle = (i * Math.PI) / 3;
-    ctx.lineTo(3.1 * Math.cos(angle), 3.1 * Math.sin(angle));
-  }
-  ctx.moveTo(-2, 0);
-  ctx.lineTo(2, 0);
+  ctx.arc(0, 0, CENTRE_CIRCLE_RADIUS - 0.32, 0, 2 * Math.PI);
   ctx.stroke();
   ctx.restore();
   texture.update();
@@ -139,6 +129,28 @@ function stripedGrass(arena: ArenaConfig, scene: Scene, materials: Materials): S
     m.diffuseTexture = texture;
     m.specularColor = Color3.Black();
   });
+}
+
+function buildCrest(scene: Scene, materials: Materials, image: HTMLImageElement) {
+  // Give the lettering its own resolution without enlarging the entire turf texture.
+  const size = 512;
+  const paint = new DynamicTexture('crest-paint', size, scene, true);
+  paint.hasAlpha = true;
+  paint.getContext().drawImage(image, 0, 0, size, size);
+  paint.update();
+
+  // Compensate for the low viewing angle and leave room for the centre circle.
+  const crest = MeshBuilder.CreateGround('centre-crest', { width: 6.85, height: 8.65 }, scene);
+  crest.position.y = LINE_HEIGHT;
+  crest.alphaIndex = 0; // Draw before player shadows and power effects.
+  crest.isPickable = false;
+  crest.material = materials.create('centre-crest', (m) => {
+    m.diffuseTexture = paint;
+    m.useAlphaFromDiffuseTexture = true;
+    m.specularColor = Color3.Black();
+    m.alpha = 0.62;
+  });
+  return crest;
 }
 
 function line(name: string, points: Vector3[], scene: Scene): void {
@@ -154,7 +166,8 @@ function buildMarkings(arena: ArenaConfig, scene: Scene): void {
     [new Vector3(-w, y, -l), new Vector3(w, y, -l), new Vector3(w, y, l), new Vector3(-w, y, l), new Vector3(-w, y, -l)],
     scene,
   );
-  line('halfway', [new Vector3(-w, y, 0), new Vector3(w, y, 0)], scene);
+  // Let the white line show through the paint without cutting across the lettering.
+  line('halfway', [new Vector3(-w, y / 2, 0), new Vector3(w, y / 2, 0)], scene);
   line('centre-circle', circlePoints(CENTRE_CIRCLE_RADIUS, 64), scene);
 
   // The painted area is exactly the box the keeper is confined to.
@@ -276,7 +289,12 @@ function buildGoals(arena: ArenaConfig, scene: Scene, materials: Materials, turf
   supports.isPickable = false;
 }
 
-export function buildPitchScene(engine: AbstractEngine, stadium: StadiumDef): Scene {
+export interface Pitch {
+  scene: Scene;
+  faceCrest: (alpha: number) => void;
+}
+
+export function buildPitchScene(engine: AbstractEngine, stadium: StadiumDef, crestImage: HTMLImageElement | null): Pitch {
   const arena = stadium.arena;
   const scene = new Scene(engine);
   scene.fogColor = Color3.FromHexString('#102a40');
@@ -298,10 +316,15 @@ export function buildPitchScene(engine: AbstractEngine, stadium: StadiumDef): Sc
   const materials = new Materials(scene);
   const turf = stripedGrass(arena, scene, materials);
   ground.material = turf;
+  const crest = crestImage && buildCrest(scene, materials, crestImage);
+  function faceCrest(alpha: number) {
+    if (crest) crest.rotation.y = -Math.PI / 2 - alpha;
+  }
+  faceCrest(CAMERA_ALPHA);
 
   buildMarkings(arena, scene);
   buildBoards(arena, scene, materials);
   buildGoals(arena, scene, materials, turf);
   buildStadium(stadium, scene, materials);
-  return scene;
+  return { scene, faceCrest };
 }

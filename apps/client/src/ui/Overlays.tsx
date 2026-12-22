@@ -12,7 +12,7 @@ export function PauseOverlay({ game }: { game: Game }) {
   const { lesson, characterId } = useGame((s) => s.hud);
   const ad = sponsors.find((s) => s.character === characterId) ?? sponsors[0];
   return (
-    <div className="screen overlay" data-testid="pause">
+    <div className="screen overlay pause-overlay" data-testid="pause">
       <div className="paper pause">
         <img src={portraits.keeper} alt="" />
         <h1>Paused</h1>

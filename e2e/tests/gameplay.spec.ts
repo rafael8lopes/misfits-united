@@ -290,6 +290,7 @@ test.describe('a match', () => {
 
     await expect(page.getByTestId('scoreboard')).toBeVisible();
     await expect(page.getByTestId('banner')).toHaveText(/^[12]$/);
+    expect(await meshEnabled(page, 'centre-crest')).toBe(true);
     expect((await probe(page)).carrying).toBe(true);
 
     await expect.poll(async () => (await probe(page)).phase, { timeout: 15_000 }).toBe('playing');

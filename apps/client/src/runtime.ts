@@ -7,6 +7,7 @@ import { KeyboardInput } from './input';
 import { Online } from './online';
 import { buildPitchScene } from './pitch';
 import { useGame } from './store';
+import crestUrl from './ui/art/misfits-united.svg';
 
 export interface Runtime {
   game: Game;
@@ -20,15 +21,18 @@ export async function prepareGame(canvas: HTMLCanvasElement): Promise<Runtime> {
   const preferWebGPU = new URLSearchParams(window.location.search).get('renderer') === 'webgpu';
   const { engine, renderer } = await createEngine(canvas, preferWebGPU);
 
-  // The hand-painted pitch boards are baked into textures during scene creation.
-  await document.fonts.load('48px Bangers').catch(() => undefined);
-  const scene = buildPitchScene(engine, DEFAULT_STADIUM);
+  // The boards and midfield crest are painted once. Either can fall back if an asset fails.
+  const crest = new Image();
+  crest.src = crestUrl;
+  const [decoded] = await Promise.allSettled([crest.decode(), document.fonts.load('48px Bangers')]);
+  const pitch = buildPitchScene(engine, DEFAULT_STADIUM, decoded.status === 'fulfilled' ? crest : null);
+  const { scene } = pitch;
   const camera = createCamera(scene);
   const input = new KeyboardInput(window);
   useGame.subscribe((state, previous) => {
     if (state.screen !== previous.screen) input.setEnabled(state.screen === 'playing');
   });
-  const game = new Game(engine, scene, camera, input);
+  const game = new Game(engine, pitch, camera, input);
   const online = new Online(game);
   if (import.meta.env.DEV) window.__spf = { game, scene };
 

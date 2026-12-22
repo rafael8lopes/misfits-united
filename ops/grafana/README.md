@@ -1,4 +1,4 @@
-# The Loose Screw match server
+# Misfits United match server
 
 Use the **Fly app** selector to choose one environment, then drag over the slow part of a match. The dashboard uses UTC, a shared cursor and 15-second refreshes. The [verification record](verification.md) includes the staging intervals, measurements and remaining release checks. The [implementation plan](../../docs/grafana-plan.md) explains the targets.
 
@@ -41,6 +41,8 @@ Replace the example values. Run the same command with `--apply` to create missin
 
 The script skips existing UIDs, preserves contact points and policies, and imports new rules paused. It can resume after a partial import. Check the folder and source of any skipped resources. Rules use the [Grafana alert rules API](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/alert-rules/). If the stack lacks `rules.alerting.grafana.app/v1beta1`, create Grafana-managed rules from the saved expressions in the UI. Use instant query **A**, threshold **B** above zero, and copy the duration, labels, first check and panel link from each file.
 
+For an existing stack, update the dashboard and rule titles in place. Add a notification route for `service=misfits-united-server` before updating the rules' service labels. Check saved log and trace filters after the server rollout. The Fly app names and Grafana UIDs stay the same.
+
 ## Read a match
 
 | Symptom | First comparison |
@@ -77,12 +79,12 @@ Use the [Cloud OTLP setup](https://grafana.com/docs/grafana-cloud/send-data/otlp
 ) | fly secrets import --stage --app super-power-football-staging
 ```
 
-Check the [Fly secrets workflow](https://fly.io/docs/apps/secrets/) before deploying. Staging secrets take effect on a subsequent Machine update. The service name is `the-loose-screw-server`. The server sets environment, Fly app and region from the Machine, samples all staging traces and 10% of production traces, and exports no OpenTelemetry metrics. The Fly counters cover all outcomes.
+Check the [Fly secrets workflow](https://fly.io/docs/apps/secrets/) before deploying. Staging secrets take effect on a subsequent Machine update. The service name is `misfits-united-server`. The server sets environment, Fly app and region from the Machine, samples all staging traces and 10% of production traces, and exports no OpenTelemetry metrics. The Fly counters cover all outcomes.
 
 Enable [trace metrics generation](https://grafana.com/docs/grafana-cloud/observe-and-act/monitor-applications/application-observability/manual/) for Application Observability. In Loki's [derived fields](https://grafana.com/docs/grafana/latest/datasources/loki/configure/), use **Label**, match `^trace_id$`, select Tempo as the internal link and enter `${__value.raw}` as the query. Keep trace IDs in structured metadata. In Explore, filter the service and check the environment on a failed join.
 
 ```logql
-{service_name="the-loose-screw-server"} | deployment_environment_name="staging" |~ "room.join|matchmaking.failed|server.error"
+{service_name="misfits-united-server"} | deployment_environment_name="staging" |~ "room.join|matchmaking.failed|server.error"
 ```
 
 Follow the trace link from the rejected join log and check the bounded outcome. An HTTP failure and a WebSocket room rejection have distinct spans. An unsampled log has no trace link. No session identifiers are needed. Check exported fields for nicknames, addresses, client IDs, room codes, headers, raw URLs, request bodies and exception text before enabling production export.
@@ -91,7 +93,7 @@ Each signal queues up to 128 records, sends at most 32 per request, and has one 
 
 ## Route and test alerts
 
-Create an approved [email contact point](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/) in Grafana. Enable resolved messages. Route `service=the-loose-screw-server` by `environment` and keep test recipients separate. Keep the default dashboard and panel links plus the summary and first check in the notification. If using a custom template, include `DashboardURL`, `PanelURL` and the description for each alert. Route `DatasourceError` separately. Fly query failures need a different investigation from an absent game scrape.
+Create an approved [email contact point](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/) in Grafana. Enable resolved messages. Route `service=misfits-united-server` by `environment` and keep test recipients separate. Keep the default dashboard and panel links plus the summary and first check in the notification. If using a custom template, include `DashboardURL`, `PanelURL` and the description for each alert. Route `DatasourceError` separately. Fly query failures need a different investigation from an absent game scrape.
 
 1. Leave production paused. Enable only **Staging notification test**. Start staging explicitly, wait for a fresh scrape, then play a match. Confirm a firing notification. Select the staging app when following the dashboard link.
 2. Finish the match and wait for a zero active-match sample and a resolved notification. Verify the step alert stays quiet while idle. Pause the drill and stop staging. The drill has no dependency on a running production Machine.

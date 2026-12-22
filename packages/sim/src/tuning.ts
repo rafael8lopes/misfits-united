@@ -74,6 +74,8 @@ export const COMBAT = {
   strength: 1,
   /** Seeded random contribution to a body contact, on top of strength. */
   rollRange: 0.6,
+  /** After this many ticks without input, reaching the carrier is enough to steal the ball. */
+  idleStealTicks: ticksOf(1),
   /** Closest two players may stand before they push each other apart. */
   separationDistance: 1.0,
   /** A slide that touches nothing leaves the player exposed for this many times its normal recovery. */

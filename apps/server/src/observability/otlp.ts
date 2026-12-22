@@ -7,7 +7,7 @@ import { batch, destination } from './export';
 import type { Diagnostics } from './monitoring';
 import type { Metrics } from './metrics';
 
-const service = 'the-loose-screw-server';
+const service = 'misfits-united-server';
 const names = { create: 'room.create', join: 'room.join', reconnect: 'room.reconnect', start: 'match.start' } as const;
 
 export function createDiagnostics(env: NodeJS.ProcessEnv, metrics?: Metrics): Diagnostics {

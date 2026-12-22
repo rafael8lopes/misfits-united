@@ -8,7 +8,7 @@ try {
   const server = createGameServer(undefined, monitoring);
   server.onShutdown(close);
   await server.listen(port);
-  console.log(`The Loose Screw server listening on ws://localhost:${port}`);
+  console.log(`Misfits United server listening on ws://localhost:${port}`);
 } catch (error) {
   await close();
   throw error;

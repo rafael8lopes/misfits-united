@@ -109,20 +109,23 @@ export function knockDown(ctx: CombatContext, player: PlayerState, ticks?: numbe
 }
 
 /**
- * Checks what a tackle touches this tick. The ball is tested first: reaching it steals it
- * with no damage. Otherwise a body contact hurts both players and can knock down the weaker side.
+ * Reaching the ball or an unshielded idle carrier steals the ball without damage.
+ * Other body contacts can hurt both players and knock down the weaker side.
  * Returns true when the action hit something and should end.
  */
 export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: ActionKind): boolean {
   const spec = ACTIONS[kind];
   const tipX = tackler.x + tackler.facingX * spec.reach;
   const tipZ = tackler.z + tackler.facingZ * spec.reach;
+  const touchesBody = (player: PlayerState) => Math.hypot(player.x - tipX, player.z - tipZ) <= PLAYER.radius + 0.25;
 
   for (const ball of ctx.physics.balls) {
     if (ball.y > PLAYER.pickupMaxBallHeight || isGuardedFrom(ctx, ball.id, tackler.team)) continue;
     const owner = ctx.players.find((p) => p.carriedBallId === ball.id);
     if (owner && !canTackle(tackler, owner)) continue;
-    if (Math.hypot(ball.x - tipX, ball.z - tipZ) > TACKLE_BALL_TOUCH_RADIUS) continue;
+    const touchesBall = Math.hypot(ball.x - tipX, ball.z - tipZ) <= TACKLE_BALL_TOUCH_RADIUS;
+    const touchesIdleCarrier = owner && owner.idleTicks >= COMBAT.idleStealTicks && owner.effects.shield === 0 && touchesBody(owner);
+    if (!touchesBall && !touchesIdleCarrier) continue;
 
     giveBall(ctx, tackler, ball.id);
     ctx.events.push({ type: 'steal', playerId: tackler.id, fromId: owner?.id ?? null });
@@ -131,7 +134,7 @@ export function resolveContact(ctx: CombatContext, tackler: PlayerState, kind: A
 
   for (const target of ctx.players) {
     if (!canTackle(tackler, target)) continue;
-    if (Math.hypot(target.x - tipX, target.z - tipZ) > PLAYER.radius + 0.25) continue;
+    if (!touchesBody(target)) continue;
 
     bodyHit(ctx, tackler, target, kind);
     return true;

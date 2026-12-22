@@ -1,7 +1,7 @@
 import type { Launch } from '../runtime';
 import { useGame } from '../store';
 import { Icon } from './Art';
-import title from './art/title.webp';
+import crest from './art/misfits-united.svg';
 
 export function Home({ launch }: { launch: Launch }) {
   const notice = useGame((s) => s.notice);
@@ -16,7 +16,7 @@ export function Home({ launch }: { launch: Launch }) {
       <div className="pub-scene" aria-hidden="true" />
       <div className="home-content">
         <h1>
-          <img src={title} alt="The Loose Screw" fetchPriority="high" />
+          <img src={crest} alt="Misfits United" fetchPriority="high" />
         </h1>
         <p className="league">
           <Icon name="star" /> 5v5 Pub Football <Icon name="star" />

@@ -1,4 +1,4 @@
-# The Loose Screw — Grafana implementation plan
+# Misfits United — Grafana implementation plan
 
 Use one Grafana Cloud dashboard to find out why a match slowed down. Check whether the machine ran low on resources, the simulation started late, a step or snapshot took too long, or players lost their connections. For failed joins, follow the error to the relevant logs and any sampled trace.
 
@@ -55,7 +55,7 @@ Use seconds for duration histograms, with buckets at 0.5, 1, 2, 4, 8, 12, 16.67,
 
 - [x] Add a separate `SPF_OTLP_ENABLED` switch. Initialize the OpenTelemetry SDK before the server loads, test the [Node 22 ESM and tsx startup](../Dockerfile), and disable duplicate metric export.
 - [ ] Configure `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`. Store `OTEL_EXPORTER_OTLP_HEADERS` as a Fly secret with a separate [stack token](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/access-policies/) per environment scoped to `logs:write` and `traces:write`.
-- [x] Set `service.name=the-loose-screw-server`, environment, Fly app and region. Trace matchmaking HTTP requests with normalized routes and add short, explicitly named spans for room creation, joins, match starts and reconnect handling. Exclude health checks and scrapes. Start with all traces in staging and 10% in production. Count every outcome in metrics regardless of [trace sampling](https://opentelemetry.io/docs/concepts/sampling/).
+- [x] Set `service.name=misfits-united-server`, environment, Fly app and region. Trace matchmaking HTTP requests with normalized routes and add short, explicitly named spans for room creation, joins, match starts and reconnect handling. Exclude health checks and scrapes. Start with all traces in staging and 10% in production. Count every outcome in metrics regardless of [trace sampling](https://opentelemetry.io/docs/concepts/sampling/).
 - [x] Count unexpected exceptions once in `spf_server_errors_total` by operation. Forward structured admission summaries, lifecycle events and server errors. Keep local console output for troubleshooting. Isolate the [JavaScript logs SDK](https://opentelemetry.io/docs/languages/js/#status-and-releases) behind a small adapter while it is in development.
 - [x] Allow only known fields and bounded error categories across all signals. Omit IPs, nicknames, room codes, IDs from game sessions, tokens, headers, raw URLs, payloads and unsanitized exception text. Keep trace IDs in log metadata only.
 - [x] Bound queue size, retries and shutdown time. Drop excess records and count losses. A missing secret, exporter failure or failed metrics bind must leave the game playable and produce a rate-limited local warning.

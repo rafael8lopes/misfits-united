@@ -1,4 +1,4 @@
-# The Loose Screw — Build log
+# Misfits United — Build log
 
 What was built in each milestone, the choices made while building it, and what was left. Moved out of [plan.md](../plan.md), which stays forward-looking. Section numbers match the old plan (5.1 to 5.3). The M4 and M5 logs follow.
 
@@ -130,7 +130,7 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 **M4e is built, except the try with a friend.**
 - **`pnpm share`** (`apps/server/src/share.ts`) starts the game server and a Cloudflare quick tunnel (`cloudflared tunnel --url`), waits for the tunnel to announce its address, and prints the page link with `?server=wss://…trycloudflare.com` for the host. The host opens it, creates a room, and sends friends the lobby's "Copy invite link" (which carries the server and the room code). If `cloudflared` is missing it says so and how to install it. If the tunnel closes it says friends are cut off. `PORT`, `SPF_PAGE_URL` (default `https://super-power-football.pages.dev/`) and `SPF_CLOUDFLARED` override the defaults. The address parsing is a tested pure function in `tunnel.ts`, and I ran the script against a fake `cloudflared` to check the printed link and the error paths.
 - **Latency test.** Playwright starts a third server with `COLYSEUS_LATENCY=100` (Colyseus's own round-trip delay). Two browsers play a whole match through it, and pressing sprint and a direction shows in the HUD within 2 s and both see the same final score.
-- **How to host a game.** After the first Fly and Pages deployment, open [The Loose Screw](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+- **How to host a game.** After the first Fly and Pages deployment, open [Misfits United](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
 - **Branch testing and fallback.** Use the [local client and server](../README.md#play-locally) to test roster changes. A tunnel link needs a development client with custom servers enabled. Production pages accept only the official server. See the [hosting configuration](../plan.md#49-hosting).
 
 **Known work inside M4a to M4d.**
@@ -161,7 +161,7 @@ Cursed orbs spawn on the pitch like orbs and stars, but look different (a dark b
 - **Verified.** 19 new simulation tests (`curses.test.ts`) cover spawning, who can be cursed, each effect, expiry, goal reset and replay from a snapshot; the protocol round-trips curses; one browser test picks up a cursed orb and checks the HUD and fog overlay.
 - **Balance not yet playtested.** Durations (6 to 9 s) and the 25 s spawn rhythm are first guesses.
 
-### M5 · The Loose Screw
+### M5 · Misfits United
 
 The illustrated home page opens offline setup, friends rooms and a six-drill tutorial. Room links still go directly to the join form. Removing a card leaves that position open until a replacement is picked. Online players can change their character in their seat. See the [artwork and prompt set](art-direction.md) and [voice credits](../apps/client/src/audio/README.md).
 
