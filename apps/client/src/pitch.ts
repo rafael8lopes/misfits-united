@@ -294,9 +294,16 @@ export interface Pitch {
   faceCrest: (alpha: number) => void;
 }
 
+class PitchScene extends Scene {
+  override attachControl(): void {
+    // GameInput and the DOM own input. Babylon's default canvas listeners also
+    // query gamepads during scene construction, which can throw on restricted pages.
+  }
+}
+
 export function buildPitchScene(engine: AbstractEngine, stadium: StadiumDef, crestImage: HTMLImageElement | null): Pitch {
   const arena = stadium.arena;
-  const scene = new Scene(engine);
+  const scene = new PitchScene(engine);
   scene.fogColor = Color3.FromHexString('#102a40');
   scene.clearColor = Color4.FromColor3(scene.fogColor, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;

@@ -3,7 +3,7 @@ import { DEFAULT_STADIUM } from '@spf/content';
 import { createCamera } from './camera';
 import { createEngine } from './engine';
 import { Game } from './game';
-import { KeyboardInput } from './input';
+import type { GameInput } from './input';
 import { Online } from './online';
 import { buildPitchScene } from './pitch';
 import { useGame } from './store';
@@ -17,7 +17,7 @@ export interface Runtime {
 export type Launch = (run: (runtime: Runtime) => void) => void;
 
 /** This whole module, including the 3D engine, loads behind the illustrated menus. */
-export async function prepareGame(canvas: HTMLCanvasElement): Promise<Runtime> {
+export async function prepareGame(canvas: HTMLCanvasElement, input: GameInput): Promise<Runtime> {
   const preferWebGPU = new URLSearchParams(window.location.search).get('renderer') === 'webgpu';
   const { engine, renderer } = await createEngine(canvas, preferWebGPU);
 
@@ -28,9 +28,10 @@ export async function prepareGame(canvas: HTMLCanvasElement): Promise<Runtime> {
   const pitch = buildPitchScene(engine, DEFAULT_STADIUM, decoded.status === 'fulfilled' ? crest : null);
   const { scene } = pitch;
   const camera = createCamera(scene);
-  const input = new KeyboardInput(window);
   useGame.subscribe((state, previous) => {
-    if (state.screen !== previous.screen) input.setEnabled(state.screen === 'playing');
+    if (state.screen !== previous.screen || state.hud.lesson !== previous.hud.lesson) {
+      input.setEnabled(state.screen === 'playing' && state.hud.lesson !== 'Complete');
+    }
   });
   const game = new Game(engine, pitch, camera, input);
   const online = new Online(game);

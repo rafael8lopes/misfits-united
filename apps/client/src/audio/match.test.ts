@@ -5,6 +5,8 @@ import { LocalMatch } from '../local-match';
 import { audio } from './mixer';
 import { MatchAudio, goalLine, stereo } from './match';
 
+vi.unmock('./mixer');
+
 afterEach(() => vi.restoreAllMocks());
 
 function fixture() {

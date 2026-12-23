@@ -11,6 +11,11 @@ type Screen = 'menu' | 'setup' | 'online' | 'lobby' | 'playing' | 'paused' | 're
 /** The human's formation slot (1 to 4), or random. The keeper is always a bot. */
 export type PositionChoice = 'random' | 1 | 2 | 3 | 4;
 
+export interface PickupMessage {
+  text: string;
+  action?: 'power' | 'signature';
+}
+
 interface MatchSettings {
   readonly matchSeconds: Settings['matchSeconds'];
   readonly position: PositionChoice;
@@ -35,9 +40,9 @@ export interface HudState
   readonly slot: number;
   readonly characterId: string;
   readonly characterName: string;
-  /** Power-up awarded by a Lucky Chip (E), if any. */
+  /** Power-up awarded by a Lucky Chip, if any. */
   readonly orb: string | null;
-  /** The character's signature power (F) and whether a Golden Pint has charged it. */
+  /** The character's signature power and whether a Golden Pint has charged it. */
   readonly signature: { readonly kind: SignatureDef['kind']; readonly name: string; readonly ready: boolean } | null;
   /** The curse on the human's character, with the fraction of it still to run. */
   readonly curse: { readonly effect: CurseEffectId; readonly name: string; readonly left: number } | null;
@@ -64,14 +69,14 @@ interface GameStore {
   screen: Screen;
   settings: MatchSettings;
   hud: HudState;
-  pickupMessage: string | null;
+  pickupMessages: readonly PickupMessage[] | null;
   result: MatchResult | null;
   online: OnlineState;
   /** A message on the main menu, such as a lost connection. */
   notice: string | null;
   setScreen: (screen: Screen) => void;
   setSettings: (settings: Partial<MatchSettings>) => void;
-  setHud: (hud: HudState, pickupMessage: string | null) => void;
+  setHud: (hud: HudState, pickupMessages: readonly PickupMessage[] | null) => void;
   setResult: (result: MatchResult | null) => void;
   setOnline: (online: Partial<OnlineState>) => void;
   setNotice: (notice: string | null) => void;
@@ -115,13 +120,13 @@ export const useGame = create<GameStore>((set) => ({
   },
   settings: { matchSeconds: MATCH_SECONDS[0], position: 4, team: DEFAULT_TEAM },
   hud: INITIAL_HUD,
-  pickupMessage: null,
+  pickupMessages: null,
   result: null,
   online: OFFLINE,
   notice: null,
   setScreen: (screen) => set({ screen }),
   setSettings: (settings) => set((state) => ({ settings: { ...state.settings, ...settings } })),
-  setHud: (hud, pickupMessage) => set({ hud, pickupMessage }),
+  setHud: (hud, pickupMessages) => set({ hud, pickupMessages }),
   setResult: (result) => set({ result }),
   setOnline: (online) => set((state) => ({ online: { ...state.online, ...online } })),
   setNotice: (notice) => set({ notice }),

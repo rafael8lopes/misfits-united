@@ -1,6 +1,12 @@
-import { defaults, keyName, type Bindings } from '../bindings';
+import { defaults, keyName, useBindings } from '../bindings';
+import { useGamepad } from '../gamepad';
 
-export function controlHints(keys: Bindings, online: boolean): [string, string][] {
+export const padMovement = 'Left stick / D-pad';
+
+export function useControls() {
+  const keys = useBindings((state) => state.keys);
+  const pad = useGamepad((state) => (state.active ? state.connected : null));
+  if (pad) return { ...pad, move: padMovement, drillMove: padMovement };
   const directions = [keys.up, keys.left, keys.down, keys.right];
   const movement = [0, 1].map((i) => {
     const group = directions.map((pair) => pair[i]!);
@@ -8,15 +14,27 @@ export function controlHints(keys: Bindings, online: boolean): [string, string][
     const names = group.map(keyName);
     return names.join(names.every((name) => name.length === 1) ? '' : ' ');
   });
-  const sprint = keys.sprint.join() === defaults.sprint.join() ? 'Shift' : keys.sprint.map(keyName).join('/');
+  return {
+    move: movement.join(' / '),
+    drillMove: directions.map((k) => keyName(k[0]!)).join(' '),
+    sprint: keys.sprint.join() === defaults.sprint.join() ? 'Shift' : keys.sprint.map(keyName).join('/'),
+    pass: keyName(keys.pass[0]!),
+    shoot: keyName(keys.shoot[0]!),
+    power: keyName(keys.power[0]!),
+    signature: keyName(keys.signature[0]!),
+    pause: keyName(keys.pause[0]!),
+  };
+}
+
+export function controlHints(controls: ReturnType<typeof useControls>, online: boolean): [string, string][] {
   const hints: [string, string][] = [
-    [movement.join(' / '), 'move'],
-    [sprint, 'sprint'],
-    [keyName(keys.pass[0]!), 'pass / call / tackle'],
-    [keyName(keys.shoot[0]!), 'hold to shoot / slide tackle'],
-    [keyName(keys.power[0]!), 'power-up'],
-    [keyName(keys.signature[0]!), 'signature'],
+    [controls.move, 'move'],
+    [controls.sprint, 'sprint'],
+    [controls.pass, 'pass / call / tackle'],
+    [controls.shoot, 'hold to shoot / slide tackle'],
+    [controls.power, 'power-up'],
+    [controls.signature, 'signature'],
   ];
-  if (!online) hints.push([keyName(keys.pause[0]!), 'pause']);
+  if (!online) hints.push([controls.pause, 'pause']);
   return hints;
 }

@@ -5,8 +5,7 @@ import { PICKUP_ART } from '../pickup-art';
 import { Training } from './Lesson';
 import type { Game } from '../game';
 import { useGame } from '../store';
-import { useBindings, keyName } from '../bindings';
-import { controlHints } from './controls';
+import { controlHints, useControls } from './controls';
 
 function formatClock(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -56,9 +55,10 @@ function PowerSlot({ kind, binding, name, ready }: PowerSlotProps) {
 }
 
 export function Hud({ game }: { game: Game }) {
-  const { keys } = useBindings();
+  const controls = useControls();
   const hud = useGame((state) => state.hud);
-  const pickupMessage = useGame((state) => state.pickupMessage);
+  const pickupMessages = useGame((state) => state.pickupMessages);
+  const pickupMessage = pickupMessages?.map(({ text, action }) => (action ? `${text} Press ${controls[action]}` : text)).join('  /  ');
   const online = useGame((state) => state.online.lobby !== null);
   const reconnecting = useGame((state) => state.online.reconnecting);
   const { impact } = hud;
@@ -125,9 +125,9 @@ export function Hud({ game }: { game: Game }) {
 
           <div className="powers">
             {hud.signature && (
-              <PowerSlot kind="star" binding={keyName(keys.signature[0]!)} name={hud.signature.name} ready={hud.signature.ready} />
+              <PowerSlot kind="star" binding={controls.signature} name={hud.signature.name} ready={hud.signature.ready} />
             )}
-            <PowerSlot kind="orb" binding={keyName(keys.power[0]!)} name={hud.orb ?? 'No power-up'} ready={!!hud.orb} />
+            <PowerSlot kind="orb" binding={controls.power} name={hud.orb ?? 'No power-up'} ready={!!hud.orb} />
             {hud.curse && (
               <div className="slot pickup curse" data-testid="curse-slot" data-curse={hud.curse.effect}>
                 <PickupIcon kind="curse" />
@@ -146,7 +146,7 @@ export function Hud({ game }: { game: Game }) {
           </div>
           {!hud.lesson && (
             <div className="help">
-              {controlHints(keys, online).map(([binding, action]) => (
+              {controlHints(controls, online).map(([binding, action]) => (
                 <span key={action}>
                   <kbd>{binding}</kbd> {action}
                 </span>

@@ -28,7 +28,7 @@ function WaitingForPitch({ failed, cancel }: { failed: boolean; cancel: () => vo
           Reload
         </button>
       )}
-      <button onClick={cancel}>Back</button>
+      <button data-back onClick={cancel}>Back</button>
     </dialog>
   );
 }

@@ -23,7 +23,8 @@ const storageKey = 'spf.audio.v1';
 
 function load(): Settings {
   const saved = readSettings(storageKey);
-  const result = { ...levels, muted: saved.muted === true };
+  const result = { ...defaults };
+  if (typeof saved.muted === 'boolean') result.muted = saved.muted;
   for (const channel of channels) {
     const value = saved[channel];
     if (typeof value === 'number' && Number.isFinite(value)) result[channel] = clamp(value, 0, 100);
@@ -87,15 +88,19 @@ export class Mixer {
   private preview: Voice | undefined;
   constructor(private samples = new Samples()) {}
 
+  private get enabled() {
+    return !this.settings.muted && this.settings.Master > 0;
+  }
+
   prepare() {
-    if (this.settings.muted || !this.settings.Master) return;
+    if (!this.enabled) return;
     this.samples.prepare((bank) => {
       if (bank === 'rhythm' || bank === 'anthem') this.syncMusic();
     });
   }
 
   unlock() {
-    if (typeof AudioContext === 'undefined') return;
+    if (!this.enabled || typeof AudioContext === 'undefined') return;
     try {
       if (!this.ctx) {
         const c = new AudioContext({ latencyHint: 'interactive' });
@@ -125,8 +130,9 @@ export class Mixer {
     savePreference(storageKey, JSON.stringify(settings));
     if (this.speech && !this.volume(this.speech.bus)) this.silence();
     this.refresh();
-    this.prepare();
     this.syncMusic();
+    // The input that unmutes the game arrives while the old settings still apply.
+    this.unlock();
   }
   private refresh() {
     for (const [bus, node] of this.buses) {

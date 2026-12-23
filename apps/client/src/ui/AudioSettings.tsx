@@ -44,7 +44,7 @@ export function AudioSettings() {
         ))}
         <p>Voices are in English. Slide any channel to zero to mute it.</p>
         <button onClick={() => update({ ...defaults })}>Reset</button>{' '}
-        <button className="primary" onClick={() => dialog.current?.close()}>
+        <button className="primary" data-back onClick={() => dialog.current?.close()}>
           Done
         </button>
       </dialog>

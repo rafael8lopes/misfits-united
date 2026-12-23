@@ -2,6 +2,7 @@ import { CHARACTERS, findSignature, KEEPER } from '@spf/content';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { audio } from '../audio/mixer';
 import type { Game } from '../game';
+import { useGamepad } from '../gamepad';
 import type { RegularPreview } from '../regular-preview';
 import { Icon, portraits } from './Art';
 
@@ -44,6 +45,7 @@ const regulars: Record<string, { role: string; story: string; tip: string }> = {
 };
 
 export function Regulars({ game, back }: { game: Game; back: () => void }) {
+  const controller = useGamepad((state) => state.active);
   const [index, setIndex] = useState(0);
   const [moving, setMoving] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [muted, setMuted] = useState(false);
@@ -98,7 +100,7 @@ export function Regulars({ game, back }: { game: Game; back: () => void }) {
 
   return (
     <main className="screen regulars">
-      <button className="back dark" aria-label="Back to squad" onClick={back} autoFocus>
+      <button className="back dark" data-back aria-label="Back to squad" onClick={back} autoFocus={!controller}>
         <Icon name="back" />
         <span>
           Back<span className="destination"> to squad</span>
@@ -137,6 +139,7 @@ export function Regulars({ game, back }: { game: Game; back: () => void }) {
         {roster.map((person, i) => (
           <button
             key={person.id}
+              autoFocus={controller && i === index}
             aria-pressed={i === index}
             aria-label={person.name}
             onClick={() => {

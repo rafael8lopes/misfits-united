@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaults, Mixer } from './mixer';
 import { Samples, type Bank } from './samples';
 
+vi.unmock('./mixer');
+
 function fixture() {
   const sources: { name: Bank; end: () => void; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] = [];
   const param = () => ({ value: 0, setTargetAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
@@ -55,6 +57,35 @@ function fixture() {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('starts with sound on and remembers both muting and unmuting without changing channel levels', () => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+  });
+  const first = new Mixer();
+  expect(first.settings.muted).toBe(false);
+  first.configure({ ...first.settings, Music: 32, muted: true });
+  const reloaded = new Mixer();
+  expect(reloaded.settings).toEqual({ ...defaults, Music: 32, muted: true });
+  reloaded.configure({ ...reloaded.settings, muted: false });
+  expect(new Mixer().settings).toEqual({ ...defaults, Music: 32, muted: false });
+});
+
+it('skips downloads and audio context creation while muted', () => {
+  const context = vi.fn();
+  vi.stubGlobal('AudioContext', context);
+  const samples = new Samples();
+  const prepare = vi.spyOn(samples, 'prepare');
+  const audio = new Mixer(samples);
+  audio.configure({ ...defaults, muted: true });
+  audio.prepare();
+  audio.unlock();
+  expect(prepare).not.toHaveBeenCalled();
+  expect(context).not.toHaveBeenCalled();
 });
 
 it('previews every regular including the bouncer and cancels the last voice on exit', () => {

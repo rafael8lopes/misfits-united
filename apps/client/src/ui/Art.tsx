@@ -42,6 +42,12 @@ const paths = {
       <path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.4h8" />
     </>
   ),
+  controller: (
+    <>
+      <path d="M8 6h8c3 0 4 2 5 6l1 5c.6 3.5-2.8 4-4.5 2L15 16H9l-2.5 3c-1.7 2-5.1 1.5-4.5-2l1-5c1-4 2-6 5-6Z" />
+      <path d="M6 11h4m-2-2v4m7-1h.1m2.5-2.5h.1" />
+    </>
+  ),
   sound: <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q6 7 0 14" />,
   mute: <path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6" />,
   clock: (

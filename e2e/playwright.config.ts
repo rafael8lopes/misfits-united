@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const isCI = !!process.env.CI;
+const baseURL = 'http://localhost:5174';
 
 export default defineConfig({
   testDir: 'tests',
@@ -11,7 +12,12 @@ export default defineConfig({
   retries: isCI ? 2 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:5174',
+    baseURL,
+    // Mute the game before it loads so ordinary tests skip downloading and decoding audio.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: baseURL, localStorage: [{ name: 'spf.audio.v1', value: JSON.stringify({ muted: true }) }] }],
+    },
     trace: 'on-first-retry',
   },
   projects: [
@@ -31,7 +37,7 @@ export default defineConfig({
     {
       command: 'pnpm --filter @spf/client dev --port 5174 --strictPort',
       env: { VITE_ALLOW_DEV_SERVERS: 'true', SPF_E2E: 'true' },
-      url: 'http://localhost:5174',
+      url: baseURL,
       reuseExistingServer: false,
     },
     {

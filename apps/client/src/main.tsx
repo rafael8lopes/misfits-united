@@ -2,10 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installAudio } from './audio/ui';
 import { audio } from './audio/mixer';
+import { GameInput } from './input';
+import { useGamepad } from './gamepad';
 import type { Runtime } from './runtime';
 import { roomFromSearch } from './server-url';
 import { useGame } from './store';
 import { App } from './ui/App';
+import { pollGamepad } from './ui/gamepadNavigation';
 import pub from './ui/art/pub.webp';
 import door from './ui/art/door.webp';
 import './ui/styles.css';
@@ -29,6 +32,20 @@ function render(runtime: Runtime | null, failed = false) {
 installAudio();
 render(null);
 
+// The menus can be used before Babylon finishes loading.
+const input = new GameInput(window);
+useGamepad.subscribe(({ active }, previous) => {
+  if (active === previous.active) return;
+  document.body.classList.toggle('gamepad', active);
+  if (active) audio.unlock();
+});
+let game: Runtime['game'] | undefined;
+function poll(now: number) {
+  pollGamepad(input, now, game);
+  if (useGamepad.getState().available) requestAnimationFrame(poll);
+}
+if (useGamepad.getState().available) requestAnimationFrame(poll);
+
 // Context creation can block painting on software renderers. Let the first poster paint
 // while the engine downloads, with a timeout for a missing image or background tab.
 const poster = new Image();
@@ -49,10 +66,13 @@ const painted = new Promise<void>((resolve) => {
 });
 const loading = Promise.all([import('./runtime'), painted]).then(([{ prepareGame }]) => {
   audio.prepare();
-  return prepareGame(canvas);
+  return prepareGame(canvas, input);
 });
 loading.then(
-  (runtime) => render(runtime),
+  (runtime) => {
+    game = runtime.game;
+    render(runtime);
+  },
   (error: unknown) => {
     document.body.dataset.error = error instanceof Error ? error.message : String(error);
     render(null, true);

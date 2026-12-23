@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 import { MATCHMAKING, OFFICIAL_SERVER } from './src/official-server.ts';
@@ -28,4 +28,5 @@ export default defineConfig({
     },
   ],
   server: { port: 5173 },
+  test: { setupFiles: ['./src/test-setup.ts'] },
 });

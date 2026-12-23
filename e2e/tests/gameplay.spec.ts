@@ -115,6 +115,7 @@ test.describe('team select', () => {
     const dancing = await frameId(page);
     await expect.poll(() => frameId(page)).toBeGreaterThan(dancing + 1);
     await page.getByRole('button', { name: 'Hear voice' }).click();
+    await expect(page.getByRole('button', { name: 'Voices off' })).toBeVisible();
     expect(await page.evaluate(() => !!window.__spf!.game.simulation)).toBe(false);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: 'Your team (3/4)' })).toBeVisible();

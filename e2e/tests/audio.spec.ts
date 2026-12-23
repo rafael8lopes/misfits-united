@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// Start with a new player's preferences and let the game persist changes across reloads.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 declare global {
   interface Window {
     playback(): { music: number; total: number; loaded: string[]; played: string[] };
@@ -55,6 +58,7 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
   const loops = async () => (await playback()).total;
   await page.goto('/');
   const sound = page.getByRole('button', { name: 'Sound' });
+  const mute = page.getByLabel('Mute all');
   await expect(sound).toBeVisible({ timeout: 30000 });
   // Verify that the decoded tracks stay silent until the first input.
   await expect
@@ -62,20 +66,24 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
     .toEqual(expect.arrayContaining(['rhythm', 'anthem']));
   expect(await loops()).toBe(0);
   await sound.click();
+  await expect(mute).not.toBeChecked();
   await expect.poll(music).toBe(2);
   await page.getByLabel('Music').fill('0');
   await expect.poll(loops).toBe(0);
   await page.getByLabel('Announcer').fill('0');
-  await page.getByLabel('Mute all').check();
+  await mute.check();
   await page.reload();
   await sound.click();
   await expect(page.getByLabel('Music')).toHaveValue('0');
   await expect(page.getByLabel('Announcer')).toHaveValue('0');
-  await expect(page.getByLabel('Mute all')).toBeChecked();
-  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(mute).toBeChecked();
+  expect((await playback()).loaded).toEqual([]);
+  await mute.uncheck();
   await expect
-    .poll(async () => (await playback()).loaded, { timeout: 20_000, message: 'all audio banks decoded after reset' })
+    .poll(async () => (await playback()).loaded, { timeout: 20_000, message: 'all audio banks decoded after unmuting' })
     .toEqual(expect.arrayContaining(['rhythm', 'anthem', 'players', 'effects', 'announcer', 'crowd']));
+  expect(await music()).toBe(0);
+  await page.getByRole('button', { name: 'Reset' }).click();
   await expect.poll(music).toBe(2);
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Play offline' }).click();

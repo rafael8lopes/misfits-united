@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the address printed by Vite in a desktop browser with WebGL 2 and a keyboard. Choose **How to play** for six short drills or **Play offline** to [pick a squad](docs/preview/squad.webp).
+Open the address printed by Vite in a desktop browser with WebGL 2. Play with a keyboard or a standard gamepad. Choose **How to play** for six short drills or **Play offline** to [pick a squad](docs/preview/squad.webp).
 
 A **Golden Pint** charges your signature move (**F**). A **Lucky Chip** gives you a random power-up (**E**). Dodge the triangular **Yard Hazard** or it’ll curse you on contact.
 
@@ -22,6 +22,22 @@ Select **Meet the regulars** on the squad screen to see [the cast](docs/preview/
 [See the pitch](docs/preview/match.webp) · [Watch the celebrations](docs/preview/celebrations.webp) · [See the signature moves](docs/preview/signatures.webp) · [Hear the match mix](assets/audio-preview.mp3)
 
 To try a friends room entirely on your machine, start `pnpm dev:server` in one terminal and `VITE_ALLOW_DEV_SERVERS=true pnpm dev` in another. Choose **Play with friends**, create a room and open the invite in another browser window. Production builds always use the official server.
+
+## Play with a controller
+
+With the game in focus, press a button on a controller that your browser maps as a standard gamepad. Use the left stick or D-pad to navigate, the bottom face button to select and the right face button to go back. Open **Controls → Controller** to check the layout.
+
+| Action | Xbox | PlayStation | Switch Pro |
+|---|---|---|---|
+| Move and aim | Left stick or D-pad | Left stick or D-pad | Left stick or D-pad |
+| Sprint | RT | R2 | ZR |
+| Pass, call or tackle | A | × | B |
+| Hold to charge and release to shoot, or slide tackle | B | ○ | A |
+| Power-up | X | □ | Y |
+| Signature | Y | △ | X |
+| Pause or resume offline | Menu | Options | + |
+
+You can switch between keyboard and controller mid-match. Disconnecting the active controller pauses offline play. Friends rooms keep running, and you’ll still need a keyboard to type a nickname or room code.
 
 ## Project notes
 

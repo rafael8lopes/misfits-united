@@ -16,7 +16,7 @@ A five-a-side arcade football game in the scrapyard behind a pub. Five adult pub
 **Non-goals for v1**
 
 - Realistic football rules (offside, fouls, cards, throw-ins).
-- Mobile, touch and gamepad input. The input layer is designed so they can be added later.
+- Mobile and touch input.
 - Career mode, in-game purchases, user-generated 3D content.
 - Voice or text chat.
 - Accounts, rankings and public matchmaking (M7).
@@ -116,9 +116,9 @@ Each of the five Misfits United regulars has a signature power.
 
 A team is four different outfield characters plus a generic bot goalkeeper (A9). v1 has five characters (Disco Ron, Big Rita, Pepper, Ash and Frosty, each with their signature power); Gizmo is the sixth, added later. A team picks four of the five.
 
-### 3.6 Controls (keyboard)
+### 3.6 Controls
 
-Open **Controls** from the menu, lobby or pause screen to change the defaults below. Choosing an occupied key swaps the two bindings. Settings are saved in this browser.
+Open **Controls** from the menu, lobby or pause screen to change the keyboard defaults below or view the [controller layout](README.md#play-with-a-controller). Choosing an occupied key swaps the two bindings. Settings are saved in this browser.
 
 | Action | Default |
 |---|---|
@@ -194,7 +194,7 @@ These five rules are what make offline, online and bots share one codebase. They
 
 1. **The simulation is separate from rendering.** `packages/sim` has no DOM, no rendering and no wall-clock access. It advances with `step(state, inputs)` at a fixed 60 Hz.
 2. **All randomness is seeded.** The simulation never calls `Math.random()` or `Date.now()`.
-3. **Every actor is driven by the same command type.** Keyboard, bots and network messages all produce the same per-tick command for a character.
+3. **Every actor is driven by the same command type.** Keyboard, gamepads, bots and network messages all produce the same per-tick command for a character.
 4. **The renderer only reads.** It interpolates between the last two simulation states and never writes back.
 5. **Content is data.** Characters, powers and stadiums are loaded from `packages/content` and validated against a schema at load time.
 
@@ -350,7 +350,7 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 
 After the playtest, run a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`, and turn the notes into issues.
 
-**Post-v1 backlog.** Easy and hard bots, goalkeeper dive, health regeneration, prediction (M4f) if needed, Gizmo and the later power-ups, replays and shoot-outs, mobile and gamepad input.
+**Post-v1 backlog.** Easy and hard bots, goalkeeper dive, health regeneration, prediction (M4f) if needed, Gizmo and the later power-ups, replays and shoot-outs, mobile and touch input.
 
 ## 6. Testing
 

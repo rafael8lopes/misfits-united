@@ -17,7 +17,7 @@ export function PauseOverlay({ game }: { game: Game }) {
         <img src={portraits.keeper} alt="" />
         <h1>Paused</h1>
         <p>{lesson ? 'Training break' : 'The bouncer’s stopped the clock.'}</p>
-        <button className="primary" onClick={() => game.resume()}>
+        <button className="primary" data-back onClick={() => game.resume()}>
           Resume
           <Icon name="next" />
         </button>
@@ -80,7 +80,7 @@ export function ResultScreen({ game, online }: { game: Game; online: Online }) {
               <button className="primary" onClick={() => game.rematch()}>
                 Rematch
               </button>
-              <button onClick={() => game.quitToMenu()}>Menu</button>
+              <button data-back onClick={() => game.quitToMenu()}>Menu</button>
             </>
           ) : (
             <>

@@ -136,7 +136,8 @@ button:active:enabled {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 var(--ink);
 }
-:focus-visible {
+:focus-visible,
+.gamepad :is(button, input):focus {
   outline: 4px solid #6afff6;
   outline-offset: 3px;
 }
@@ -330,6 +331,27 @@ button.dark {
 }
 .home-content .error {
   margin-top: 2em;
+}
+.menu-guide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2.5vh;
+  font-size: clamp(15px, 2.5vh, 23px);
+}
+.menu-guide .icon {
+  font-size: 1.4em;
+  color: var(--accent);
+}
+.menu-guide kbd {
+  font-size: 0.9em;
+  padding: 2px 6px;
+  margin-left: 4px;
+}
+@media (min-width: 741px) and (aspect-ratio > 1/1) {
+  .gamepad .home-content {
+    padding-block: 1.5vh 2vh;
+  }
 }
 .audio-control,
 .back {
@@ -686,7 +708,8 @@ dialog {
   border-radius: 3px;
 }
 .paper :focus-visible,
-dialog :focus-visible {
+dialog :focus-visible,
+.gamepad :is(.paper, dialog) :is(button, input):focus {
   outline-color: #017c86;
 }
 .field.code {
@@ -1001,6 +1024,65 @@ dialog > button.primary {
 }
 .binding:last-of-type {
   margin-bottom: 18px;
+}
+.control-tabs {
+  display: flex;
+  gap: 8px;
+}
+.control-tabs button {
+  flex: 1;
+  padding: 6px 0;
+  font-size: clamp(16px, 4vw, 21px);
+  box-shadow: none;
+}
+.control-tabs [aria-pressed='true'] {
+  background: var(--accent);
+}
+.controller-guide > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px dashed #68482870;
+}
+.controller-guide kbd {
+  display: inline-block;
+  margin-left: auto;
+  min-width: 1.65em;
+  padding: 4px 6px;
+  text-align: center;
+  background: var(--petrol);
+  color: var(--paper);
+  box-shadow: 0 2px var(--ink);
+}
+.controller-guide p {
+  margin-block: 12px;
+}
+.controller-guide + button.primary {
+  margin: 0;
+  width: 100%;
+}
+/* Mark the physical position even on controllers with unfamiliar button names. */
+.face-buttons {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.face-buttons::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  color: #b6a887;
+  box-shadow: 0 9px var(--red), 9px 0, 0 -9px, -9px 0;
+}
+.face-buttons.shoot { rotate: -90deg; }
+.face-buttons.power { rotate: 90deg; }
+.face-buttons.signature { rotate: 180deg; }
+.face-buttons + kbd {
+  margin-left: 0;
 }
 @media (max-aspect-ratio: 3/2) {
   .pub-scene,

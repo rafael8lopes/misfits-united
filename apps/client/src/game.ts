@@ -1,4 +1,3 @@
-import { keyName, useBindings } from './bindings';
 import { Tutorial } from './tutorial';
 import { MatchAudio } from './audio/match';
 import { audio } from './audio/mixer';
@@ -11,14 +10,14 @@ import { CAMERA_BETA, teamCameraAlpha } from './camera-rig';
 import { CameraFx } from './camera-fx';
 import { GoalCelebration } from './goal-celebration';
 import { OffscreenArrow } from './offscreen-arrow';
-import type { KeyboardInput } from './input';
+import type { GameInput } from './input';
 import { LocalMatch } from './local-match';
 import type { MatchConfig, MatchSource } from './match-source';
 import { MatchView } from './match-view';
 import { PICKUP_ART } from './pickup-art';
 import type { Pitch } from './pitch';
 import { RegularPreview } from './regular-preview';
-import { useGame, type HudState } from './store';
+import { useGame, type HudState, type PickupMessage } from './store';
 
 const SIM_STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;
@@ -44,7 +43,7 @@ export class Game {
   private current: ViewState | undefined;
   private lastConfig: MatchConfig | undefined;
   private lastHudMs = 0;
-  private pickupNotice: { message: string; expiresAt: number } | null = null;
+  private pickupNotice: { messages: PickupMessage[]; expiresAt: number } | null = null;
   private impact: HudState['impact'];
   private endedAtMs: number | undefined;
   private snapCamera = true;
@@ -58,7 +57,7 @@ export class Game {
     private readonly engine: AbstractEngine,
     private readonly pitch: Pitch,
     private readonly camera: ArcRotateCamera,
-    private readonly input: KeyboardInput,
+    private readonly input: GameInput,
   ) {
     this.arrow = new OffscreenArrow(engine, pitch.scene);
     const invalidate = () => {
@@ -276,8 +275,7 @@ export class Game {
       useGame.getState().setHud({ ...hud, goal: { team, caption } }, null);
       return;
     }
-    const messages: string[] = [];
-    const { keys } = useBindings.getState();
+    const messages: PickupMessage[] = [];
     if (this.impact && now - this.impact.tick >= IMPACT_MS) this.impact = undefined;
     for (const event of events) {
       if (!('playerId' in event)) continue;
@@ -293,20 +291,20 @@ export class Game {
     for (const event of events) {
       if (event.type === 'cursed' && event.playerId === source.controlled) {
         const curse = findCurseByEffect(event.curse);
-        messages.push(`Cursed! ${curse?.name ?? event.curse}${curse ? ` · ${curse.description}` : ''}`);
+        messages.push({ text: `Cursed! ${curse?.name ?? event.curse}${curse ? ` · ${curse.description}` : ''}` });
         continue;
       }
       if (event.type !== 'pickupTaken' || event.playerId !== source.controlled || event.kind === 'curse') continue;
       if (event.kind === 'star') {
-        messages.push(`${hud.signature?.name || 'Special'} ready! Press ${keyName(keys.signature[0]!)}`);
+        messages.push({ text: `${hud.signature?.name || 'Special'} ready!`, action: 'signature' });
       } else {
         const power = event.powerUp === null ? undefined : findPowerUp(event.powerUp);
         const chip = `${PICKUP_ART.orb.name} collected!`;
-        messages.push(power ? `${chip} ${power.name} · Press ${keyName(keys.power[0]!)}` : chip);
+        messages.push(power ? { text: `${chip} ${power.name} ·`, action: 'power' } : { text: chip });
       }
     }
-    if (messages.length > 0) this.pickupNotice = { message: messages.join('  /  '), expiresAt: now + PICKUP_NOTICE_MS };
+    if (messages.length > 0) this.pickupNotice = { messages, expiresAt: now + PICKUP_NOTICE_MS };
     if (this.pickupNotice && now >= this.pickupNotice.expiresAt) this.pickupNotice = null;
-    useGame.getState().setHud(this.impact && !hud.lesson ? { ...hud, impact: this.impact } : hud, this.pickupNotice?.message ?? null);
+    useGame.getState().setHud(this.impact && !hud.lesson ? { ...hud, impact: this.impact } : hud, this.pickupNotice?.messages ?? null);
   }
 }
