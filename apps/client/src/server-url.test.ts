@@ -4,7 +4,7 @@ import { isRoomCode } from '@spf/protocol';
 import { endpointFor } from './official-server';
 import { chooseServer, devServersEnabled, roomFromSearch, shareLink } from './server-url';
 
-const page = (search: string, hostname = 'super-power-football.pages.dev', configured?: string) =>
+const page = (search: string, hostname = 'misfits-united.pages.dev', configured?: string) =>
   chooseServer({ allowDevServers: true, search, hostname, configured });
 
 describe('development server opt-in', () => {
@@ -15,7 +15,7 @@ describe('development server opt-in', () => {
 
   it.each([undefined, 'false', '1', 'TRUE'])('keeps development pinned with flag %s', (flag) => {
     const source = { allowDevServers: devServersEnabled(true, flag), hostname: 'localhost', configured: 'ws://localhost:2567' };
-    expect(chooseServer({ ...source, search: '' }).url).toBe('wss://super-power-football.fly.dev');
+    expect(chooseServer({ ...source, search: '' }).url).toBe('wss://misfits-united.fly.dev');
     for (const server of ['ws://localhost:2567', 'wss://host.trycloudflare.com']) {
       expect(chooseServer({ ...source, search: `?server=${server}` }).url).toBeNull();
     }
@@ -80,7 +80,7 @@ describe('room codes', () => {
 });
 
 describe('production server policy', () => {
-  const official = 'wss://super-power-football.fly.dev';
+  const official = 'wss://misfits-united.fly.dev';
   const officialEndpoint = endpointFor(official);
   const production = (search: string) =>
     chooseServer({
@@ -104,7 +104,7 @@ describe('production server policy', () => {
     expect(production(`?server=${official}&room=ABCD`)).toEqual({
       url: official,
     });
-    for (const origin of [official, 'https://super-power-football.fly.dev']) {
+    for (const origin of [official, 'https://misfits-united.fly.dev']) {
       const endpoint = `${origin}/room?sessionId=abc`;
       expect(officialEndpoint(new URL(endpoint))).toBe(endpoint);
     }
@@ -116,10 +116,10 @@ describe('production server policy', () => {
     'wss://evil.example',
     `${official}.evil.example`,
     `${official}:8443`,
-    'wss://user@super-power-football.fly.dev',
-    'blob:https://super-power-football.fly.dev/id',
+    'wss://user@misfits-united.fly.dev',
+    'blob:https://misfits-united.fly.dev/id',
     `${official}#fragment`,
-    'ws://super-power-football.fly.dev',
+    'ws://misfits-united.fly.dev',
   ])('blocks %s in links and SDK endpoints', (server) => {
     expect(production(`?server=${server}`).url).toBeNull();
     expect(() => officialEndpoint(new URL(server))).toThrow();
@@ -127,7 +127,7 @@ describe('production server policy', () => {
 });
 
 describe('reservation destination', () => {
-  it.each(['ws://localhost:2568', 'wss://host.trycloudflare.com', 'wss://super-power-football.fly.dev'])(
+  it.each(['ws://localhost:2568', 'wss://host.trycloudflare.com', 'wss://misfits-united.fly.dev'])(
     'rejects a malicious publicAddress before Colyseus opens a socket for %s',
     async (server) => {
       const client = new Client(server, { urlBuilder: endpointFor(server) });

@@ -29,7 +29,7 @@ const invitation = host ? undefined : process.env['SPF_PLAYTEST_ROOM'];
 if (!host && (!invitation || !isRoomCode(invitation))) {
   throw new Error('Set SPF_PLAYTEST_ROOM to the code from group 1');
 }
-const origin = staging ? 'https://super-power-football-staging.fly.dev' : 'http://127.0.0.1:' + serverPort();
+const origin = staging ? 'https://misfits-united-staging.fly.dev' : 'http://127.0.0.1:' + serverPort();
 const { players, recipients } = roomSize(!!full);
 const members = group ? 4 : recipients;
 let lobby: LobbyState | undefined;

@@ -39,20 +39,20 @@
         "type": "custom",
         "name": "app",
         "label": "Fly app",
-        "query": "super-power-football,super-power-football-staging",
+        "query": "misfits-united,misfits-united-staging",
         "current": {
-          "text": "super-power-football",
-          "value": "super-power-football"
+          "text": "misfits-united",
+          "value": "misfits-united"
         },
         "options": [
           {
-            "text": "super-power-football",
-            "value": "super-power-football",
+            "text": "misfits-united",
+            "value": "misfits-united",
             "selected": true
           },
           {
-            "text": "super-power-football-staging",
-            "value": "super-power-football-staging",
+            "text": "misfits-united-staging",
+            "value": "misfits-united-staging",
             "selected": false
           }
         ],

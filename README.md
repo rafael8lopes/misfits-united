@@ -47,8 +47,6 @@ You can switch between keyboard and controller mid-match. Disconnecting the acti
 
 ## Project notes
 
-**Misfits United** is the game’s name. The old project name `super-power-football` is deprecated. The existing hosting addresses and deployment identifiers stay in place to keep links and operations working. Internal package names, player IDs and saved preferences remain compatible. Deploy the client and server together when the roster changes.
-
 See the [art direction and illustration prompts](docs/art-direction.md), [audio credits](apps/client/src/audio/README.md), [design plan](plan.md) and [build log](docs/status.md).
 
 For online playtests, see the [Grafana setup and rollback guide](ops/grafana/README.md) and [server measurements](ops/grafana/verification.md).

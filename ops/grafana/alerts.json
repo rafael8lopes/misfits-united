@@ -18,7 +18,7 @@
       "noDataState": "Ok",
       "execErrState": "Error",
       "labels": {
-        "app": "super-power-football",
+        "app": "misfits-united",
         "environment": "production",
         "service": "misfits-united-server",
         "severity": "warning"
@@ -40,7 +40,7 @@
           },
           "model": {
             "refId": "A",
-            "expr": "sum(absent_over_time(spf_server_info{app=\"super-power-football\"}[3m])) or vector(0)",
+            "expr": "sum(absent_over_time(spf_server_info{app=\"misfits-united\"}[3m])) or vector(0)",
             "instant": true,
             "range": false,
             "intervalMs": 15000,
@@ -100,7 +100,7 @@
       "noDataState": "Ok",
       "execErrState": "Error",
       "labels": {
-        "app": "super-power-football",
+        "app": "misfits-united",
         "environment": "production",
         "service": "misfits-united-server",
         "severity": "warning"
@@ -122,7 +122,7 @@
           },
           "model": {
             "refId": "A",
-            "expr": "min(100 * fly_instance_memory_mem_available{app=\"super-power-football\"} / fly_instance_memory_mem_total{app=\"super-power-football\"}) < bool 15",
+            "expr": "min(100 * fly_instance_memory_mem_available{app=\"misfits-united\"} / fly_instance_memory_mem_total{app=\"misfits-united\"}) < bool 15",
             "instant": true,
             "range": false,
             "intervalMs": 15000,
@@ -182,7 +182,7 @@
       "noDataState": "Ok",
       "execErrState": "Error",
       "labels": {
-        "app": "super-power-football",
+        "app": "misfits-united",
         "environment": "production",
         "service": "misfits-united-server",
         "severity": "warning"
@@ -204,7 +204,7 @@
           },
           "model": {
             "refId": "A",
-            "expr": "(((1000 * histogram_quantile(0.99, sum by (le) (rate(spf_step_seconds_bucket{app=\"super-power-football\"}[1m])))) and on() (sum(spf_active_matches{app=\"super-power-football\"}) > 0) and on() (sum(rate(spf_step_seconds_count{app=\"super-power-football\"}[1m])) > 0)) > bool 16.67) or vector(0)",
+            "expr": "(((1000 * histogram_quantile(0.99, sum by (le) (rate(spf_step_seconds_bucket{app=\"misfits-united\"}[1m])))) and on() (sum(spf_active_matches{app=\"misfits-united\"}) > 0) and on() (sum(rate(spf_step_seconds_count{app=\"misfits-united\"}[1m])) > 0)) > bool 16.67) or vector(0)",
             "instant": true,
             "range": false,
             "intervalMs": 15000,
@@ -264,7 +264,7 @@
       "noDataState": "Ok",
       "execErrState": "Error",
       "labels": {
-        "app": "super-power-football",
+        "app": "misfits-united",
         "environment": "production",
         "service": "misfits-united-server",
         "severity": "warning"
@@ -286,7 +286,7 @@
           },
           "model": {
             "refId": "A",
-            "expr": "sum(increase(spf_admission_attempts_total{app=\"super-power-football\",outcome=~\"429|503\"}[5m])) >= bool 10",
+            "expr": "sum(increase(spf_admission_attempts_total{app=\"misfits-united\",outcome=~\"429|503\"}[5m])) >= bool 10",
             "instant": true,
             "range": false,
             "intervalMs": 15000,
@@ -346,7 +346,7 @@
       "noDataState": "Ok",
       "execErrState": "Error",
       "labels": {
-        "app": "super-power-football",
+        "app": "misfits-united",
         "environment": "production",
         "service": "misfits-united-server",
         "severity": "warning"
@@ -368,7 +368,7 @@
           },
           "model": {
             "refId": "A",
-            "expr": "sum(increase(spf_connection_drops_total{app=\"super-power-football\"}[5m])) >= bool 3",
+            "expr": "sum(increase(spf_connection_drops_total{app=\"misfits-united\"}[5m])) >= bool 3",
             "instant": true,
             "range": false,
             "intervalMs": 15000,
@@ -428,7 +428,7 @@
       "noDataState": "Ok",
       "execErrState": "Error",
       "labels": {
-        "app": "super-power-football",
+        "app": "misfits-united",
         "environment": "production",
         "service": "misfits-united-server",
         "severity": "warning"
@@ -450,7 +450,7 @@
           },
           "model": {
             "refId": "A",
-            "expr": "sum(increase(spf_server_errors_total{app=\"super-power-football\"}[5m])) >= bool 3",
+            "expr": "sum(increase(spf_server_errors_total{app=\"misfits-united\"}[5m])) >= bool 3",
             "instant": true,
             "range": false,
             "intervalMs": 15000,

@@ -1,4 +1,4 @@
-export const OFFICIAL_SERVER = 'wss://super-power-football.fly.dev';
+export const OFFICIAL_SERVER = 'wss://misfits-united.fly.dev';
 export const MATCHMAKING = OFFICIAL_SERVER.replace(/^wss:/, 'https:');
 
 export function isOfficialServer(url: URL): boolean {

@@ -29,7 +29,7 @@ class GuardTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def metrics(self, start, end):
-        self.assertIn('app="super-power-football"', guard.QUERY)
+        self.assertIn('app="misfits-united"', guard.QUERY)
         self.assertNotIn("status=", guard.QUERY)
         values = [[t, str(self.samples.get(t, 0))] for t in range(start, end + 1, 30) if t not in self.gaps]
         return {"status": "success", "data": {"resultType": "matrix", "result": [{"values": values}]}}

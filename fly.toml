@@ -1,5 +1,5 @@
-app = "super-power-football"
-primary_region = "cdg"
+app = "misfits-united"
+primary_region = "fra"
 
 [build]
   dockerfile = "Dockerfile"

@@ -54,7 +54,7 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 | A22 | Online seats | A room has two teams of five. Any outfield slot (1 to 4) can be taken by a human who picks a character and a slot, and every other slot is a bot. Goalkeepers stay bots (as offline). A human who leaves, or drops past the reconnect grace period (30 seconds, M4g), is replaced by a bot. |
 | A23 | First online netcode | The server runs the match at 60 Hz and sends snapshots at 30 Hz. Clients send inputs at 60 Hz with the last 3 repeated, and draw other players about 100 ms in the past. **No prediction.** Prediction and reconciliation (M4f) are skipped because the friend playtest found no noticeable delay, and are revisited only if later playtests disagree. |
 | A24 | Online identity | Guests only: a typed nickname of up to 20 characters, no sign-in. Accounts, ratings and history stay in M7. |
-| A25 | Where the server runs | Fly.io Free plan, one always-on shared-cpu-1x machine in Paris at `wss://super-power-football.fly.dev`. CI deploys the server and page from `main`. Use `pnpm share` for branch testing (see R11). |
+| A25 | Where the server runs | Fly.io, one always-on shared-cpu-1x Machine in Paris at `wss://misfits-united.fly.dev`. CI deploys the server and page from `main`. Use `pnpm share` for branch testing (see R11). |
 
 ## 3. Game design
 
@@ -251,11 +251,11 @@ Starts with M7. Moderation, privacy, analytics, cost, backups and environments a
 
 ### 4.9 Hosting
 
-- Client as static files on Cloudflare Pages (project `super-power-football`, served at `https://super-power-football.pages.dev`). The repository is private, which rules out GitHub Pages on a free plan.
+- Client as static files on Cloudflare Pages (project `misfits-united`, served at `https://misfits-united.pages.dev`). The repository is private, which rules out GitHub Pages on a free plan.
   - CI deploys with `wrangler pages deploy` after lint, typecheck, unit and e2e tests pass: `main` goes to production, and pull requests from this repository get a preview URL.
   - Secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` in the GitHub repository.
   - The site is served from the root, so `VITE_BASE_PATH` is left unset. `apps/client/public/_headers` caches the fingerprinted `/assets/*` files for a year.
-- The [Fly configuration](fly.toml) keeps the existing app name `super-power-football` in `cdg` (A25). Rooms live in memory, so keep exactly one machine.
+- The [Fly configuration](fly.toml) targets `misfits-united` in `fra` (A25). Rooms live in memory, so keep exactly one machine.
   - After checks pass, the [deployment workflow](.github/workflows/ci.yml) publishes Pages and deploys the server from `main` in separate jobs. The server job uses the app-scoped GitHub secret `FLY_API_TOKEN`. Deploy between matches because a restart ends active games.
   - The Pages build uses the official server. For incompatible roster changes, run the matching branch server locally with the [development client](README.md#play-locally).
 - Supabase hosted project with separate development and production instances (M7).
@@ -315,7 +315,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 | M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Skipped (A23) |
 | M4g | **Reconnect.** See 5.5. | See 5.5. | Built and tested locally |
 
-**How to host a game.** After the first Fly and Pages deployment, open [Misfits United](https://super-power-football.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
+**How to host a game.** After the first Fly and Pages deployment, open [Misfits United](https://misfits-united.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
 
 **Testing a branch.** Install `cloudflared`, set `SPF_PAGE_URL` to the matching preview and run `pnpm share`. Open the printed link and create a room. Keep the terminal open during play. Ctrl+C closes the tunnel.
 

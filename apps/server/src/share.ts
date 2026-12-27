@@ -3,7 +3,7 @@ import { createGameServer, serverPort } from './server';
 import { findTunnelUrl, hostLink } from './tunnel';
 
 const PORT = serverPort();
-const PAGE = process.env['SPF_PAGE_URL'] ?? 'https://super-power-football.pages.dev/';
+const PAGE = process.env['SPF_PAGE_URL'] ?? 'https://misfits-united.pages.dev/';
 const CLOUDFLARED = process.env['SPF_CLOUDFLARED'] ?? 'cloudflared';
 
 await createGameServer('local-tunnel').listen(PORT, '127.0.0.1');

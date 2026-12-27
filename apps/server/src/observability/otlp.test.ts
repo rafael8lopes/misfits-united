@@ -36,8 +36,8 @@ async function receiver(handler: RequestListener) {
   await once(server, 'listening');
   return {
     SPF_OTLP_ENABLED: '1',
-    FLY_APP_NAME: 'super-power-football-staging',
-    FLY_REGION: 'cdg',
+    FLY_APP_NAME: 'misfits-united-staging',
+    FLY_REGION: 'fra',
     OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:' + port(server) + '/otlp/',
     OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
     OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=Basic%20SENTINELsecret',
@@ -134,7 +134,7 @@ it('keeps scrapes private, exports only allowlisted fields and correlates a reje
     expect(request.type).toBe('application/x-protobuf');
     const wire = request.data.toString('latin1');
     expect(wire).toContain('misfits-united-server');
-    expect(wire).toContain('super-power-football-staging');
+    expect(wire).toContain('misfits-united-staging');
     expect(wire).not.toMatch(/SENTINEL|192\.0\.2\.83|127\.0\.0\.1|__healthcheck|\/metrics|sessionId|Authorization/i);
   }
   const records = logs.mock.calls.flatMap(([batch]) => batch);
@@ -183,7 +183,7 @@ it('keeps unsampled production outcomes in counters and logs without adding dead
     res.writeHead(200).end();
   });
   const metrics = createMetrics();
-  const diagnostics = createDiagnostics({ ...env, FLY_APP_NAME: 'super-power-football' }, metrics);
+  const diagnostics = createDiagnostics({ ...env, FLY_APP_NAME: 'misfits-united' }, metrics);
   const monitoring = new Monitoring(metrics, diagnostics);
   // Two deterministic trace IDs on either side of the SDK's 10% sampling threshold.
   const recorded = '0'.repeat(24) + '17000000';

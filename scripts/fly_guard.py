@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-APP = "super-power-football"
+APP = "misfits-united"
 INCIDENT = f"[Fly shutdown] {APP}"
 CHECKPOINT = f"[Fly monitor checkpoint] {APP}"
 STEP = 30

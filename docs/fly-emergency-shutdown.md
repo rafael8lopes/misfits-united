@@ -1,11 +1,19 @@
 # Fly emergency shutdown
 
-The **Fly emergency shutdown** workflow checks the production game every five minutes. Either threshold opens a GitHub incident and stops all Machines for `super-power-football`. Players lose active matches. The Cloudflare Pages site deploys independently. GitHub may delay scheduled runs, and Fly billing can lag by hours, so the final charge can exceed $4.
+The **Fly emergency shutdown** workflow checks the production game every five minutes. Either threshold opens a GitHub incident and stops all Machines for `misfits-united`. Players lose active matches. The Cloudflare Pages site deploys independently. GitHub may delay scheduled runs, and Fly billing can lag by hours, so the final charge can exceed $4.
 
 | Signal | Inclusive threshold | Source |
 |---|---|---|
 | HTTP traffic | 10,000 completed responses per rolling five minutes | Fly edge counter for the production app, all regions and HTTP statuses, evaluated every 30 seconds. Counts include rejections. WebSocket frames and connections closed before an HTTP response fall outside the measurement. |
 | Monthly cost | 400 US cents | Fly's month-to-date app usage before credits, scoped to the production app and organization. The monitor compares fractional cents before rounding. |
+
+## Move the guard to the new production app
+
+Before switching, check for an open shutdown issue under the previous app name. Resolve any incident through the existing recovery workflow first. The guard matches exact issue titles and measures traffic and spending per app. Keep the previous checkpoint separate and account for usage from both apps during the transition.
+
+Use a [deploy token](https://docs.fly.io/flyctl/cmd/fly_tokens_create_deploy) scoped to `misfits-united` for the production environment secret `FLY_API_TOKEN`. The organization read token can stay if it is valid for the same organization. Deploy from `main` between matches. Once the guard switches, monitor the previous Machine manually until you stop it.
+
+Follow the checks below to verify the new app and its own checkpoint. [Update Grafana](../ops/grafana/README.md#update-an-existing-stack-after-the-fly-app-change) and confirm a match works before retiring the previous deployment.
 
 ## Enable monitoring
 
@@ -16,9 +24,9 @@ The **Fly emergency shutdown** workflow checks the production game every five mi
 
 ## During an incident
 
-The open bot-created issue titled `[Fly shutdown] super-power-football` holds the shutdown flag. Leave its title and open state intact. Scheduled runs stop any Machines that are still running, including after a partial shutdown. The production CI job checks the flag before each Fly deploy. Use that job for routine deployments.
+The open bot-created issue titled `[Fly shutdown] misfits-united` holds the shutdown flag. Leave its title and open state intact. Scheduled runs stop any Machines that are still running, including after a partial shutdown. The production CI job checks the flag before each Fly deploy. Use that job for routine deployments.
 
-The separate `[Fly monitor checkpoint] super-power-football` issue stores the last verified traffic window. Leave it open. Overlapping queries replay delayed windows. Missing, stale, partial, or invalid readings fail the check. A confirmed breach in the available data still triggers shutdown. Fly can omit the edge series for an idle app. Inspect the run and Fly metrics when a gap persists. During recovery, a few requests to the public health endpoint can produce fresh edge responses while the Machine stays stopped.
+The separate `[Fly monitor checkpoint] misfits-united` issue stores the last verified traffic window. Leave it open. Overlapping queries replay delayed windows. Missing, stale, partial, or invalid readings fail the check. A confirmed breach in the available data still triggers shutdown. Fly can omit the edge series for an idle app. Inspect the run and Fly metrics when a gap persists. During recovery, a few requests to the public health endpoint can produce fresh edge responses while the Machine stays stopped.
 
 ## Recover
 
@@ -26,4 +34,4 @@ Run **Fly emergency shutdown** manually on `main` and select **recover**. Both t
 
 ## Staging
 
-The persistent app `super-power-football-staging` is separate from the production monitor. Start its Machine explicitly for future tests. To repeat the autostart check, confirm `/__healthcheck` returns 200, stop the staging Machine, request the same endpoint again, and verify a 503 and a `stopped` state with `fly machine list -a super-power-football-staging`. Leave the Machine stopped between tests.
+The persistent app `misfits-united-staging` is separate from the production monitor. Start its Machine explicitly for future tests. To repeat the autostart check, confirm `/__healthcheck` returns 200, stop the staging Machine, request the same endpoint again, and verify a 503 and a `stopped` state with `fly machine list -a misfits-united-staging`. Leave the Machine stopped between tests.

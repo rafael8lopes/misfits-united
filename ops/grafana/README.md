@@ -12,7 +12,7 @@ Use the **Fly app** selector to choose one environment, then drag over the slow 
 <details>
 <summary>Preview the match timing panels with staging data</summary>
 
-Local Grafana replay of Fly query results from 19 December 2026. The simulation briefly crossed the 2 ms target near kickoff. Full steps stayed under 16.67 ms.
+Local Grafana replay of Fly query results from 19 December 2026. Only the app selector has been updated to show the new staging name. The simulation briefly crossed the 2 ms target near kickoff. Full steps stayed under 16.67 ms.
 
 ![Match timing for three connected members on staging](preview.png)
 
@@ -23,7 +23,7 @@ Local Grafana replay of Fly query results from 19 December 2026. The simulation 
 1. Use a private EU Grafana Cloud stack. Restrict access to people authorized to see the Fly organization's metrics. Dashboard selectors only filter what the panels display.
 2. Create a dedicated, expiring read-only organization token with `fly tokens create readonly -o <org-slug> --expiry 2160h` in a private terminal. Record its owner, expiry and rotation date in the team's secret manager. Keep the deploy token and emergency shutdown token separate.
 3. Add a **Prometheus** data source with server-side access, URL `https://api.fly.io/prometheus/<org-slug>/`, scrape interval `15s`, and the custom HTTP header `Authorization`. Store the entire `FlyV1 …` value as the secure header value. Leave Basic auth off. Save and test. [Fly metrics and authentication](https://fly.io/docs/monitoring/metrics/)
-4. In Explore, check `fly_instance_memory_mem_available{app="super-power-football-staging"}` over a known match. Compare the same UTC window and units in Fly's dashboard. Check the custom signal with `spf_server_info{app="super-power-football-staging"}`. A stopped staging Machine has no fresh samples.
+4. In Explore, check `fly_instance_memory_mem_available{app="misfits-united-staging"}` over a known match. Compare the same UTC window and units in Fly's dashboard. Check the custom signal with `spf_server_info{app="misfits-united-staging"}`. A stopped staging Machine has no fresh samples.
 5. To rotate, put the new read token in the same secure header, test a query and a rule evaluation, then revoke the old token. Record the next rotation date. Never put tokens, notification addresses or exported data-source settings in Git.
 
 ## Import or restore
@@ -41,7 +41,12 @@ Replace the example values. Run the same command with `--apply` to create missin
 
 The script skips existing UIDs, preserves contact points and policies, and imports new rules paused. It can resume after a partial import. Check the folder and source of any skipped resources. Rules use the [Grafana alert rules API](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/alert-rules/). If the stack lacks `rules.alerting.grafana.app/v1beta1`, create Grafana-managed rules from the saved expressions in the UI. Use instant query **A**, threshold **B** above zero, and copy the duration, labels, first check and panel link from each file.
 
-For an existing stack, update the dashboard and rule titles in place. Add a notification route for `service=misfits-united-server` before updating the rules' service labels. Check saved log and trace filters after the server rollout. The Fly app names and Grafana UIDs stay the same.
+### Update an existing stack after the Fly app change
+
+1. Keep the Fly Prometheus data source if both new apps are in the same organization and the read token is valid. In Explore, confirm fresh `spf_server_info` samples for each running app.
+2. Export a backup of the dashboard and rules. Update the **Fly app** variable in dashboard `spf-server` to `misfits-united,misfits-united-staging` and save `misfits-united` as the default. Keep the dashboard UID and panel IDs.
+3. Edit existing rules in place. The restore script skips them. Copy query **A** and the `app` label from [alerts.json](alerts.json) for all six production rules (`misfits-united`) and from [staging-check.json](staging-check.json) for the staging drill (`misfits-united-staging`). Keep rule UIDs and check any notification policies, silences and saved queries that filter by app.
+4. Verify routing for `service=misfits-united-server` and each environment. [Test the staging notification](#route-and-test-alerts) and preview production rules against fresh data before enabling them. Older samples retain their original app label.
 
 ## Read a match
 
@@ -76,7 +81,7 @@ Use the [Cloud OTLP setup](https://grafana.com/docs/grafana-cloud/send-data/otlp
   printf 'OTEL_EXPORTER_OTLP_HEADERS=%s\nOTEL_EXPORTER_OTLP_ENDPOINT=%s\n' \
     "${OTEL_EXPORTER_OTLP_HEADERS:?}" "${OTEL_EXPORTER_OTLP_ENDPOINT:?}"
   printf 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nSPF_OTLP_ENABLED=1\n'
-) | fly secrets import --stage --app super-power-football-staging
+) | fly secrets import --stage --app misfits-united-staging
 ```
 
 Check the [Fly secrets workflow](https://fly.io/docs/apps/secrets/) before deploying. Staging secrets take effect on a subsequent Machine update. The service name is `misfits-united-server`. The server sets environment, Fly app and region from the Machine, samples all staging traces and 10% of production traces, and exports no OpenTelemetry metrics. The Fly counters cover all outcomes.

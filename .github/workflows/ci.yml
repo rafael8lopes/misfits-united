@@ -97,7 +97,7 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           pnpm dlx --allow-build=esbuild,workerd wrangler@4 pages deploy apps/client/dist \
-            --project-name=super-power-football \
+            --project-name=misfits-united \
             --branch="$BRANCH" \
             --commit-hash="$COMMIT" | tee deploy.log
           url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.pages\.dev' deploy.log | tail -n 1)

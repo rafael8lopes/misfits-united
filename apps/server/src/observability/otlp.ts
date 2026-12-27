@@ -12,8 +12,8 @@ const names = { create: 'room.create', join: 'room.join', reconnect: 'room.recon
 
 export function createDiagnostics(env: NodeJS.ProcessEnv, metrics?: Metrics): Diagnostics {
   const target = destination(env);
-  const production = env['FLY_APP_NAME'] === 'super-power-football';
-  const staging = env['FLY_APP_NAME'] === 'super-power-football-staging';
+  const production = env['FLY_APP_NAME'] === 'misfits-united';
+  const staging = env['FLY_APP_NAME'] === 'misfits-united-staging';
   const region = env['FLY_REGION'] ?? '';
   // No automatic detectors, request instrumentation, context extraction or metric exporter.
   const resource = resourceFromAttributes({

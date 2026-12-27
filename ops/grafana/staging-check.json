@@ -17,7 +17,7 @@
     "noDataState": "Ok",
     "execErrState": "Error",
     "labels": {
-      "app": "super-power-football-staging",
+      "app": "misfits-united-staging",
       "environment": "staging",
       "service": "misfits-united-server",
       "severity": "test"
@@ -39,7 +39,7 @@
         },
         "model": {
           "refId": "A",
-          "expr": "sum(spf_active_matches{app=\"super-power-football-staging\"}) > bool 0",
+          "expr": "sum(spf_active_matches{app=\"misfits-united-staging\"}) > bool 0",
           "instant": true,
           "range": false,
           "intervalMs": 15000,

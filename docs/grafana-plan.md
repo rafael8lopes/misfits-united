@@ -4,7 +4,7 @@ Use one Grafana Cloud dashboard to find out why a match slowed down. Check wheth
 
 **Estimated effort** — Allow 5–10 hours of hands-on work for the first version, plus time to observe staging matches. Steps 1 and 2 provide a useful dashboard for the next playtest. Steps 3 and 4 add diagnostics and notifications. Apply the checks in step 5 before each production release.
 
-Start with the existing [single Fly Machine](../fly.toml) in Paris, 256 MB of RAM and one room. Keep those limits, the game protocol and the browser build unchanged. Server measurements alone cannot establish player round-trip latency or frame rate. Measure those separately during the [friends playtest](../plan.md#55-v1-finish-line).
+Start with a [single Fly Machine](../fly.toml) in Paris, 256 MB of RAM and one room. Keep those limits, the game protocol and the browser build unchanged. Server measurements alone cannot establish player round-trip latency or frame rate. Measure those separately during the [friends playtest](../plan.md#55-v1-finish-line).
 
 ## Implementation status · 20 December 2026
 
@@ -29,8 +29,9 @@ Use direct export for logs and traces to keep another process off the game Machi
 ## 1. Connect Fly and establish a baseline
 
 - [ ] Create or reuse a Grafana Cloud Free stack in the EU. Add a Prometheus data source at `https://api.fly.io/prometheus/<org-slug>/`. Store a dedicated, expiring, read-only Fly organization token in the secure `Authorization` header, preserving its `FlyV1` prefix. Keep deployment and shutdown credentials separate. Record the rotation date.
-- [ ] Import the Fly dashboard. Filter every panel by the exact `app` value, either `super-power-football` or `super-power-football-staging`. Give production alerts a fixed selector independent of dashboard variables. Restrict stack access to people authorized to read the organization's metrics.
-- [x] Start `super-power-football-staging` explicitly. Run one repeatable match before changing the server. Record machine memory, CPU, outgoing traffic, client-observed snapshot rate and the client mix. Use the same input replay to benchmark simulation time locally before and after each change. Stop staging between tests.
+- [ ] Import the Fly dashboard. Filter every panel by the exact `app` value, either `misfits-united` or `misfits-united-staging`. Give production alerts a fixed selector independent of dashboard variables. Restrict stack access to people authorized to read the organization's metrics.
+- [x] Record the [staging baseline](../ops/grafana/verification.md#fly-staging) before the app rename.
+- [ ] Repeat the match on `misfits-united-staging`. Record Machine memory, CPU, outgoing traffic, client-observed snapshot rate and the client mix. Use the same input replay to benchmark simulation time locally before and after each change. Stop staging between tests.
 
 **Done when** the machine panels agree with Fly's own dashboard over the same interval and staging traffic is absent from the production view. This step needs no game deployment.
 
@@ -81,7 +82,7 @@ Use this [histogram query](https://prometheus.io/docs/prometheus/latest/querying
 
 ```promql
 1000 * histogram_quantile(0.99,
-  sum by (le) (rate(spf_step_seconds_bucket{app="super-power-football"}[1m]))
+  sum by (le) (rate(spf_step_seconds_bucket{app="misfits-united"}[1m]))
 )
 ```
 

@@ -3,4 +3,4 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /*
-  Content-Security-Policy: connect-src 'self' https://super-power-football.fly.dev wss://super-power-football.fly.dev
+  Content-Security-Policy: connect-src 'self' https://misfits-united.fly.dev wss://misfits-united.fly.dev

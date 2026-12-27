@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "ops" / "grafana"
-PROD = "super-power-football"
+PROD = "misfits-united"
 STAGE = PROD + "-staging"
 DASHBOARD = json.loads((FILES / "dashboard.json").read_text())
 PANELS = {p["id"]: p for p in DASHBOARD["panels"] if p["type"] != "row"}

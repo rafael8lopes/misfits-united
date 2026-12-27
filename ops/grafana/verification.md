@@ -124,7 +124,7 @@ node --import tsx src/index.ts
 
 For staging, first confirm the intended Machine is stopped and there is no conflicting test. Bound the runtime on the Machine itself in case the driver loses connectivity. For the retry we saved the original configuration, kept automatic starts off, set the restart policy to `no` and prefixed the test process with `/usr/bin/timeout --signal=TERM --kill-after=10s 660s`.
 
-Start staging explicitly, check health, allow an idle scrape, then run `node --import tsx tools/playtest.ts --staging --reject-join --reconnect --rematch`. Record the UTC interval and leave time for two final scrapes before stopping it. Restore the original startup command, restart policy and environment while stopped. Compare the saved settings with the actual configuration and confirm the state with `fly machine list -a super-power-football-staging`.
+Start staging explicitly, check health, allow an idle scrape, then run `node --import tsx tools/playtest.ts --staging --reject-join --reconnect --rematch`. Record the UTC interval and leave time for two final scrapes before stopping it. Restore the original startup command, restart policy and environment while stopped. Compare the saved settings with the actual configuration and confirm the state with `fly machine list -a misfits-united-staging`.
 
 For a full staging room use three machines on **three different public IPs**. Run group 1 first. It prints a temporary invitation to standard error. Pass that code privately through `SPF_PLAYTEST_ROOM` to groups 2 and 3 within three minutes. Keep it out of saved reports. Run the same revision in each group.
 
