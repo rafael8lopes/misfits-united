@@ -79,8 +79,29 @@ describe('input messages', () => {
     expect(decoded.commands[0]?.moveX).toBeCloseTo(0.7071, 2);
   });
 
+  it('uses the same zero for a nearly centred axis when aiming straight back', () => {
+    const command = { ...NEUTRAL_COMMAND, shoot: true, moveX: -0.001, moveZ: 0.3 };
+    const received = decodeInput(encodeInput({ seq: 1, commands: [command] })).commands[0]!;
+    expect(quantiseCommand(command).moveX).toBe(received.moveX);
+  });
+
   it('stays tiny: a header of six bytes plus three per command', () => {
     expect(encodeInput({ seq: 1, commands: sample })).toHaveLength(6 + 3 * sample.length);
+  });
+
+  it('packs stick control and every digital shot direction and stride into the same three bytes', () => {
+    const stick = { ...NEUTRAL_COMMAND, shoot: true, moveX: -0.5, sprint: true, signature: true };
+    const commands: PlayerCommand[] = [stick];
+    for (const turn of [-1, 0, 1] as const) {
+      for (const advance of [true, false]) commands.push({ ...stick, aim: { turn, advance } });
+    }
+    const bytes = encodeInput({ seq: 7, commands });
+    expect(bytes).toHaveLength(6 + 3 * 7);
+    expect(decodeInput(bytes).commands).toEqual(commands.map(quantiseCommand));
+    bytes[8] = bytes[8]! | 0x80;
+    expect(() => decodeInput(bytes)).toThrow(ProtocolError);
+    expect(() => encodeInput({ seq: 1, commands: [{ ...stick, aim: 'bot' }] })).toThrow(ProtocolError);
+    expect(() => encodeInput({ seq: 1, commands: [{ ...stick, aim: 'repeat' }] })).toThrow(ProtocolError);
   });
 
   it('refuses to send or accept an empty or oversized packet', () => {

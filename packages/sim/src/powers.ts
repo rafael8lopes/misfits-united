@@ -3,6 +3,7 @@ import type { Box } from './arena';
 import { absorbWithShield, canAct, canReachBall, damage, isProtectedKeeper, kickBall, knockDown, startAction, type CombatContext } from './combat';
 import { clamp, rotate } from './math';
 import type { Rng } from './rng';
+import { cancelShot } from './shot-aim';
 import { TIMED_EFFECTS } from './state';
 import { CURSE, KEEPER, PLAYER, POWERS, TICK_SECONDS, ticksOf } from './tuning';
 import type { PickupKind, PlayerState, PowerWorld, Wall } from './types';
@@ -274,7 +275,12 @@ function expireSpares(ctx: CombatContext): void {
     if (--spare.ticksLeft > 0) return true;
     // Never remove the last ball.
     if (ctx.physics.balls.length > 1) {
-      for (const p of ctx.players) if (p.carriedBallId === spare.ballId) p.carriedBallId = null;
+      for (const p of ctx.players) {
+        if (p.carriedBallId === spare.ballId) {
+          p.carriedBallId = null;
+          cancelShot(p);
+        }
+      }
       ctx.physics.removeBall(spare.ballId);
     }
     return false;

@@ -39,6 +39,16 @@ export const PLAYER = {
   kickLockoutTicks: 24,
 } as const;
 
+export const STICK_DEAD_ZONE = 0.18;
+
+export const SHOT_AIM = {
+  radiansPerTick: (60 * Math.PI) / 180 / TICK_RATE,
+  tapTicks: ticksOf(0.05),
+  repeatDelayTicks: ticksOf(0.1),
+  startRunPercent: 55,
+  stopRunPercent: 45,
+} as const;
+
 export const KICK = {
   passSpeed: 16,
   passLoft: 0.04,

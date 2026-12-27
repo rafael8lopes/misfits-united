@@ -14,7 +14,7 @@ export function createPowerWorld(orbTicks: number, starTicks: number, curseTicks
 
 /** Copies a player, including the parts that are objects, so a snapshot never shares state with the live match. */
 export function clonePlayer(player: PlayerState): PlayerState {
-  return { ...player, effects: { ...player.effects } };
+  return { ...player, shotAim: player.shotAim && { ...player.shotAim }, effects: { ...player.effects } };
 }
 
 export function clonePowerWorld(world: PowerWorld): PowerWorld {

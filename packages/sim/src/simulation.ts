@@ -38,6 +38,7 @@ import {
   wallBoxes,
 } from './powers';
 import { Rng } from './rng';
+import { cancelShot, steerShot } from './shot-aim';
 import { deriveStats } from './stats';
 import { clonePlayer, clonePowerWorld, createPowerWorld, emptyEffects } from './state';
 import type { PlayerState, Phase, PowerWorld, SimEvent } from './types';
@@ -387,6 +388,7 @@ export class Simulation {
       sprintLocked: false,
       health: stats.maxHealth,
       shootCharge: 0,
+      shotAim: null,
       passHeld: false,
       shootHeld: false,
       calling: false,
@@ -472,16 +474,27 @@ export class Simulation {
     if (player.stumble > 0) player.stumble--;
     if (player.recovery > 0 && --player.recovery === 0) player.whiffTicks = 0;
 
+    const carrying = player.carriedBallId !== null;
+    const manual = command.aim !== 'bot';
+    // A seat changing hands must never release the previous controller's shot.
+    if (player.shootCharge > 0 && manual !== (player.shotAim !== null)) cancelShot(player);
     const inputLength = Math.hypot(command.moveX, command.moveZ);
-    const moving = inputLength > MOVE_DEADZONE;
-    const dirX = moving ? command.moveX / Math.max(1, inputLength) : 0;
-    const dirZ = moving ? command.moveZ / Math.max(1, inputLength) : 0;
+    let moving = inputLength > MOVE_DEADZONE;
+    let dirX = moving ? command.moveX / Math.max(1, inputLength) : 0;
+    let dirZ = moving ? command.moveZ / Math.max(1, inputLength) : 0;
 
-    if (moving && canAct(player)) {
+    const aiming = manual && carrying && canAct(player) && !player.effects.mute && !edges.pass &&
+      (command.shoot || (edges.shootReleased && player.shotAim !== null));
+    if (aiming) {
+      // On release keep the last heading and stride through the kick, even if a movement key is down.
+      if (command.shoot) steerShot(player, command, inputLength);
+      moving = !!player.shotAim?.advancing;
+      dirX = moving ? player.facingX : 0;
+      dirZ = moving ? player.facingZ : 0;
+    } else if (moving && canAct(player)) {
       player.facingX = command.moveX / inputLength;
       player.facingZ = command.moveZ / inputLength;
     }
-    const carrying = player.carriedBallId !== null;
     player.calling = attacking && !carrying && command.pass;
 
     if (edges.power) usePowerUp(ctx, player);
@@ -501,8 +514,8 @@ export class Simulation {
 
     if (carrying && canAct(player)) {
       this.handleKicks(ctx, player, command, edges);
-    } else if (player.carriedBallId === null) {
-      player.shootCharge = 0;
+    } else {
+      cancelShot(player);
     }
   }
 
@@ -525,7 +538,7 @@ export class Simulation {
     } else if (player.effects.vomit > 0 && canAct(player) && --player.retchWait <= 0) {
       player.retch = CURSE.retchTicks;
       player.retchWait = nextRetchWait(this.rng);
-      player.shootCharge = 0;
+      cancelShot(player);
     } else {
       return false;
     }
@@ -563,7 +576,7 @@ export class Simulation {
 
   private moveNormally(player: PlayerState, command: PlayerCommand, moving: boolean, dirX: number, dirZ: number): void {
     const carrying = player.carriedBallId !== null;
-    const charging = carrying && command.shoot;
+    const charging = carrying && (command.shoot || player.shotAim !== null);
     const canSprint = player.stumble === 0 && player.recovery === 0;
     const sprinting = moving && command.sprint && canSprint && player.stamina > 0 && !player.sprintLocked;
 
@@ -587,7 +600,7 @@ export class Simulation {
   private handleKicks(ctx: CombatContext, player: PlayerState, command: PlayerCommand, edges: Edges): void {
     const ballId = player.carriedBallId;
     if (ballId === null || player.effects.mute > 0) {
-      player.shootCharge = 0;
+      cancelShot(player);
       return;
     }
     if (edges.pass) {

@@ -130,6 +130,8 @@ Open **Controls** from the menu, lobby or pause screen to change the keyboard de
 | Use signature power | F |
 | Pause (offline only) | Esc |
 
+With the ball, hold Shoot to steer manually at up to 60° per second. A fresh left or right press turns 3° over three ticks. A held press continues turning after 100 ms. Already held directions keep the run going at 60% speed. Release movement to turn in place. The stick turns toward its camera-relative direction by the shorter arc. Push to 55% travel to run and ease back to 45% to brake. Releasing Shoot fires along the current arrow, even mid-turn.
+
 ### 3.7 Stadiums
 
 A stadium is a validated data file, not code. Customizable fields:

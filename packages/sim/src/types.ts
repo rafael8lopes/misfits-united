@@ -9,6 +9,14 @@ export type Phase = (typeof PHASES)[number];
 /** Ticks left on each timed effect; zero means the effect is off. */
 export type EffectTimers = Record<EffectId | CurseEffectId, number>;
 
+export interface ShotAim {
+  /** Signed duration of the current left (-) or right (+) press. */
+  heldTicks: number;
+  /** Signed turn steps still owed for short taps. */
+  pending: number;
+  advancing: boolean;
+}
+
 export interface PlayerState {
   readonly id: number;
   readonly team: TeamId;
@@ -32,6 +40,7 @@ export interface PlayerState {
   health: number;
   /** Ticks the shoot button has been held while carrying the ball. */
   shootCharge: number;
+  shotAim: ShotAim | null;
   passHeld: boolean;
   shootHeld: boolean;
   /** True while the player asks a teammate for a pass. */

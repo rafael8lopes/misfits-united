@@ -39,6 +39,8 @@ export class InputQueue {
     while (this.pending.size > MAX_QUEUED) this.take();
     if (this.pending.size === 0) {
       this.buffering = true;
+      // Preserve the stride and the press edge, but don't turn a tap into a hold during a stall.
+      if (typeof this.last.aim === 'object' && this.last.aim.turn) this.last = { ...this.last, aim: 'repeat' };
       return this.last;
     }
 

@@ -45,6 +45,56 @@ const nameplates = (page: Page): Promise<number> =>
 const stamina = (page: Page): Promise<number> => page.locator('#hud-stamina').evaluate((bar) => parseFloat((bar as HTMLElement).style.width));
 
 test.describe('online', () => {
+  test('a settled aiming tap matches the online shot with 100 ms of delay', async ({ page: host, browser }) => {
+    test.setTimeout(60_000);
+    const code = await createRoom(host, SLOW_SERVER);
+    const friend = await joinRoom(browser, code, SLOW_SERVER);
+    // Keep the software renderers from spending kickoff compiling shaders for the crowd and players.
+    // Both clients still play the real match. Only draw the meshes measured below.
+    for (const page of [host, friend]) {
+      await page.evaluate(() => {
+        const { scene } = window.__spf!;
+        const layer = 0x10000000;
+        scene.activeCamera!.layerMask = layer;
+        scene.onNewMeshAddedObservable.add((mesh) => {
+          if (/^(aim-arrow|ball-)/.test(mesh.name)) mesh.layerMask = layer;
+        });
+      });
+    }
+    // Both strikers are human so an AI striker cannot take the ball during the latency check.
+    await host.getByTestId('seat-0-4').getByRole('button', { name: 'Sit here' }).click();
+    await friend.getByTestId('seat-1-4').getByRole('button', { name: 'Sit here' }).click();
+    await friend.getByRole('button', { exact: true, name: 'Ready' }).click();
+    await host.bringToFront();
+    await host.getByRole('button', { name: 'Kick off' }).click();
+    // Release on the first frame showing a completed tap, before the midfielders arrive.
+    const { shown, flight } = await host.evaluate(async () => {
+      const deadline = performance.now() + 10_000;
+      const until = async (ready: () => boolean) => {
+        while (!ready()) {
+          if (performance.now() > deadline) throw new Error('Timed out waiting for ' + ready);
+          await new Promise(requestAnimationFrame);
+        }
+      };
+      await until(() => !!document.getElementById('hud-charge'));
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK' }));
+      await until(() => parseFloat(document.getElementById('hud-charge')!.style.width) > 0);
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyA' }));
+      const pivot = window.__spf!.scene.getTransformNodeByName('aim-pivot')!;
+      await until(() => pivot.isEnabled() && pivot.rotation.y < -0.052);
+      const shown = pivot.rotation.y;
+      const start = pivot.position.clone();
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyK' }));
+      // Measure the ball separately from the arrow using positions from server snapshots.
+      const mesh = window.__spf!.scene.meshes.find((m) => /^ball-\d+$/.test(m.name))!;
+      await until(() => !pivot.isEnabled() && mesh.position.z > start.z + 1.2);
+      return { shown, flight: Math.atan2(mesh.position.x - start.x, mesh.position.z - start.z) };
+    });
+    expect(shown).toBeCloseTo(-Math.PI / 60, 3);
+    expect(flight).toBeCloseTo(shown, 2);
+    await friend.close();
+  });
+
   test('a dropped player rejoins the running match and regains control', async ({ page: host }) => {
     test.setTimeout(60_000);
     let drop: () => Promise<void>;

@@ -15,6 +15,8 @@ pnpm dev
 
 Open the address printed by Vite in a desktop browser with WebGL 2. Play with a keyboard or a standard gamepad. Choose **How to play** for six short drills or **Play offline** to [pick a squad](docs/preview/squad.webp).
 
+**Aiming a shot** — Hold **K** with the ball to charge. Tap **A** or **D** to turn the yellow arrow a little, or hold for a wider turn. Release **K** to shoot along the arrow. To bend a run, start with **W + D**, hold **K**, then let go of **D** and steer with **A** or **D**. Release **W** to stop and aim in place.
+
 A **Golden Pint** charges your signature move (**F**). A **Lucky Chip** gives you a random power-up (**E**). Dodge the triangular **Yard Hazard** or it’ll curse you on contact.
 
 Select **Meet the regulars** on the squad screen to see [the cast](docs/preview/regulars.webp), hear their voices and watch their goal celebrations. Click a portrait or use the left and right arrow keys. Escape returns to your unchanged squad.
@@ -22,6 +24,8 @@ Select **Meet the regulars** on the squad screen to see [the cast](docs/preview/
 [See the pitch](docs/preview/match.webp) · [Watch the celebrations](docs/preview/celebrations.webp) · [See the signature moves](docs/preview/signatures.webp) · [Hear the match mix](assets/audio-preview.mp3)
 
 To try a friends room entirely on your machine, start `pnpm dev:server` in one terminal and `VITE_ALLOW_DEV_SERVERS=true pnpm dev` in another. Choose **Play with friends**, create a room and open the invite in another browser window. Production builds always use the official server.
+
+In a friends room, the arrow can lag behind your input. For a precise shot, stop steering and let the arrow settle before releasing Shoot.
 
 ## Play with a controller
 
@@ -36,6 +40,8 @@ With the game in focus, press a button on a controller that your browser maps as
 | Power-up | X | □ | Y |
 | Signature | Y | △ | X |
 | Pause or resume offline | Menu | Options | + |
+
+While charging, point the left stick where you want to shoot. Tilt lightly to aim in place or push farther to run along the arrow. Center the stick to keep the current angle. On the D-pad, tap left or right for a small turn or hold to keep turning.
 
 You can switch between keyboard and controller mid-match. Disconnecting the active controller pauses offline play. Friends rooms keep running, and you’ll still need a keyboard to type a nickname or room code.
 

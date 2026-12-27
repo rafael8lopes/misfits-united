@@ -1,15 +1,17 @@
 import { CHARACTERS } from '@spf/content';
 import {
   decodeSnapshot,
+  encodeInput,
   joinOptions,
   MESSAGE,
   PROTOCOL_VERSION,
   quantiseCommand,
+  REPEATED_COMMANDS,
   type ErrorMessage,
   type LobbyState,
   type MatchStartMessage,
 } from '@spf/protocol';
-import { hashSnapshot, lineupsFromPicks, OUTFIELD_SLOTS, Simulation, type PlayerCommand } from '@spf/sim';
+import { hashSnapshot, lineupsFromPicks, NEUTRAL_COMMAND, OUTFIELD_SLOTS, Simulation, type PlayerCommand } from '@spf/sim';
 import { describe, expect, it } from 'vitest';
 import type { Seat } from './lobby';
 import { RoomCore } from './room-core';
@@ -189,6 +191,71 @@ describe('a match over the network', () => {
     room.send('a', MESSAGE.start);
     return room;
   }
+
+  function strikerKickoff() {
+    const room = new Room();
+    room.join('a');
+    room.sit('a', 0, 4, A);
+    room.send('a', MESSAGE.start);
+    const session = room.core.match!;
+    for (let left = session.simulation.phaseRemainingTicks; left > 0; left--) room.core.step();
+    return { core: room.core, session, sim: session.simulation };
+  }
+
+  it('applies one short turn once despite delayed, lost and repeated input and replays the launch offline', () => {
+    const { core, session, sim } = strikerKickoff();
+    // Keep the kickoff press out of reach until we measure the launch.
+    Object.assign(sim.players[4]!, { x: 6, z: 16 });
+    const replay = new Simulation({ seed: SEED });
+    replay.restore(sim.snapshot());
+    const commands: PlayerCommand[] = [];
+    for (let tick = 0; tick < 26; tick++) {
+      commands.push(tick < 18 ? { ...NEUTRAL_COMMAND, shoot: true, aim: { turn: tick === 5 ? -1 : 0, advance: false } } : NEUTRAL_COMMAND);
+      // Three ticks of delay. Lose the original tap packet and duplicate the next packet carrying it.
+      const seq = commands.length - 3;
+      if (seq > 0 && seq !== 6) {
+        const bytes = encodeInput({ seq, commands: commands.slice(Math.max(0, seq - REPEATED_COMMANDS), seq) });
+        core.input('a', bytes);
+        if (seq === 7) core.input('a', bytes);
+      }
+      core.step();
+      replay.step(session.lastCommands);
+    }
+    const ball = sim.balls[0]!;
+    expect(ball.vz).toBeGreaterThan(0);
+    expect(Math.atan2(ball.vx, ball.vz) * 180 / Math.PI).toBeCloseTo(-3);
+    expect(hashSnapshot(replay.snapshot())).toBe(hashSnapshot(sim.snapshot()));
+  });
+
+  it('drops queued steering on disconnect without a bot or the returning human releasing the old shot', () => {
+    const { core, sim } = strikerKickoff();
+    const turn: PlayerCommand = { ...NEUTRAL_COMMAND, shoot: true, aim: { turn: -1, advance: false } };
+    core.input('a', encodeInput({ seq: 3, commands: [turn, turn, turn] }));
+    core.step();
+    const me = sim.players[4]!;
+    expect(me.shotAim?.pending).toBe(-2);
+    core.disconnect('a');
+    core.step();
+    expect(me.shotAim).toBeNull();
+    core.reconnect('a');
+    core.step();
+    expect(me).toMatchObject({ shotAim: null, shootCharge: 0, shootHeld: false });
+    expect(me.carriedBallId).toBe(sim.balls[0]!.id);
+  });
+
+  it('finishes a short tap without extending or restarting it when the input queue runs dry', () => {
+    const { core, sim } = strikerKickoff();
+    const charge: PlayerCommand = { ...NEUTRAL_COMMAND, shoot: true, aim: { turn: 0, advance: false } };
+    const turn: PlayerCommand = { ...charge, aim: { turn: -1, advance: false } };
+    core.input('a', encodeInput({ seq: 3, commands: [charge, charge, turn] }));
+    for (let tick = 0; tick < 14; tick++) core.step();
+    const me = sim.players[4]!;
+    expect(me.facingX).toBeCloseTo(-Math.sin(Math.PI / 60), 6);
+    core.input('a', encodeInput({ seq: 6, commands: [turn, charge, NEUTRAL_COMMAND] }));
+    for (let tick = 0; tick < 3; tick++) core.step();
+    expect(me.carriedBallId).toBeNull();
+    expect(me.facingX).toBeCloseTo(-Math.sin(Math.PI / 60), 6);
+  });
 
   it('tells each player which character they control', () => {
     const room = startTwoPlayerMatch(PERFECT);

@@ -143,10 +143,28 @@ test('completes every training drill and returns to the squad using only a contr
   await expect(hint).toHaveText('A', { timeout: 15_000 });
   await tap('A');
   await expect(hint).toHaveText('B', { timeout: 15_000 });
+  await expect(page.locator('.lesson')).toContainText('Tilt lightly to aim');
   await hold(['B']);
   await expect
     .poll(() => page.locator('#hud-charge').evaluate((bar) => parseFloat((bar as HTMLElement).style.width)))
     .toBeGreaterThan(0);
+  const shooter = () => page.evaluate(() => {
+    const p = window.__spf!.game.simulation!.players.find((p) => p.team === 0 && p.slot === 4)!;
+    return { x: p.x, z: p.z, yaw: Math.atan2(p.facingX, p.facingZ) };
+  });
+  const start = await shooter();
+  await hold(['B', 'Left']);
+  await hold(['B']);
+  await expect.poll(async () => (await shooter()).yaw).toBeCloseTo(-Math.PI / 60, 5);
+  await hold(['B'], [0.15, -0.26]);
+  await expect.poll(async () => (await shooter()).yaw).toBeLessThan(-0.2);
+  const pivot = await shooter();
+  expect(pivot).toMatchObject({ x: start.x, z: start.z });
+  await hold(['B'], [0, -0.8]);
+  await expect.poll(async () => (await shooter()).z).toBeGreaterThan(start.z + 0.4);
+  const running = await shooter();
+  expect(running.x).toBeLessThan(start.x);
+  expect(running.yaw).toBeLessThan(pivot.yaw);
   await hold([]);
   await expect(hint).toHaveText('X', { timeout: 15_000 });
   await tap('X');

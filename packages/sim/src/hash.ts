@@ -74,6 +74,10 @@ export function hashSnapshot(snapshot: MatchSnapshot): string {
       player.powerHeld ? 1 : 0,
       player.signatureHeld ? 1 : 0,
     ].forEach(mix);
+    if (player.shotAim) {
+      const { heldTicks, pending, advancing } = player.shotAim;
+      [heldTicks, pending, advancing ? 1 : 0].forEach(mix);
+    }
   }
 
   const { world } = snapshot;

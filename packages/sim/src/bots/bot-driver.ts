@@ -79,7 +79,9 @@ export class BotDriver {
       const human = humans.get(index);
       if (human) return human;
       if (player.down > 0) return NEUTRAL_COMMAND;
-      return player.role === 'keeper' ? this.keeper(view, player) : this.outfield(view, player);
+      const command = player.role === 'keeper' ? this.keeper(view, player) : this.outfield(view, player);
+      // Bots already choose a world-space shot heading, including on the release tick.
+      return player.carriedBallId !== null && (command.shoot || player.shootCharge > 0) ? { ...command, aim: 'bot' } : command;
     });
   }
 

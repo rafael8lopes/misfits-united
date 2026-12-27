@@ -20,6 +20,13 @@ it('advances through real kicks and powers, restores possession and ignores unre
   expect(run({ pass: true })).toContainEqual(expect.objectContaining({ type: 'kick', kind: 'pass' }));
   settle();
   expect(match.hud().lesson).toBe('Shoot');
+  const me = match.simulation.players[match.controlled]!;
+  run({ moveX: 1, pass: true, power: true });
+  expect(me.facingX).toBe(0);
+  run({ shoot: true, moveX: -1, aim: { turn: -1, advance: false } }, 3);
+  expect(me.facingX).toBeCloseTo(-Math.sin(Math.PI / 60));
+  run({ shoot: true, moveX: 0.2 }, 3);
+  expect(me.facingX).toBeCloseTo(0);
   run({ shoot: true }, TICK_RATE);
   expect(match.hud().charge).toBeGreaterThan(0);
   expect(run({})).toContainEqual(expect.objectContaining({ type: 'kick', kind: 'shot' }));

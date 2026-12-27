@@ -6,7 +6,7 @@ import { Icon, PickupIcon, portraits } from './Art';
 import { PICKUP_ART } from '../pickup-art';
 
 export function Training({ lesson, passed, game }: { lesson: Lesson; passed: boolean; game: Game }) {
-  const { drillMove: move, sprint, pass, shoot, signature, power } = useControls();
+  const { drillMove: move, sprint, pass, shoot, aimTip, signature, power } = useControls();
   if (lesson === 'Complete')
     return (
       <div className="screen overlay">
@@ -56,7 +56,7 @@ export function Training({ lesson, passed, game }: { lesson: Lesson; passed: boo
     Move: [move, 'Move Pepper, the player in the yellow ring.'],
     Sprint: [sprint + ' + ' + move, 'Hold sprint while moving. Watch your stamina.'],
     Pass: [pass, 'Tap to pass to a teammate. Aim with movement in a match.'],
-    Shoot: [shoot, 'Hold to charge, then release to shoot. You’re lined up.'],
+    Shoot: [shoot, `Hold to charge. ${aimTip} Release to shoot.`],
     'Power-up': [power, 'A Lucky Chip gives you a random power-up. Try your Shield.'],
     Signature: [signature, 'A Golden Pint charges your signature. Fire Pepper’s Hot Sauce with the ball.'],
   } as const;

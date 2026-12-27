@@ -1,3 +1,5 @@
+import { quantiseCommand } from '@spf/protocol';
+import { Simulation } from '@spf/sim';
 import { afterEach, expect, it } from 'vitest';
 import { defaults, rebind, useBindings } from './bindings';
 import { screenToWorld, teamCameraAlpha } from './camera-rig';
@@ -25,8 +27,101 @@ function setup() {
   const target = new EventTarget();
   const input = new GameInput(target as Window);
   input.setEnabled(true);
-  return { target, input };
+  const key = (code: string, down = true) => target.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup'), { code }));
+  return { target, input, key };
 }
+
+it.each([0, 1] as const)('keeps the existing diagonal run and only turns on fresh presses for team %i', (team) => {
+  const { input, key } = setup();
+  const alpha = teamCameraAlpha(team);
+  key('KeyW');
+  key('KeyD');
+  expect(input.read(alpha).moveZ).toBeCloseTo(team ? -1 : 1);
+  key('KeyK');
+  expect(input.read(alpha).aim).toEqual({ turn: 0, advance: true });
+  key('KeyD', false);
+  expect(input.read(alpha).aim).toEqual({ turn: 0, advance: true });
+  key('KeyA');
+  key('KeyA', false);
+  expect(input.read(alpha).aim).toEqual({ turn: -1, advance: true });
+  expect(input.read(alpha).aim).toEqual({ turn: 0, advance: true });
+  key('KeyD');
+  key('KeyW', false);
+  expect(input.read(alpha).aim).toEqual({ turn: 1, advance: false });
+  key('KeyA');
+  expect(input.read(alpha).aim).toEqual({ turn: 0, advance: false });
+  key('KeyD', false);
+  expect(input.read(alpha).aim).toEqual({ turn: -1, advance: false });
+  key('KeyK', false);
+  expect(input.read(alpha).aim).toBeUndefined();
+});
+
+it('buffers a D-pad tap while charging and switches between a remapped key and the stick', () => {
+  const { input, key } = setup();
+  try {
+    useBindings.setState({ keys: rebind(defaults, 'left', 0, 'KeyH') });
+    input.pollGamepad([pad([12, 15])], 0);
+    input.read();
+    input.pollGamepad([pad([1, 12, 15])], 1);
+    expect(input.read().aim).toEqual({ turn: 0, advance: true });
+    input.pollGamepad([pad([1, 14])], 2);
+    input.pollGamepad([pad([1])], 3);
+    expect(input.read().aim).toEqual({ turn: -1, advance: false });
+    expect(input.read().aim).toEqual({ turn: 0, advance: false });
+    input.pollGamepad([pad([1], [0.2, -0.5])], 4);
+    key('KeyH');
+    expect(input.read().aim).toEqual({ turn: -1, advance: false });
+    key('KeyH', false);
+    const stick = input.read();
+    expect(stick.aim).toBeUndefined();
+    expect(stick).toEqual(quantiseCommand(stick));
+  } finally {
+    useBindings.setState({ keys: defaults });
+  }
+});
+
+it('treats a new press of the running direction as a turn even between simulation ticks', () => {
+  const { input, key } = setup();
+  key('KeyD');
+  input.read();
+  key('KeyK');
+  expect(input.read().aim).toEqual({ turn: 0, advance: true });
+  key('KeyD', false);
+  key('KeyD');
+  expect(input.read().aim).toEqual({ turn: 1, advance: false });
+  key('KeyD', false);
+  key('KeyK', false);
+  input.pollGamepad([pad([15])], 1);
+  input.read();
+  input.pollGamepad([pad([1, 15])], 2);
+  expect(input.read().aim).toEqual({ turn: 0, advance: true });
+  input.pollGamepad([pad([1])], 3);
+  input.pollGamepad([pad([1, 15])], 4);
+  expect(input.read().aim).toEqual({ turn: 1, advance: false });
+});
+
+it.each([0, 1] as const)('pivots, advances, brakes and resumes within one stick charge for team %i', (team) => {
+  const { input } = setup();
+  const sim = new Simulation({ seed: 1, players: [{ team, slot: 4, x: 0, z: 0 }] });
+  const me = sim.players[0]!;
+  me.carriedBallId = sim.balls[0]!.id;
+  const sequence = [
+    [0.3, false], [0.6, true], [0.5, true], [0.4, false], [0.5, false], [0.6, true],
+    [0.46, true], [0.45, false], [0.54, false], [0.55, true],
+  ] as const;
+  for (const [travel, advance] of sequence) {
+    input.pollGamepad([pad([1], [0, -travel])], sim.tick);
+    for (let i = 0; i < 10; i++) sim.step([input.read(teamCameraAlpha(team))]);
+    expect(me.shotAim?.advancing).toBe(advance);
+    expect(Math.hypot(me.vx, me.vz) > 0).toBe(advance);
+    expect(Math.sign(me.facingX)).toBe(team ? 1 : -1);
+  }
+  input.pollGamepad([pad([1], [0.1, 0.1])], sim.tick);
+  const heading = me.facingX;
+  sim.step([input.read(teamCameraAlpha(team))]);
+  expect(me.facingX).toBe(heading);
+  expect(me.shotAim?.advancing).toBe(false);
+});
 
 it('reads remapped movement and short taps while preserving alternate arrows', () => {
   const { target, input } = setup();

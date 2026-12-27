@@ -47,6 +47,9 @@ function ControllerGuide() {
         Pause / resume offline <kbd>{pad.pause}</kbd>
       </div>
       <p>
+        Hold <kbd>{pad.shoot}</kbd> to charge. Tilt lightly to aim in place or push farther to run. Tap left or right on the D-pad for small turns.
+      </p>
+      <p>
         In menus, use <kbd>{pad.pass}</kbd> to select and <kbd>{pad.shoot}</kbd> to go back.
       </p>
     </div>
@@ -145,6 +148,10 @@ export function ControlsSettings() {
                 })}
               </div>
             ))}
+            <p>
+              Hold <kbd>{keyName(keys.shoot[0]!)}</kbd> to charge. Tap <kbd>{keyName(keys.left[0]!)}</kbd> or <kbd>{keyName(keys.right[0]!)}</kbd> for small turns.
+              Release Shoot to fire along the arrow.
+            </p>
             <button
               onClick={() => {
                 select(null);

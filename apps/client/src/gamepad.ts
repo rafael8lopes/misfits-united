@@ -1,3 +1,4 @@
+import { STICK_DEAD_ZONE } from '@spf/sim';
 import { create } from 'zustand';
 
 // Standard Gamepad API positions. The physical layout is the same across pads.
@@ -45,8 +46,6 @@ export type Direction = 'up' | 'down' | 'left' | 'right';
 type PadAction = Direction | 'select' | 'back' | 'pause' | 'disconnect';
 export type PadState = Pick<Gamepad, 'index' | 'id' | 'mapping' | 'connected' | 'buttons' | 'axes'>;
 
-const DEAD_ZONE = 0.18;
-
 function sample(pad: PadState) {
   let held = 0;
   for (let i = 0; i < 16; i++) {
@@ -59,9 +58,9 @@ function sample(pad: PadState) {
     const x = pad.axes[0] ?? 0;
     const y = pad.axes[1] ?? 0;
     const length = Math.hypot(x, y);
-    if (length > DEAD_ZONE) {
+    if (length > STICK_DEAD_ZONE) {
       // Remove drift radially and rescale the remaining travel to the full speed range.
-      const scale = (Math.min(length, 1) - DEAD_ZONE) / ((1 - DEAD_ZONE) * length);
+      const scale = (Math.min(length, 1) - STICK_DEAD_ZONE) / ((1 - STICK_DEAD_ZONE) * length);
       right = x * scale;
       up = -y * scale;
     }
@@ -143,7 +142,8 @@ export class GamepadInput {
   }
 
   readButtons() {
-    const down = this.held | this.tapped;
+    const pressed = this.tapped;
+    const down = this.held | pressed;
     this.tapped = 0;
     return {
       pass: !!(down & buttons.pass),
@@ -151,6 +151,12 @@ export class GamepadInput {
       power: !!(down & buttons.power),
       signature: !!(down & buttons.signature),
       sprint: !!(down & buttons.sprint),
+      left: !!(down & buttons.left),
+      right: !!(down & buttons.right),
+      pressedLeft: !!(pressed & buttons.left),
+      pressedRight: !!(pressed & buttons.right),
+      up: !!(down & buttons.up),
+      down: !!(down & buttons.down),
     };
   }
 }

@@ -57,12 +57,14 @@ export class Tutorial extends LocalMatch {
     }
     if (sim.clockSeconds < 60 || sim.phase !== 'playing' || sim.players[this.controlled]!.carriedBallId === null) this.resetDrill();
     const moving = lesson === 'Move' || lesson === 'Sprint';
+    const shooting = lesson === 'Shoot' && input.shoot;
     const command: PlayerCommand = {
-      moveX: moving ? input.moveX : 0,
-      moveZ: moving ? input.moveZ : 0,
+      moveX: moving || shooting ? input.moveX : 0,
+      moveZ: moving || shooting ? input.moveZ : 0,
       sprint: lesson === 'Sprint' && input.sprint,
       pass: lesson === 'Pass' && input.pass,
-      shoot: lesson === 'Shoot' && input.shoot,
+      shoot: shooting,
+      ...(shooting && input.aim ? { aim: input.aim } : {}),
       power: lesson === 'Power-up' && input.power,
       signature: lesson === 'Signature' && input.signature,
     };

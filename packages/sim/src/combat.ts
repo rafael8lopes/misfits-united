@@ -3,6 +3,7 @@ import type { TeamId } from './formation';
 import { clamp } from './math';
 import type { PhysicsWorld } from './physics/world';
 import type { Rng } from './rng';
+import { cancelShot } from './shot-aim';
 import { ACTIONS, BALL, COMBAT, CURSE, KEEPER, KICK, PASS, PLAYER, POWERS, TACKLE_BALL_TOUCH_RADIUS, type ActionKind, type ActionSpec } from './tuning';
 import type { KickKind, PlayerState, PowerWorld, SimEvent } from './types';
 
@@ -54,13 +55,16 @@ export function startAction(
   player.actionSpeed = motion.speed;
   player.actionDirX = player.facingX;
   player.actionDirZ = player.facingZ;
-  player.shootCharge = 0;
+  cancelShot(player);
   if (spec.immunity > 0) player.immunity = spec.immunity;
 }
 
 export function giveBall(ctx: CombatContext, player: PlayerState, ballId: number): void {
   for (const other of ctx.players) {
-    if (other.carriedBallId === ballId) other.carriedBallId = null;
+    if (other.carriedBallId === ballId) {
+      other.carriedBallId = null;
+      cancelShot(other);
+    }
   }
   player.carriedBallId = ballId;
 }
@@ -101,7 +105,7 @@ export function knockDown(ctx: CombatContext, player: PlayerState, ticks?: numbe
   player.recovery = 0;
   player.whiffTicks = 0;
   player.stumble = 0;
-  player.shootCharge = 0;
+  cancelShot(player);
   player.calling = false;
   player.vx = 0;
   player.vz = 0;
@@ -249,7 +253,7 @@ export function kickBall(
   ctx.physics.setBall(ballId, [ball.x, ball.y, ball.z], [player.facingX * speed, speed * loft, player.facingZ * speed]);
   player.carriedBallId = null;
   if (player.role === 'keeper') ctx.world.releases.push({ ballId, team: player.team, ticksLeft: KEEPER.releaseGraceTicks });
-  player.shootCharge = 0;
+  cancelShot(player);
   player.kickLockout = PLAYER.kickLockoutTicks;
   ctx.events.push({ type: 'kick', playerId: player.id, kind, speed });
 }

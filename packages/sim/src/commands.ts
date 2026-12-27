@@ -1,3 +1,9 @@
+export interface DigitalAim {
+  /** Relative turn while charging, independent of the camera and movement axes. */
+  readonly turn: -1 | 0 | 1;
+  readonly advance: boolean;
+}
+
 /**
  * The per-tick input shared by keyboards, bots and network messages.
  * Buttons are held states; the simulation detects edges itself so a dropped packet cannot lose a press.
@@ -14,6 +20,8 @@ export interface PlayerCommand {
   readonly pass: boolean;
   /** Hold to charge a shot and release to fire. Slide tackle in defense. */
   readonly shoot: boolean;
+  /** Omitted for stick aiming. The bot driver and server input queue supply the internal modes. */
+  readonly aim?: DigitalAim | 'bot' | 'repeat';
   /** Use the held orb power-up on the rising edge. */
   readonly power: boolean;
   /** Use the charged signature power on the rising edge. */

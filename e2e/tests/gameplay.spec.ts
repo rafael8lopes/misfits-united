@@ -220,6 +220,29 @@ test.describe('a match', () => {
     await expect.poll(arrow).toBe(false);
   });
 
+  test('a wide shot leaves along the yellow arrow after three small turns', async ({ page }) => {
+    await startMatch(page);
+    await finishKickoff(page);
+    await page.evaluate(() => {
+      for (const p of window.__spf!.game.simulation!.players) {
+        if (p.team === 0 && p.slot === 4) Object.assign(p, { x: 6, z: 16 });
+        else p.down = 300;
+      }
+    });
+    await page.keyboard.down('KeyK');
+    const yaw = () => page.evaluate(() => window.__spf!.scene.getTransformNodeByName('aim-pivot')!.rotation.y);
+    for (let tap = 1; tap <= 3; tap++) {
+      await page.keyboard.press('KeyA');
+      await expect.poll(yaw, { intervals: [20] }).toBeCloseTo(-tap * Math.PI / 60, 5);
+    }
+    const shown = await yaw();
+    await page.keyboard.up('KeyK');
+    await expect.poll(() => meshEnabled(page, 'aim-arrow'), { intervals: [20] }).toBe(false);
+    const ball = await page.evaluate(() => window.__spf!.game.simulation!.balls[0]!);
+    expect(Math.atan2(ball.vx, ball.vz)).toBeCloseTo(shown, 5);
+    expect(ball.x + (32 - ball.z) * ball.vx / ball.vz).toBeCloseTo(3.47, 2);
+  });
+
   test('draws all three pickup prints, respects reduced motion and removes them on expiry', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await startMatch(page);
@@ -464,6 +487,7 @@ test('teaches six drills and takes the player straight to the squad', async ({ p
   ] as const) {
     await page.keyboard.press(key);
     await expect(prompt).toContainText(lesson, { timeout: 15000 });
+    if (lesson === 'Shoot') await expect(page.locator('.lesson')).toContainText('Tap A or D to aim');
     if (lesson === 'Power-up') await expect(page.locator('.lesson')).toContainText('Lucky Chip');
     if (lesson === 'Signature') await expect(page.locator('.lesson')).toContainText('Golden Pint');
   }
