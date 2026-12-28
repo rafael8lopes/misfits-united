@@ -45,12 +45,16 @@ While charging, point the left stick where you want to shoot. Tilt lightly to ai
 
 You can switch between keyboard and controller mid-match. Disconnecting the active controller pauses offline play. Friends rooms keep running, and you’ll still need a keyboard to type a nickname or room code.
 
+## Printscreens
+
+In-game printscreen
+<img width="1727" height="882" alt="image" src="https://github.com/user-attachments/assets/b507abba-142b-4037-aca9-73cdb43d48e5" />
+
+Monitoring
+<img width="1720" height="880" alt="image" src="https://github.com/user-attachments/assets/f6337e3a-02bb-4e91-86f2-c1650c49cdf4" />
+
 ## Project notes
 
 See the [art direction and illustration prompts](docs/art-direction.md), [audio credits](apps/client/src/audio/README.md), [design plan](plan.md) and [build log](docs/status.md).
 
 For online playtests, see the [Grafana setup and rollback guide](ops/grafana/README.md) and [server measurements](ops/grafana/verification.md).
-
-Monitoring example
-<img width="1720" height="880" alt="image" src="https://github.com/user-attachments/assets/f6337e3a-02bb-4e91-86f2-c1650c49cdf4" />
-
