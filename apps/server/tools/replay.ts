@@ -14,7 +14,7 @@ function summary(samples: number[]) {
   samples.sort((a, b) => a - b);
   const mean = samples.reduce((a, b) => a + b) / samples.length;
   const p99 = samples[Math.ceil(samples.length * 0.99) - 1]!;
-  return { meanMs: +mean.toFixed(5), p99Ms: +p99.toFixed(5) };
+  return { meanMs: +mean.toFixed(5), p99Ms: +p99.toFixed(5), overBudget: samples.filter((ms) => ms > 1000 / TICK_RATE).length };
 }
 
 function play() {

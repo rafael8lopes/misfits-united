@@ -25,7 +25,7 @@ Select **Meet the regulars** on the squad screen to see [the cast](docs/preview/
 
 To try a friends room entirely on your machine, start `pnpm dev:server` in one terminal and `VITE_ALLOW_DEV_SERVERS=true pnpm dev` in another. Choose **Play with friends**, create a room and open the invite in another browser window. Production builds always use the official server.
 
-In a friends room, the arrow can lag behind your input. For a precise shot, stop steering and let the arrow settle before releasing Shoot.
+In a friends room, your player and aim arrow respond as soon as the game reads your controls. While you have possession, the ball follows your feet. Release Shoot at the angle you want. The ball waits briefly at the release point while the server confirms the kick. [Online controls and latency checks](docs/online-controls.md)
 
 ## Play with a controller
 

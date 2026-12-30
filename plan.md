@@ -2,7 +2,7 @@
 
 A five-a-side arcade football game in the scrapyard behind a pub. Five adult pub regulars have distinct stats, powers, voices and comic portraits. Play offline against bots or invite friends to a room. See the [art direction](docs/art-direction.md).
 
-**M0–M4 are built and have been played with a friend.** M4f (prediction) is skipped. M5 menus and art are implemented and await a first-time player test. M6 has a default stadium preset. Remaining work includes the v1 finish line in 5.5, stadiums, accounts and launch. See the [build log](docs/status.md).
+**M0–M4 are built and have been played with a friend.** M4f adds local movement and aiming and awaits a follow-up playtest. M5 menus and art are implemented and await a first-time player test. M6 has a default stadium preset. Remaining work includes the v1 finish line in 5.5, stadiums, accounts and launch. See the [build log](docs/status.md).
 
 ## 1. Goals and non-goals
 
@@ -52,7 +52,7 @@ Decisions made so far, including the answers from the plan reviews. Each one cha
 | A20 | Match flow | Celebration of about 3 seconds, reset to formation, conceding team kicks off. Golden goal lasts at most 60 seconds. |
 | A21 | Online scope | Friends only: a host creates a private room and shares a link or a 4-letter code. Quick match, rankings and accounts wait for M7. |
 | A22 | Online seats | A room has two teams of five. Any outfield slot (1 to 4) can be taken by a human who picks a character and a slot, and every other slot is a bot. Goalkeepers stay bots (as offline). A human who leaves, or drops past the reconnect grace period (30 seconds, M4g), is replaced by a bot. |
-| A23 | First online netcode | The server runs the match at 60 Hz and sends snapshots at 30 Hz. Clients send inputs at 60 Hz with the last 3 repeated, and draw other players about 100 ms in the past. **No prediction.** Prediction and reconciliation (M4f) are skipped because the friend playtest found no noticeable delay, and are revisited only if later playtests disagree. |
+| A23 | Online controls | The server runs at 60 Hz and sends snapshots at 30 Hz. Each input packet includes the current command and up to two previous commands. The client predicts its own movement and aim and keeps the confirmed ball at the player's feet. Other players and free balls use a six-tick buffer. The server decides all outcomes. [Measurements and release checks](docs/online-controls.md) |
 | A24 | Online identity | Guests only: a typed nickname of up to 20 characters, no sign-in. Accounts, ratings and history stay in M7. |
 | A25 | Where the server runs | Fly.io, one always-on shared-cpu-1x Machine in Paris at `wss://misfits-united.fly.dev`. CI deploys the server and page from `main`. Use `pnpm share` for branch testing (see R11). |
 
@@ -214,8 +214,8 @@ These five rules are what make offline, online and bots share one codebase. They
 Online play is part of v1 (A2). The simulation rules in 4.3 mean offline and online share one simulation.
 
 - **Offline:** the client runs the simulation locally. No server is involved.
-- **Online:** the server runs the simulation at 60 Hz and broadcasts snapshots at 30 Hz. Both rates are starting values to tune. Clients draw other characters and the ball about 100 ms in the past (A23).
-- **Prediction:** skipped (A23, M4f). If it is ever built, the client predicts only the character it controls and reconciles against server snapshots by replaying unacknowledged inputs. That needs the server to acknowledge the last applied input sequence number in the snapshot, plus a protocol version bump.
+- **Online:** the server runs the simulation at 60 Hz and broadcasts snapshots at 30 Hz. Both rates are starting values to tune. Clients draw other characters and free balls about 100 ms in the past (A23).
+- The client predicts the controlled player's movement and aim. Protocol 11 gives each human a private correction with the last input the server applied. The client replays more recent inputs and smooths small position corrections (A23, M4f).
 - **Transport:** Colyseus schema state carries slow-changing data (score, clock, pickups, active effects). Transforms go in a compact binary message, because schema patches are inefficient for values that change every tick.
 - **Inputs:** each message carries a sequence number and the last few ticks of input, so a delayed packet does not drop a command.
 - **Trust:** the server validates every input and never accepts positions from clients. Invisible opponents are left out of the snapshots sent to the other team, so the power cannot be defeated by reading network traffic.
@@ -272,7 +272,7 @@ Each milestone ends with something playable. Art runs as a parallel track.
 | M1 | Ball and one player | Pitch, boards, goals, ball physics behind `PhysicsWorld` (custom solver, plus the Havok spike), one character with move, sprint, pass and shoot. Camera rig. Input mapping. | One player can score. The same simulation runs headless in Node inside a Vitest test. The spike has a written verdict on Havok. | M | Built |
 | M2 | Full offline match | 5v5 with one fixed human character, call for pass, formation positions and the swap flow, tackles, stamina, health, bot goalkeeper, bots, match clock, golden goal, HUD. | A full match against bots is playable from kick-off to result screen. | XL | Built |
 | M3 | Characters and powers | Attributes, five characters, effect system, orb and star pickups, five power-ups, five signature powers (all configurable data), team select screen. | Two different teams feel different to play, and every power works against bots. | L | Built |
-| M4 | Online multiplayer | Private rooms for friends, server-run match, bots filling empty slots, simple snapshot netcode (see 5.4). | Friends join from a link and finish a full match, with two browsers also tested at 100 ms simulated latency. | XL | Built (M4f skipped, M4g in 5.5) |
+| M4 | Online multiplayer | Private rooms for friends, server-run match, bots filling empty slots, simple snapshot netcode (see 5.4). | Friends join from a link and finish a full match, with two browsers also tested at 100 ms simulated latency. | XL | Built (M4f awaits playtesting, M4g in 5.5) |
 | — | v1 finish line | Reconnect, a small polish list, measuring the targets, the friends playtest (see 5.5). | The playtest criteria in 5.5 are met. | M | In progress |
 | M5 | Menus and visual polish | Prioritize the main menu, team select, online lobby, settings, and pause and result screens. Refine navigation, layout, and feedback across offline and online flows. Add onboarding and polish static character art, toon shading, effects and crowd visuals. | A new player can finish the tutorial unaided, start an offline match, and create or join an online room. | M | Implemented, awaiting a new player test |
 | M6 | Stadiums | Stadium schema, three presets, editor screen, presets saved in the browser, the host's stadium sent with the room, surface effects. | A player can create a stadium, save it and host a match in it. | M | Default preset built | |
@@ -299,9 +299,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 
 **How a friend joins.** The host creates a room on the deployed page and copies the lobby invite link. Friends open it, type a nickname, pick a character and a slot, and wait for the host to press Start. Empty slots are bots. The page only accepts a `server` value that is a `wss://` address on `trycloudflare.com` or the configured `VITE_SERVER_URL`, so a stray link cannot point the game at an arbitrary host.
 
-**Will it lag?** Latency depends mostly on each player’s connection to Paris.
-- With one server and snapshots, what a player sees is a round trip behind: their key press travels to the server, the server steps, the snapshot travels back, and the client draws it about 100 ms in the past so motion looks smooth. With a 40 ms round trip a tap shows on screen after roughly 0.15 to 0.2 s. That is playable for a casual arcade match among friends in the same country and noticeable for precise shots or tackles. A round trip above about 120 ms (friends on another continent) will feel poor.
-- Each connected player receives about 0.05 Mbit/s of snapshots.
+**Will it lag?** Movement and aim respond locally. The server in Paris confirms possession, tackles, passes, shots and goals. In a replay with a 100 ms round trip, the first visible ball motion after a kick took about 233–250 ms. A full room averaged about 6.8 kB of snapshots per second per recipient. [How to reproduce these checks](docs/online-controls.md)
 
 **Sub-milestones**, each shippable and tested on its own:
 
@@ -312,7 +310,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 | M4c | **Server.** A Colyseus room that owns a `Simulation` and a `BotDriver`, seats humans, jitter-buffers inputs, steps at 60 Hz, sends snapshots at 30 Hz, filters invisible opponents, and swaps a leaver for a bot. | A headless test plays a whole match through a lossy, delayed transport and ends with the same result as a local replay of the applied inputs. | Built |
 | M4d | **Online client.** Create and join a room, a lobby, a remote `MatchSource` with a 100 ms interpolation buffer, rematch, and a clear message when the server cannot be reached. | Two browsers play a full match through a local server. | Built |
 | M4e | **Friends hosting.** `pnpm share`, the how-to below, and a Playwright test with 100 ms of injected latency. | A friend on another network joins from the printed link and finishes a match. | Built; played with a friend |
-| M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Skipped (A23) |
+| M4f | **Prediction.** Predict the controlled character and reconcile against snapshots. | At 100 ms latency the controlled character shows no rubber-banding. | Implemented and tested locally. Confirm in a friends match (A23). |
 | M4g | **Reconnect.** See 5.5. | See 5.5. | Built and tested locally |
 
 **How to host a game.** After the first Fly and Pages deployment, open [Misfits United](https://misfits-united.pages.dev), choose **Play with friends**, create a room, select **Copy invite link** and send the link to friends. Pick seats and press **Kick off**.
@@ -326,7 +324,7 @@ Built; the log is in [docs/status.md](docs/status.md). Decisions A21 to A25. The
 **Risks.**
 - A server restart loses all active rooms (R11).
 - Corporate or school networks can block WebSockets, which is outside our control.
-- The simple netcode makes tackles feel late for far-away friends. M4f is the answer if playtests show it; it needs the acknowledged input sequence in the snapshot and a protocol version bump.
+- Check tackles and contested shots in a friends match. A server correction can move the player after contact, and a kick still waits for confirmation.
 
 ### 5.5 v1 finish line
 
@@ -352,7 +350,7 @@ Status: built and tested locally. Server tests cover seat recovery and expiry. T
 
 After the playtest, run a balance pass on `tuning.ts`, `bots/settings.ts` and `packages/content/src/data.ts`, and turn the notes into issues.
 
-**Post-v1 backlog.** Easy and hard bots, goalkeeper dive, health regeneration, prediction (M4f) if needed, Gizmo and the later power-ups, replays and shoot-outs, mobile and touch input.
+**Post-v1 backlog.** Easy and hard bots, goalkeeper dive, health regeneration, Gizmo and the later power-ups, replays and shoot-outs, mobile and touch input.
 
 ## 6. Testing
 
@@ -374,7 +372,7 @@ These are goals to measure against, not measured results. The v1 playtest record
 | Simulation step | Under 2 ms per tick on the server for one match |
 | First load | Playable main menu in under 5 seconds on a 20 Mbps connection |
 | Download size | Under 15 MB compressed for the first match |
-| Online play | Playable up to 120 ms round-trip latency (no prediction, A23) |
+| Online play | Playable up to 120 ms round-trip latency (local movement and aim, A23) |
 | Bandwidth | Under 20 kB/s per client |
 | Stability | No crash or stuck match in 10,000 bot soak matches |
 
@@ -395,7 +393,7 @@ These are goals to measure against, not measured results. The v1 playtest record
 
 ## 9. Next steps
 
-1. M0–M4 are built and have been played with a friend. M4f (prediction) is skipped.
+1. M0–M4 are built and have been played with a friend. M4f adds local movement and aiming and awaits a follow-up playtest.
 2. Build the v1 finish line (5.5): the remaining polish list and the measurements.
 3. Run the friends playtest against the three exit criteria, then the balance pass.
 4. Check that a first-time player can finish the tutorial, start offline and join a friends room unaided. Use the feedback to finish M5, then continue M6 (stadiums). Before M7 (accounts), settle moderation, privacy, analytics and backend operations (see section 5).

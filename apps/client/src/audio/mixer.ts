@@ -112,6 +112,9 @@ export class Mixer {
         this.output.release.value = 0.19;
         limitPeaks(c, this.output);
         this.ctx = c;
+        c.onstatechange = () => {
+          if (c.state === 'running') this.syncMusic();
+        };
         this.syncMusic();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
@@ -144,7 +147,8 @@ export class Mixer {
   private create(bank: Bank, bus: Bus, priority: number, pan = 0) {
     const c = this.ctx;
     const buffer = this.samples.buffers.get(bank);
-    if (!c || !this.output || !buffer || document.hidden || !this.volume(bus)) return;
+    // Don't queue hover sounds or other effects while the browser is waiting for input.
+    if (c?.state !== 'running' || !this.output || !buffer || document.hidden || !this.volume(bus)) return;
     if (this.active.size >= 40) {
       const victim = [...this.active].find((v) => v.priority < priority && !v.source.loop && v !== this.speech);
       if (!victim) return;

@@ -1,14 +1,14 @@
-import { encodeInput, REPEATED_COMMANDS, type MatchStartMessage, type Snapshot } from '@spf/protocol';
-import { clamp, type PlayerCommand, type PlayerLook, type SimEvent, type TeamId, type ViewState } from '@spf/sim';
+import { encodeInput, quantiseCommand, REPEATED_COMMANDS, type MatchStartMessage, type Snapshot } from '@spf/protocol';
+import { clamp, type PlayerCommand, type PlayerLook, type SimEvent, type TeamId } from '@spf/sim';
 import { blendViews } from './blend';
 import { buildHud } from './hud';
-import type { MatchResult, MatchSource } from './match-source';
+import { LocalPrediction } from './local-prediction';
+import type { MatchResult, MatchSource, MatchViewState } from './match-source';
 import type { HudState } from './store';
 
 /**
  * How far behind the newest snapshot the picture is drawn. Snapshots come every other tick, so this is about three
- * of them, which keeps the picture smooth when one arrives late. It is also the delay a player sees on top of the
- * network's (A23).
+ * of them, which keeps the picture smooth when one arrives late. The local pose is overlaid separately (A23).
  */
 export const INTERPOLATION_TICKS = 6;
 /** Beyond this the picture has fallen too far out of step to catch up smoothly, so it jumps. */
@@ -30,11 +30,15 @@ export class RemoteMatch implements MatchSource {
   private shownTick = -1;
   private seq = 0;
   private connected = true;
+  private readonly prediction?: LocalPrediction;
 
   constructor(
     start: MatchStartMessage,
     private readonly send: (packet: Uint8Array) => void,
+    predict = true,
   ) {
+    const look = start.controlled === null ? undefined : start.looks[start.controlled];
+    if (predict && start.controlled !== null && look) this.prediction = new LocalPrediction(start.controlled, look);
     this.looks = start.looks;
     this.nicknames = start.nicknames;
     this.controlled = start.controlled;
@@ -49,32 +53,39 @@ export class RemoteMatch implements MatchSource {
     if (this.snapshots.length > SNAPSHOTS_KEPT) this.snapshots.shift();
     // The first snapshot is enough to draw a picture, before the first tick runs.
     this.renderTick ??= snapshot.tick;
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      const ack = snapshot.motion?.lastAppliedSeq;
+      window.__spf?.onSnapshot?.(ack == null ? null : this.seq - ack, snapshot.tick - this.renderTick);
+    }
   }
 
   step(input: PlayerCommand): readonly SimEvent[] {
-    this.sendInput(input);
+    const command = quantiseCommand(input);
+    this.sendInput(command);
 
     const newest = this.snapshots.at(-1);
     if (!newest) return [];
     this.advance(newest);
 
     const shown = this.shown();
-    if (!shown || shown.tick <= this.shownTick) return [];
+    if (!shown) return [];
+    if (this.connected) this.prediction?.step(newest, shown, this.seq, command);
+    if (shown.tick <= this.shownTick) return [];
     // Events belong to the picture they happened in, so the sound and the camera shake line up with it.
     const events = this.snapshots.filter((snapshot) => snapshot.tick > this.shownTick && snapshot.tick <= shown.tick).flatMap((snapshot) => snapshot.events);
     this.shownTick = shown.tick;
     return events;
   }
 
-  view(): ViewState {
+  view(): MatchViewState {
     const { snapshots } = this;
     const at = this.shownIndex();
     const before = snapshots[at];
     if (!before || this.renderTick === null) throw new Error('No snapshot has arrived yet');
     const after = snapshots[at + 1];
-    if (!after) return before.view;
-    const amount = (this.renderTick - before.tick) / (after.tick - before.tick);
-    return blendViews(before.view, after.view, clamp(amount, 0, 1));
+    const amount = after ? clamp((this.renderTick - before.tick) / (after.tick - before.tick), 0, 1) : 0;
+    const world = after ? blendViews(before.view, after.view, amount) : before.view;
+    return this.prediction?.overlay(world, after, amount) ?? world;
   }
 
   hud(): HudState {
@@ -94,7 +105,10 @@ export class RemoteMatch implements MatchSource {
   /** Redundant commands must never cross a connection gap. */
   setConnected(connected: boolean): void {
     this.connected = connected;
-    if (!connected) this.sent.length = 0;
+    if (!connected) {
+      this.sent.length = 0;
+      this.prediction?.reset(this.snapshots.at(-1)?.tick);
+    }
   }
 
   private sendInput(input: PlayerCommand): void {

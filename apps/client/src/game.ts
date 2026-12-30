@@ -180,6 +180,7 @@ export class Game {
     if (!source || useGame.getState().screen !== 'playing') return;
 
     const input = this.input.read(this.camera.alpha);
+    if (import.meta.env.DEV) window.__spf?.onInput?.(input);
     const events = source.step(input);
 
     this.previous = this.current;

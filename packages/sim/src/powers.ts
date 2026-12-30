@@ -134,8 +134,11 @@ export function wallBoxes(world: PowerWorld): Box[] {
   }));
 }
 
+type WallBounds = Pick<Wall, 'minX' | 'maxX' | 'minZ' | 'maxZ'>;
+type Position = Pick<PlayerState, 'x' | 'z'>;
+
 /** Moves a player out of any ice wall they overlap. */
-export function pushOutOfWalls(world: PowerWorld, player: PlayerState): void {
+export function pushOutOfWalls(world: { walls: readonly WallBounds[] }, player: Position): void {
   for (const wall of world.walls) {
     const nearestX = clamp(player.x, wall.minX, wall.maxX);
     const nearestZ = clamp(player.z, wall.minZ, wall.maxZ);
@@ -155,7 +158,7 @@ export function pushOutOfWalls(world: PowerWorld, player: PlayerState): void {
 }
 
 /** The player's centre is inside the wall: leave through the nearest face. */
-function pushOutOfCentre(wall: Wall, player: PlayerState): void {
+function pushOutOfCentre(wall: WallBounds, player: Position): void {
   const exits: [number, number, number][] = [
     [player.x - wall.minX, wall.minX - PLAYER.radius, player.z],
     [wall.maxX - player.x, wall.maxX + PLAYER.radius, player.z],

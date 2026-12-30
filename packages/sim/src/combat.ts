@@ -181,13 +181,18 @@ function bodyHit(ctx: CombatContext, tackler: PlayerState, target: PlayerState, 
   ctx.events.push({ type: 'tackle', tacklerId: tackler.id, targetId: target.id, loserId: loser.id });
 }
 
-/** Puts the carried ball in front of the player, kept inside the boards. */
-export function carryBall(ctx: CombatContext, player: PlayerState): void {
-  if (player.carriedBallId === null) return;
-  const limitX = ctx.arena.halfWidth - BALL.radius;
-  const limitZ = ctx.arena.halfLength - BALL.radius;
+/** Both the simulation and the drawn pose use this offset at the boards. */
+export function carriedBallPosition(player: Pick<PlayerState, 'x' | 'z' | 'facingX' | 'facingZ'>, arena: ArenaConfig) {
+  const limitX = arena.halfWidth - BALL.radius;
+  const limitZ = arena.halfLength - BALL.radius;
   const x = clamp(player.x + player.facingX * PLAYER.carryDistance, -limitX, limitX);
   const z = clamp(player.z + player.facingZ * PLAYER.carryDistance, -limitZ, limitZ);
+  return { x, y: BALL.radius, z };
+}
+
+export function carryBall(ctx: CombatContext, player: PlayerState): void {
+  if (player.carriedBallId === null) return;
+  const { x, z } = carriedBallPosition(player, ctx.arena);
   ctx.physics.setBall(player.carriedBallId, [x, BALL.radius, z], [player.vx, 0, player.vz]);
 }
 

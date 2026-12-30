@@ -3,7 +3,7 @@ import { ACTION_CODES } from '@spf/sim';
 import type { JoinOptions } from './messages';
 
 /** Bump when the wire format changes. A client and a server with different versions refuse to play together. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** Message type bytes for the two binary messages. */
 export const INPUT_MESSAGE = 1;

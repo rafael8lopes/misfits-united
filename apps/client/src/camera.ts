@@ -1,6 +1,6 @@
 import { ArcRotateCamera, Scene, Vector3 } from './babylon';
 import { CAMERA_ALPHA, CAMERA_BETA, CAMERA_FOV, computeRigPose, smooth } from './camera-rig';
-import type { ViewState } from '@spf/sim';
+import type { MatchViewState } from './match-source';
 
 const FOLLOW_RATE = 6;
 const ZOOM_RATE = 2.5;
@@ -28,12 +28,12 @@ export function resetCamera(camera: ArcRotateCamera): void {
  */
 export function followAction(
   camera: ArcRotateCamera,
-  view: ViewState,
+  view: MatchViewState,
   controlled: number | null,
   dtSeconds: number,
   snap: boolean,
 ): void {
-  const ball = view.balls[0];
+  const ball = view.balls.find(({ id }) => id === view.localBall?.id) ?? view.balls[0];
   if (!ball) return;
   // A spectator has no character to keep in view, so the ball alone sets the framing.
   const player = (controlled === null ? undefined : view.players[controlled]) ?? ball;

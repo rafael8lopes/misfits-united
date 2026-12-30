@@ -10,6 +10,11 @@ export interface MatchConfig {
 
 export type MatchResult = Pick<MatchStatus, 'score' | 'winner' | 'goldenGoal'>;
 
+/** Draw the local ball at the interpolated feet or the fixed release point, keyed by its server ID. */
+export interface MatchViewState extends ViewState {
+  readonly localBall?: { readonly id: number; readonly attached: boolean };
+}
+
 /** The game loop and renderer use the same interface for local and online matches. */
 export interface MatchSource {
   /** One entry per character, in the order `view()` lists them. */
@@ -25,7 +30,7 @@ export interface MatchSource {
   /** Advances one fixed tick with the local player's input and returns what happened. */
   step(input: PlayerCommand): readonly SimEvent[];
   /** What to draw right now. */
-  view(): ViewState;
+  view(): MatchViewState;
   /** What the HUD shows right now. */
   hud(): HudState;
   /** The final result once the match has ended, otherwise null. */

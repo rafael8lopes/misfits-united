@@ -227,7 +227,55 @@ describe('a match over the network', () => {
     expect(hashSnapshot(replay.snapshot())).toBe(hashSnapshot(sim.snapshot()));
   });
 
-  it('drops queued steering on disconnect without a bot or the returning human releasing the old shot', () => {
+  it('recovers after a 100 ms burst with a turn and release while stepping exactly once per tick', () => {
+    const { core, session, sim } = strikerKickoff();
+    const me = sim.players[4]!;
+    Object.assign(me, { x: 6, z: 16, immunity: 60 });
+    const replay = new Simulation({ seed: SEED });
+    replay.restore(sim.snapshot());
+    const charge: PlayerCommand = { ...NEUTRAL_COMMAND, shoot: true, aim: { turn: 0, advance: false } };
+    const turn: PlayerCommand = { ...charge, aim: { turn: 1, advance: false } };
+    const commands = [...Array<PlayerCommand>(8).fill(charge), turn, charge, charge, NEUTRAL_COMMAND];
+    const send = (seq: number) => core.input('a', encodeInput({ seq, commands: [commands[seq - 1] ?? NEUTRAL_COMMAND] }));
+    let shots = 0;
+    for (let seq = 1; seq <= 30; seq++) {
+      if (seq === 15) for (let delayed = 9; delayed <= 14; delayed++) send(delayed);
+      if (seq < 9 || seq >= 15) send(seq);
+      core.step();
+      const events = replay.step(session.lastCommands);
+      shots += events.filter((event) => event.type === 'kick' && event.playerId === 4).length;
+    }
+    expect(shots).toBe(1);
+    expect(me.immunity).toBe(30);
+    expect(decodeSnapshot(session.snapshotFor('a')).motion).toMatchObject({ lastAppliedSeq: 28, gaps: 0 });
+    expect(hashSnapshot(replay.snapshot())).toBe(hashSnapshot(sim.snapshot()));
+  });
+
+  it('reports the last simulated human command privately, including repeated ticks and countdown', () => {
+    const room = startTwoPlayerMatch(PERFECT);
+    const session = room.core.match!;
+    const motion = (id: string) => decodeSnapshot(session.snapshotFor(id)).motion;
+    const packet = { seq: 3, commands: [NEUTRAL_COMMAND, NEUTRAL_COMMAND, NEUTRAL_COMMAND] };
+    session.receive('a', packet);
+    session.tick();
+    expect(motion('a')).toBeNull();
+    while (session.simulation.phase === 'countdown') session.tick();
+    expect(motion('a')?.lastAppliedSeq).toBeNull();
+    session.receive('a', { ...packet, seq: 6 });
+    session.tick();
+    expect(motion('a')?.lastAppliedSeq).toBe(4);
+    expect(motion('b')?.lastAppliedSeq).toBeNull();
+    expect(motion('spectator')).toBeNull();
+    for (let i = 0; i < 5; i++) session.tick();
+    expect(motion('a')?.lastAppliedSeq).toBe(6);
+    session.setAway('a');
+    session.tick();
+    expect(motion('a')).toBeNull();
+    session.setBack('a');
+    expect(motion('a')?.lastAppliedSeq).toBeNull();
+  });
+
+  it.each([0, 1, 3])('discards the old shot on disconnect with %i bot steps', (steps) => {
     const { core, sim } = strikerKickoff();
     const turn: PlayerCommand = { ...NEUTRAL_COMMAND, shoot: true, aim: { turn: -1, advance: false } };
     core.input('a', encodeInput({ seq: 3, commands: [turn, turn, turn] }));
@@ -235,7 +283,7 @@ describe('a match over the network', () => {
     const me = sim.players[4]!;
     expect(me.shotAim?.pending).toBe(-2);
     core.disconnect('a');
-    core.step();
+    for (let i = 0; i < steps; i++) core.step();
     expect(me.shotAim).toBeNull();
     core.reconnect('a');
     core.step();

@@ -1,22 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame } from './helpers';
+import { connectController, openGame } from './helpers';
 
 const layout = { A: 0, B: 1, X: 2, Y: 3, RT: 7, Menu: 9, Up: 12, Down: 13, Left: 14, Right: 15 };
 type Button = keyof typeof layout;
 
 // Keep the real animation and simulation loops. Only the browser's hardware samples are synthetic.
 async function controller(page: Page) {
-  await page.addInitScript(() => {
-    const pad = {
-      id: 'Xbox Controller',
-      index: 1,
-      mapping: 'standard',
-      connected: true,
-      axes: [0, 0],
-      buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
-    };
-    Object.defineProperty(navigator, 'getGamepads', { value: () => [null, pad] });
-  });
+  await connectController(page);
   async function hold(pressed: Button[], axes = [0, 0], connected = true) {
     await page.evaluate(
       async ({ buttons, axes, connected }) => {

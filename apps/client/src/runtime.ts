@@ -35,7 +35,7 @@ export async function prepareGame(canvas: HTMLCanvasElement, input: GameInput): 
   });
   const game = new Game(engine, pitch, camera, input);
   const online = new Online(game);
-  if (import.meta.env.DEV) window.__spf = { game, scene };
+  if (import.meta.env.DEV) window.__spf = { game, scene, ping: (callback) => online.ping(callback) };
 
   window.addEventListener('keydown', (event) => {
     const { screen } = useGame.getState();

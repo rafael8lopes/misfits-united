@@ -144,7 +144,7 @@ M3 is built and playable: pick four of five characters on the menu, play a match
 
 - Open **Sound** on the menu, in the lobby or while paused. The master mute and nine sliders persist under `spf.audio.v1`. Existing settings inherit the new Music slider at 55%.
 - The client plays a two-layer score, stadium recordings, ball and player contacts, designed powers and pre-rendered English dialogue for each character, the keeper and the announcer. The [audio notes](../apps/client/src/audio/README.md) list the sources, credits and clip format.
-- Audio follows the displayed frame. Stereo positions follow the home or away camera. Sound variation uses no simulation randomness. A first click or keypress enables audio. Pause and hidden tabs stop playback.
+- Audio follows the displayed frame. Stereo positions follow the home or away camera. Sound variation uses no simulation randomness. Sound starts automatically or, if the browser blocks autoplay, on the first click, tap or keypress. Pause and hidden tabs stop playback.
 - Run `pnpm --filter @spf/client test` and `pnpm --filter @spf/e2e test audio.spec.ts online.spec.ts`. After a production build, run `node e2e/check-csp.mjs` to check same-origin audio and the external connection policy.
 - For listening checks, compare a tap with a charged shot, trigger each signature, check the approach to a pickup and listen for the mix changes during a close finish. Try the voice and music sliders separately.
 

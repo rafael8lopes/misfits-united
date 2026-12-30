@@ -49,10 +49,40 @@ describe('InputQueue', () => {
     expect(drain(queue, 2)).toEqual([9, 10]);
   });
 
+  it('returns to two ticks of reserve after a six-packet stall without acknowledging synthetic repeats', () => {
+    const queue = new InputQueue();
+    for (let seq = 1; seq <= 8; seq++) {
+      queue.push(packet(seq, 100));
+      queue.next();
+    }
+    expect(queue.selectedSeq).toBe(6);
+    expect(drain(queue, 6)).toEqual([100, 100, 100, 100, 100, 100]);
+    expect(queue.selectedSeq).toBeNull();
+    for (let seq = 9; seq <= 14; seq++) queue.push(packet(seq, 100));
+    for (let seq = 15; seq <= 22; seq++) {
+      queue.push(packet(seq, 100));
+      expect(queue.next().moveX).toBe(1);
+      expect(queue.selectedSeq).toBeLessThanOrEqual(seq - 2);
+    }
+    expect(queue.selectedSeq).toBe(20);
+    expect(queue.gaps).toBe(0);
+  });
+
+  it('keeps reversals, sprint, taps, charge and release during catch-up', () => {
+    const queue = new InputQueue();
+    const turn: PlayerCommand = { ...press(0), shoot: true, aim: { turn: 1, advance: false } };
+    const commands = [press(100), press(-100), { ...press(-100), sprint: true }, press(0), turn, turn, press(0), { ...press(0), pass: true }];
+    queue.push({ seq: commands.length, commands });
+    expect(commands.map(() => queue.next())).toEqual(commands);
+    expect(queue.selectedSeq).toBe(8);
+  });
+
   it('drops the oldest commands when a client runs ahead', () => {
     const queue = new InputQueue(1);
     queue.push({ seq: 20, commands: Array.from({ length: 8 }, (_, i) => press(i + 13)) });
     queue.push({ seq: 28, commands: Array.from({ length: 8 }, (_, i) => press(i + 21)) });
-    expect(drain(queue, 1)[0]).toBeGreaterThan(13);
+    expect(drain(queue, 1)).toEqual([21]);
+    expect(queue.selectedSeq).toBe(21);
+    expect(queue.gaps).toBe(1);
   });
 });

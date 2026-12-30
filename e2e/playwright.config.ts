@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const isCI = !!process.env.CI;
 const baseURL = 'http://localhost:5174';
+const hardware = !isCI && process.env.SPF_E2E_HARDWARE === '1';
 
 export default defineConfig({
   testDir: 'tests',
@@ -26,9 +27,9 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         // Keep the desktop layout while SwiftShader draws a quarter as many pixels.
-        deviceScaleFactor: 0.5,
+        deviceScaleFactor: hardware ? 1 : 0.5,
         launchOptions: {
-          args: ['--mute-audio', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+          args: hardware ? ['--mute-audio'] : ['--mute-audio', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
         },
       },
     },
@@ -48,11 +49,11 @@ export default defineConfig({
       reuseExistingServer: !isCI,
     },
     {
-      // The same server with 100 ms of round-trip delay added, for the latency test.
+      // Override for the 0/40/100/120 ms control checks. Never reuse a process with a different delay.
       command: 'pnpm --filter @spf/server start',
-      env: { PORT: '2569', SPF_MATCH_SECONDS: '15', COLYSEUS_LATENCY: '100' },
+      env: { PORT: '2569', SPF_MATCH_SECONDS: '15', COLYSEUS_LATENCY: process.env.SPF_E2E_RTT ?? '100' },
       url: 'http://localhost:2569',
-      reuseExistingServer: !isCI,
+      reuseExistingServer: false,
     },
   ],
 });

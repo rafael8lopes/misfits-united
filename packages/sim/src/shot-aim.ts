@@ -30,7 +30,7 @@ function digitalTurn(state: ShotAim, aim: DigitalAim | 'repeat'): number {
 }
 
 /** Adjust the shared facing vector. Movement, the carried ball, the arrow and the kick all use it. */
-export function steerShot(player: PlayerState, command: PlayerCommand, inputLength: number): void {
+export function steerShot(player: Pick<PlayerState, 'shotAim' | 'vx' | 'vz' | 'facingX' | 'facingZ'>, command: PlayerCommand, inputLength: number): void {
   const state = (player.shotAim ??= { heldTicks: 0, pending: 0, advancing: player.vx !== 0 || player.vz !== 0 });
   let delta: number;
   if (command.aim && command.aim !== 'bot') {

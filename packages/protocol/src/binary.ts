@@ -51,6 +51,14 @@ export class ByteWriter {
     return this;
   }
 
+  f64(value: number): this {
+    if (!Number.isFinite(value)) throw new ProtocolError('Invalid number');
+    const data = new Uint8Array(8);
+    new DataView(data.buffer).setFloat64(0, value);
+    this.bytes.push(...data);
+    return this;
+  }
+
   toBytes(): Uint8Array {
     return Uint8Array.from(this.bytes);
   }
@@ -88,6 +96,14 @@ export class ByteReader {
 
   u32(): number {
     return ((this.u8() << 24) | (this.u8() << 16) | (this.u8() << 8) | this.u8()) >>> 0;
+  }
+
+  f64(): number {
+    if (this.remaining < 8) throw new ProtocolError('Message ended early');
+    const value = new DataView(this.bytes.buffer, this.bytes.byteOffset + this.offset, 8).getFloat64(0);
+    if (!Number.isFinite(value)) throw new ProtocolError('Invalid number');
+    this.offset += 8;
+    return value;
   }
 
   /** Throws unless the whole message has been read, so trailing garbage is not silently accepted. */

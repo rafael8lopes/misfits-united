@@ -1,12 +1,12 @@
 import { OUTFIELD_COLOURS, PlayerModels } from './player-models';
 import { Color4, ParticleSystem, RawTexture, Color3, type DynamicTexture, Space, Vector3, Mesh, MeshBuilder, Scene, TransformNode, VertexData, type StandardMaterial } from './babylon';
 import { findSignature } from '@spf/content';
-import { attackSign, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
+import { attackSign, carriedBallPosition, DEFAULT_ARENA, type SimEvent, BALL, PLAYER, type PlayerView, type TeamId, type ViewState } from '@spf/sim';
 import { jumped, lerp, TELEPORT_DISTANCE } from './blend';
 import type { CharacterModel } from './character-model';
 import { createFootballTexture } from './football-texture';
 import type { GoalCelebration } from './goal-celebration';
-import type { MatchSource } from './match-source';
+import type { MatchSource, MatchViewState } from './match-source';
 import { Materials } from './materials';
 import { Nameplate } from './nameplate';
 import { PropsView } from './props';
@@ -144,9 +144,10 @@ export class MatchView {
     this.props = new PropsView(scene, materials, (team, name) => this.models.player(name, 'mist', team, false));
   }
 
-  update(previous: ViewState, current: ViewState, alpha: number, dtSeconds: number, celebration?: GoalCelebration): void {
+  update(previous: ViewState, current: MatchViewState, alpha: number, dtSeconds: number, celebration?: GoalCelebration): void {
     this.seconds += dtSeconds;
     this.prints.update(dtSeconds, !!celebration);
+    let feet: ReturnType<typeof carriedBallPosition> | undefined;
     current.players.forEach((player, index) => {
       const meshes = this.players[index];
       const before = previous.players[index] ?? player;
@@ -166,6 +167,7 @@ export class MatchView {
       meshes.ring?.position.set(x, 0.05, z);
       meshes.ring?.setEnabled(!celebration);
       if (meshes.aim) {
+        if (current.localBall?.attached) feet = carriedBallPosition({ ...player, x, z }, DEFAULT_ARENA);
         meshes.aim.setEnabled(!celebration && player.carrying && !player.down);
         meshes.aim.position.set(x, AIM_HEIGHT, z);
         meshes.aim.rotation.y = yaw;
@@ -179,10 +181,12 @@ export class MatchView {
       (ball) => this.createBall(ball.id),
       (entry, ball) => {
         const before = previous.balls.find((b) => b.id === ball.id) ?? ball;
-        const t = jumped(before, ball) ? 1 : alpha;
-        const x = lerp(before.x, ball.x, t);
-        const y = lerp(before.y, ball.y, t);
-        const z = lerp(before.z, ball.z, t);
+        const local = current.localBall?.id === ball.id;
+        const t = local || jumped(before, ball) ? 1 : alpha;
+        const held = local ? feet : undefined;
+        const x = held?.x ?? lerp(before.x, ball.x, t);
+        const y = held?.y ?? lerp(before.y, ball.y, t);
+        const z = held?.z ?? lerp(before.z, ball.z, t);
 
         const dx = x - entry.mesh.position.x;
         const dz = z - entry.mesh.position.z;

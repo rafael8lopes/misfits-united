@@ -9,6 +9,7 @@ function fixture() {
   const param = () => ({ value: 0, setTargetAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
   class Context {
     currentTime = 0;
+    state = 'running';
     node() {
       return { context: this, connect: (node: AudioNode) => node, disconnect() {} };
     }

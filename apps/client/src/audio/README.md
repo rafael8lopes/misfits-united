@@ -2,7 +2,7 @@
 
 [Listen to a 21-second preview](../../../../assets/audio-preview.mp3) captured from the browser mixer with a scripted selection, kick-off, power, crossbar and goal sequence.
 
-Sound is on by default. The first player input unlocks playback. The game saves **Sound → Mute all** and the channel levels in `localStorage` under `spf.audio.v1`.
+Sound is on by default. Menu music starts automatically when the browser allows it. If the browser blocks autoplay, click, tap or press a key to start playback. The game saves **Sound → Mute all** and the channel levels in `localStorage` under `spf.audio.v1`.
 
 The files under `banks/` are the runtime assets. Vite fingerprints the MP3s and loads them from the game's origin. The browser decodes them in the background. Sessions that start muted wait until sound is enabled to download audio and open an audio context.
 

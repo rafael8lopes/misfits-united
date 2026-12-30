@@ -13,7 +13,7 @@ function score() {
 
 export function installAudio() {
   score();
-  for (const event of ['pointerdown', 'keydown']) window.addEventListener(event, () => audio.unlock(), true);
+  for (const event of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(event, () => audio.unlock(), true);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) audio.stop();
     else score();

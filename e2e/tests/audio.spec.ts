@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Start with a new player's preferences and let the game persist changes across reloads.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -9,9 +9,7 @@ declare global {
   }
 }
 
-test('audio unlocks on input, persists preferences and separates music, dialogue and match loops', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+async function openWithAudio(page: Page, url = '/') {
   await page.addInitScript(() => {
     const musicBanks = ['rhythm', 'anthem'];
     const files = new WeakMap<ArrayBuffer, string>();
@@ -47,27 +45,52 @@ test('audio unlocks on input, persists preferences and separates music, dialogue
       return start.apply(this, args);
     };
     window.playback = () => ({
-      music: [...active].filter(({ buffer }) => buffer && musicBanks.includes(decoded.get(buffer) ?? '')).length,
+      music: [...active].filter(
+        ({ buffer, context }) => context.state === 'running' && buffer && musicBanks.includes(decoded.get(buffer) ?? ''),
+      ).length,
       total: active.size,
       loaded: [...decoded.values()],
       played: [...played],
     });
   });
-  const playback = () => page.evaluate(() => window.playback());
+  // Playwright's DOM checks can activate Chromium. Let the game try autoplay before inspecting the page.
+  const music = page.waitForRequest((req) => req.resourceType() === 'fetch' && req.url().includes('/banks/rhythm.mp3'));
+  await Promise.all([music, page.goto(url)]);
+  return () => page.evaluate(() => window.playback());
+}
+
+test('menu music starts without input when autoplay is allowed', async ({ playwright, launchOptions, baseURL }) => {
+  const browser = await playwright.chromium.launch({
+    ...launchOptions,
+    args: [...(launchOptions.args ?? []), '--autoplay-policy=no-user-gesture-required'],
+  });
+  try {
+    const page = await browser.newPage();
+    const playback = await openWithAudio(page, baseURL);
+    await expect.poll(async () => (await playback()).music, { timeout: 20_000 }).toBe(2);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('audio unlocks on input, persists preferences and separates music, dialogue and match loops', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const playback = await openWithAudio(page);
   const music = async () => (await playback()).music;
   const loops = async () => (await playback()).total;
-  await page.goto('/');
   const sound = page.getByRole('button', { name: 'Sound' });
   const mute = page.getByLabel('Mute all');
   await expect(sound).toBeVisible({ timeout: 30000 });
-  // Verify that the decoded tracks stay silent until the first input.
+  // Chromium's default policy requires a gesture. An ordinary keypress should be enough.
   await expect
     .poll(async () => (await playback()).loaded, { timeout: 20_000, message: 'menu music banks decoded' })
     .toEqual(expect.arrayContaining(['rhythm', 'anthem']));
   expect(await loops()).toBe(0);
+  await page.keyboard.press('Tab');
+  await expect.poll(music).toBe(2);
   await sound.click();
   await expect(mute).not.toBeChecked();
-  await expect.poll(music).toBe(2);
   await page.getByLabel('Music').fill('0');
   await expect.poll(loops).toBe(0);
   await page.getByLabel('Announcer').fill('0');

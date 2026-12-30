@@ -250,6 +250,30 @@ describe('snapshots', () => {
     expect(buildSnapshot(sim, [], { team: 1, index: 6 }).hidden).toEqual([mate.id]);
   });
 
+  it('only carries private motion for an active controller and validates its flags and ball ID', () => {
+    const sim = new Simulation({ seed: 1, startPhase: 'playing' });
+    const me = sim.players[4]!;
+    Object.assign(me, { vx: -1.25, vz: 2, shootHeld: true, shotAim: { heldTicks: -20, pending: -1, advancing: true } });
+    me.effects.speedBurst = 361;
+    me.stamina = 20 - 1 / 60;
+    const viewer = { team: 0, index: 4 } as const;
+    const spectator = encodeSnapshot(buildSnapshot(sim, [], viewer));
+    expect(decodeSnapshot(spectator).motion).toBeNull();
+    spectator[spectator.length - 3] = 65;
+    expect(() => decodeSnapshot(spectator)).toThrow('Invalid motion flags');
+
+    const privateState = buildSnapshot(sim, [], { ...viewer, lastAppliedSeq: null });
+    expect(() => decodeSnapshot(encodeSnapshot({ ...privateState, motion: { ...privateState.motion!, stamina: -1 } }))).toThrow('Invalid stamina');
+    expect(() => encodeSnapshot({ ...privateState, motion: { ...privateState.motion!, stamina: NaN } })).toThrow(ProtocolError);
+    for (const lastAppliedSeq of [null, 0, 0xffffffff]) {
+      const snapshot = buildSnapshot(sim, [], { ...viewer, lastAppliedSeq, gaps: 5 });
+      expect(snapshot.motion?.carriedBallId).toBe(sim.balls[0]!.id);
+      expect(decodeSnapshot(encodeSnapshot(snapshot)).motion).toEqual(snapshot.motion);
+      const bad = { ...snapshot, motion: { ...snapshot.motion!, carriedBallId: 456 } };
+      expect(() => decodeSnapshot(encodeSnapshot(bad))).toThrow('Missing carried ball');
+    }
+  });
+
   it('fits in one small packet throughout a whole match', () => {
     let biggest = 0;
     for (const seed of [3, 4]) {
@@ -260,7 +284,7 @@ describe('snapshots', () => {
       for (let tick = 0; tick < 60 * 190 && sim.phase !== 'ended'; tick++) {
         pending.push(...sim.step(bots.commands(sim)));
         if (tick % 2 === 1) {
-          biggest = Math.max(biggest, encodeSnapshot(buildSnapshot(sim, pending, { team: 0, index: 4 })).length);
+          biggest = Math.max(biggest, encodeSnapshot(buildSnapshot(sim, pending, { team: 0, index: 4, lastAppliedSeq: tick + 1 })).length);
           pending = [];
         }
       }

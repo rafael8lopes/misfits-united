@@ -10,6 +10,7 @@ import {
   PICKUP_KINDS,
   SURFACES,
   type MatchStatus,
+  type PlayerMotion,
   type PlayerView,
   type SelfView,
   type SimEvent,
@@ -30,6 +31,14 @@ import {
 import { PLAYER_COUNT } from './messages';
 import { SNAPSHOT_MESSAGE } from './version';
 
+/** Only the human controlling this seat may receive these correction fields. */
+export type MotionSnapshot = Pick<PlayerMotion,
+  'vx' | 'vz' | 'stamina' | 'stumble' | 'recovery' | 'passHeld' | 'shootHeld' | 'shotAim' | 'effects' | 'carriedBallId'
+> & {
+  readonly lastAppliedSeq: number | null;
+  readonly gaps: number;
+};
+
 /** Everything one player needs to draw the match and fill the HUD at one moment. */
 export interface Snapshot {
   readonly tick: number;
@@ -37,6 +46,7 @@ export interface Snapshot {
   readonly view: ViewState;
   /** The HUD data of the character this client controls. */
   readonly self: SelfView;
+  readonly motion: MotionSnapshot | null;
   /** Indices of players whose data was withheld, such as invisible opponents. Their entries in `view` are blank. */
   readonly hidden: readonly number[];
   /** Everything that happened since the previous snapshot, so a snapshot sent less often than the simulation loses nothing. */
@@ -47,6 +57,9 @@ export interface Viewer {
   readonly team: TeamId;
   /** Index of the character this viewer controls. */
   readonly index: number;
+  /** Absent for spectators. Null for humans before the first applied input. */
+  readonly lastAppliedSeq?: number | null;
+  readonly gaps?: number;
 }
 
 /** What a client sees of a player it is not allowed to see. */
@@ -84,7 +97,17 @@ export function buildSnapshot(sim: Simulation, events: readonly SimEvent[], view
   const hidden = view.players.flatMap((player, index) => (player.invisible && sim.players[index]?.team !== viewer.team ? [index] : []));
   const players = view.players.map((player, index) => (hidden.includes(index) ? BLANK_PLAYER : player));
 
+  const { speedBurst, slow, slippery, infiniteStamina, mute } = me.effects;
+  const motion = viewer.lastAppliedSeq !== undefined && me.team === viewer.team && sim.phase === 'playing' ? {
+    lastAppliedSeq: viewer.lastAppliedSeq, gaps: (viewer.gaps ?? 0) & 255,
+    vx: me.vx, vz: me.vz, stamina: me.stamina, stumble: me.stumble, recovery: me.recovery,
+    passHeld: me.passHeld, shootHeld: me.shootHeld, carriedBallId: me.carriedBallId,
+    shotAim: me.shotAim && { ...me.shotAim },
+    effects: { speedBurst, slow, slippery, infiniteStamina, mute },
+  } : null;
+
   return {
+    motion,
     tick: sim.tick,
     status: captureStatus(sim),
     view: { ...view, players },
@@ -116,6 +139,50 @@ const optionalFromIndex = <T>(list: readonly T[], at: number, what: string): T |
 
 const SIGNATURE_IDS = SIGNATURES.map((signature) => signature.id);
 const id16 = (id: number): number => id & 0xffff;
+
+// The presence bits leave sequence zero and every 16-bit ball ID available.
+function writeMotion(w: ByteWriter, motion: MotionSnapshot | null): void {
+  if (!motion) {
+    w.u8(0);
+    return;
+  }
+  const { lastAppliedSeq, carriedBallId, shotAim, effects } = motion;
+  const flags = 1 | (lastAppliedSeq !== null ? 2 : 0) | (carriedBallId !== null ? 4 : 0) |
+    (motion.passHeld ? 8 : 0) | (motion.shootHeld ? 16 : 0) | (shotAim ? 32 : 0) | (shotAim?.advancing ? 64 : 0);
+  w.u8(flags).u8(motion.gaps);
+  if (lastAppliedSeq !== null) w.u32(lastAppliedSeq);
+  if (carriedBallId !== null) w.u16(id16(carriedBallId));
+  // A rounded stamina value can unlock sprint one tick early or late during replay.
+  w.i16(toFixed(motion.vx)).i16(toFixed(motion.vz)).f64(motion.stamina);
+  w.u16(motion.stumble).u16(motion.recovery);
+  w.u16(effects.speedBurst).u16(effects.slow).u16(effects.slippery).u16(effects.infiniteStamina).u16(effects.mute);
+  if (shotAim) {
+    // Once beyond the repeat delay, only the direction and continued hold matter.
+    w.i16(Math.max(-32768, Math.min(32767, shotAim.heldTicks))).i16(shotAim.pending);
+  }
+}
+
+function readMotion(r: ByteReader, balls: ViewState['balls']): MotionSnapshot | null {
+  const flags = bounded(r.u8(), 127);
+  if (flags === 0) return null;
+  if (!(flags & 1) || ((flags & 64) && !(flags & 32))) throw new ProtocolError('Invalid motion flags');
+  const gaps = r.u8();
+  const lastAppliedSeq = flags & 2 ? r.u32() : null;
+  const carriedBallId = flags & 4 ? r.u16() : null;
+  if (carriedBallId !== null && !balls.some((ball) => ball.id === carriedBallId)) throw new ProtocolError('Missing carried ball');
+  const vx = fromFixed(r.i16());
+  const vz = fromFixed(r.i16());
+  const stamina = r.f64();
+  if (stamina < 0 || stamina > 1000) throw new ProtocolError('Invalid stamina');
+  const stumble = r.u16();
+  const recovery = r.u16();
+  const effects = { speedBurst: r.u16(), slow: r.u16(), slippery: r.u16(), infiniteStamina: r.u16(), mute: r.u16() };
+  const shotAim = flags & 32 ? { heldTicks: r.i16(), pending: r.i16(), advancing: !!(flags & 64) } : null;
+  return {
+    gaps, lastAppliedSeq, carriedBallId, vx, vz, stamina, stumble, recovery, effects, shotAim,
+    passHeld: !!(flags & 8), shootHeld: !!(flags & 16),
+  };
+}
 
 export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
   const { status, view, self, events } = snapshot;
@@ -174,6 +241,7 @@ export function encodeSnapshot(snapshot: Snapshot): Uint8Array {
     w.u16(id16(decoy.id)).u8(decoy.team).i16(toFixed(decoy.x)).i16(toFixed(decoy.z)).i16(toFixed(decoy.vx)).i16(toFixed(decoy.vz));
   }
 
+  writeMotion(w, snapshot.motion);
   w.u16(events.length);
   for (const event of events) writeEvent(w, event);
   return w.toBytes();
@@ -317,10 +385,12 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     vz: fromFixed(r.i16()),
   }));
 
+  const motion = readMotion(r, balls);
   const events = Array.from({ length: bounded(r.u16(), MAX_SNAPSHOT_EVENTS) }, () => readEvent(r));
   r.finish();
 
   return {
+    motion,
     tick,
     status: { phase, phaseTicks, clockSeconds, goldenGoal, score, winner },
     view: { goal, players, balls, pickups, walls, decoys },

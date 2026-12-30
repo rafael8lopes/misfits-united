@@ -188,6 +188,9 @@ def guard(mode):
             print(f"Skipping Fly deploy during incident #{incident['number']}")
         else:
             subprocess.run(["flyctl", "deploy", "--app", APP, "--remote-only", "--ha=false"], check=True)
+            if output := os.getenv("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as stream:
+                    print("deployed=true", file=stream)
         return
     if mode == "recover" and not incident:
         raise ValueError("no open incident to recover")

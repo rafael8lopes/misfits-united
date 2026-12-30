@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -58,6 +59,22 @@ class GuardTest(unittest.TestCase):
             n = int(path.split("/")[-1])
             self.issues[n].update(body)
         return self.issues[n]
+
+    def test_only_a_completed_server_deploy_allows_the_web_release(self):
+        with tempfile.NamedTemporaryFile() as output, patch.dict(os.environ, GITHUB_OUTPUT=output.name):
+            with patch.object(guard.subprocess, "run") as deploy:
+                guard.write_issue(guard.INCIDENT, "hold")
+                guard.guard("deploy")
+                deploy.assert_not_called()
+                self.assertEqual(output.read(), b"")
+                self.issues.clear()
+                deploy.side_effect = RuntimeError("deploy failed")
+                with self.assertRaises(RuntimeError):
+                    guard.guard("deploy")
+                self.assertEqual(output.read(), b"")
+                deploy.side_effect = None
+                guard.guard("deploy")
+                self.assertEqual(output.read(), b"deployed=true\n")
 
     def test_traffic_boundaries_delayed_check_and_deploy_interlock(self):
         self.samples[self.end] = 9999

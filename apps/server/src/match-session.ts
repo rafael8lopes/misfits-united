@@ -24,6 +24,7 @@ interface Human {
   readonly team: TeamId;
   readonly nickname: string;
   queue: InputQueue;
+  lastAppliedSeq: number | null;
   /** Connection lost: the bots play the seat until the human is back or gives it up. */
   away: boolean;
 }
@@ -47,7 +48,7 @@ export class MatchSession {
     this.bots = new BotDriver(setup.seed);
     for (const seat of setup.seats) {
       const index = playerIndex(this.simulation, seat.team, seat.slot);
-      this.humans.set(seat.clientId, { index, team: seat.team, queue: new InputQueue(), nickname: seat.nickname, away: false });
+      this.humans.set(seat.clientId, { index, team: seat.team, queue: new InputQueue(), lastAppliedSeq: null, nickname: seat.nickname, away: false });
     }
   }
 
@@ -79,6 +80,8 @@ export class MatchSession {
 
   /** The seat goes back to the bots. */
   drop(clientId: string): void {
+    const human = this.humans.get(clientId);
+    if (human) this.simulation.releaseControl(human.index);
     this.humans.delete(clientId);
   }
 
@@ -86,6 +89,8 @@ export class MatchSession {
   setAway(clientId: string): void {
     const human = this.humans.get(clientId);
     if (!human) return;
+    this.simulation.releaseControl(human.index);
+    human.lastAppliedSeq = null;
     human.away = true;
     human.queue = new InputQueue();
   }
@@ -93,7 +98,9 @@ export class MatchSession {
   /** The human is back. Their commands drive the character again once the jitter buffer has refilled. */
   setBack(clientId: string): void {
     const human = this.humans.get(clientId);
-    if (human) human.away = false;
+    if (!human?.away) return;
+    this.simulation.releaseControl(human.index);
+    human.away = false;
   }
 
   tick(): void {
@@ -101,12 +108,20 @@ export class MatchSession {
     for (const human of this.humans.values()) if (!human.away) commands.set(human.index, human.queue.next());
 
     this.lastCommands = this.bots.commands(this.simulation, commands);
+    const playing = this.simulation.phase === 'playing';
     this.events.push(...this.simulation.step(this.lastCommands));
+    for (const human of this.humans.values()) {
+      if (!playing) human.lastAppliedSeq = null;
+      else if (!human.away && human.queue.selectedSeq !== null) human.lastAppliedSeq = human.queue.selectedSeq;
+    }
   }
 
   /** Reconnecting clients get the current state without consuming the next batch of events. */
   snapshotFor(clientId: string, events: readonly SimEvent[] = []): Uint8Array {
-    const viewer = this.humans.get(clientId) ?? { team: 0, index: 0 };
+    const human = this.humans.get(clientId);
+    const viewer = human && !human.away
+      ? { index: human.index, team: human.team, lastAppliedSeq: human.lastAppliedSeq, gaps: human.queue.gaps }
+      : { team: human?.team ?? 0, index: human?.index ?? 0 };
     return encodeSnapshot(buildSnapshot(this.simulation, events, viewer));
   }
 

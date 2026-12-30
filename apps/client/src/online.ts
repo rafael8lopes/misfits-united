@@ -36,6 +36,10 @@ export class Online {
 
   constructor(private readonly game: Game) {}
 
+  ping(callback: (ms: number) => void): void {
+    this.room?.ping(callback);
+  }
+
   create(nickname: string): Promise<void> {
     return this.connect(null, nickname);
   }
@@ -166,7 +170,9 @@ export class Online {
       if (!this.starting) return;
 
       // The first snapshot is what the match is drawn from, so the match begins when it arrives.
-      const match = new RemoteMatch(this.starting, (packet) => this.room?.sendBytes(MESSAGE.input, packet));
+      const match = new RemoteMatch(
+        this.starting, (packet) => this.room?.sendBytes(MESSAGE.input, packet), import.meta.env.VITE_PREDICTION !== 'false',
+      );
       match.setConnected(!useGame.getState().online.reconnecting);
       match.ingest(snapshot);
       this.match = match;

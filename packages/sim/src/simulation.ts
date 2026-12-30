@@ -37,8 +37,9 @@ import {
   useSignature,
   wallBoxes,
 } from './powers';
+import { clampToPitch, MOVE_DEADZONE, moveNormally, steerPlayer } from './player-motion';
 import { Rng } from './rng';
-import { cancelShot, steerShot } from './shot-aim';
+import { cancelShot } from './shot-aim';
 import { deriveStats } from './stats';
 import { clonePlayer, clonePowerWorld, createPowerWorld, emptyEffects } from './state';
 import type { PlayerState, Phase, PowerWorld, SimEvent } from './types';
@@ -50,8 +51,6 @@ import {
   KEEPER,
   KICK,
   MATCH,
-  PLAYER,
-  POWERS,
   TICK_RATE,
   TICK_SECONDS,
   ticksOf,
@@ -106,8 +105,6 @@ interface Edges {
 
 /** Character ids for formation slots 1 to 4 of each team. */
 export type Lineups = readonly [readonly string[], readonly string[]];
-
-const MOVE_DEADZONE = 0.01;
 
 function hasInput({ moveX, moveZ, sprint, pass, shoot, power, signature }: PlayerCommand): boolean {
   return Math.hypot(moveX, moveZ) > MOVE_DEADZONE || sprint || pass || shoot || power || signature;
@@ -213,6 +210,14 @@ export class Simulation {
   get winner(): TeamId | null {
     if (this.currentPhase !== 'ended' || this.score[0] === this.score[1]) return null;
     return this.score[0] > this.score[1] ? 0 : 1;
+  }
+
+  /** A controller change may happen twice before the next simulation step. */
+  releaseControl(index: number): void {
+    const player = this.playerList[index];
+    if (!player) return;
+    cancelShot(player);
+    player.shootHeld = player.passHeld = player.powerHeld = player.signatureHeld = false;
   }
 
   /** Advances one fixed tick. `commands[i]` drives `players[i]`; a missing command means no input. */
@@ -478,23 +483,7 @@ export class Simulation {
     const manual = command.aim !== 'bot';
     // A seat changing hands must never release the previous controller's shot.
     if (player.shootCharge > 0 && manual !== (player.shotAim !== null)) cancelShot(player);
-    const inputLength = Math.hypot(command.moveX, command.moveZ);
-    let moving = inputLength > MOVE_DEADZONE;
-    let dirX = moving ? command.moveX / Math.max(1, inputLength) : 0;
-    let dirZ = moving ? command.moveZ / Math.max(1, inputLength) : 0;
-
-    const aiming = manual && carrying && canAct(player) && !player.effects.mute && !edges.pass &&
-      (command.shoot || (edges.shootReleased && player.shotAim !== null));
-    if (aiming) {
-      // On release keep the last heading and stride through the kick, even if a movement key is down.
-      if (command.shoot) steerShot(player, command, inputLength);
-      moving = !!player.shotAim?.advancing;
-      dirX = moving ? player.facingX : 0;
-      dirZ = moving ? player.facingZ : 0;
-    } else if (moving && canAct(player)) {
-      player.facingX = command.moveX / inputLength;
-      player.facingZ = command.moveZ / inputLength;
-    }
+    const { moving, dirX, dirZ } = steerPlayer(player, command, edges, canAct(player));
     player.calling = attacking && !carrying && command.pass;
 
     if (edges.power) usePowerUp(ctx, player);
@@ -508,9 +497,9 @@ export class Simulation {
     if (player.actionTicks > 0) {
       this.driveAction(ctx, player);
     } else {
-      this.moveNormally(player, command, moving, dirX, dirZ);
+      moveNormally(player, command, moving, dirX, dirZ);
     }
-    this.clampToPitch(player);
+    clampToPitch(player, this.arena);
 
     if (carrying && canAct(player)) {
       this.handleKicks(ctx, player, command, edges);
@@ -574,29 +563,6 @@ export class Simulation {
     }
   }
 
-  private moveNormally(player: PlayerState, command: PlayerCommand, moving: boolean, dirX: number, dirZ: number): void {
-    const carrying = player.carriedBallId !== null;
-    const charging = carrying && (command.shoot || player.shotAim !== null);
-    const canSprint = player.stumble === 0 && player.recovery === 0;
-    const sprinting = moving && command.sprint && canSprint && player.stamina > 0 && !player.sprintLocked;
-
-    let speed = player.role === 'keeper' ? KEEPER.speed : sprinting ? player.stats.sprintSpeed : player.stats.runSpeed;
-    if (player.effects.speedBurst > 0) speed *= POWERS.speedBurstFactor;
-    if (player.effects.slow > 0) speed *= CURSE.slowFactor;
-    if (charging) speed *= PLAYER.chargeSpeedFactor;
-    if (player.stumble > 0) speed *= COMBAT.stumbleSpeedFactor;
-    if (player.recovery > 0) speed *= COMBAT.recoverySpeedFactor;
-    this.accelerate(player, dirX * speed, dirZ * speed);
-
-    if (sprinting && player.effects.infiniteStamina === 0) {
-      player.stamina = Math.max(0, player.stamina - PLAYER.sprintDrainPerSecond * TICK_SECONDS);
-      if (player.stamina === 0) player.sprintLocked = true;
-    } else {
-      player.stamina = Math.min(player.stats.staminaMax, player.stamina + player.stats.staminaRegen * TICK_SECONDS);
-      if (player.sprintLocked && player.stamina >= PLAYER.sprintResumeStamina) player.sprintLocked = false;
-    }
-  }
-
   private handleKicks(ctx: CombatContext, player: PlayerState, command: PlayerCommand, edges: Edges): void {
     const ballId = player.carriedBallId;
     if (ballId === null || player.effects.mute > 0) {
@@ -613,49 +579,6 @@ export class Simulation {
       const loft = KICK.shotMinLoft + (KICK.shotMaxLoft - KICK.shotMinLoft) * power;
       kickBall(ctx, player, ballId, speed, loft, 'shot');
       afterShot(ctx, player, ballId);
-    }
-  }
-
-  private accelerate(player: PlayerState, targetVx: number, targetVz: number): void {
-    const dx = targetVx - player.vx;
-    const dz = targetVz - player.vz;
-    const gap = Math.hypot(dx, dz);
-    const grip = player.effects.slippery > 0 ? CURSE.slipperyAccelerationFactor : 1;
-    const maxChange = player.stats.acceleration * grip * TICK_SECONDS;
-    if (gap <= maxChange) {
-      player.vx = targetVx;
-      player.vz = targetVz;
-    } else {
-      player.vx += (dx / gap) * maxChange;
-      player.vz += (dz / gap) * maxChange;
-    }
-    player.x += player.vx * TICK_SECONDS;
-    player.z += player.vz * TICK_SECONDS;
-  }
-
-  private clampToPitch(player: PlayerState): void {
-    let minX = -(this.arena.halfWidth - PLAYER.radius);
-    let maxX = -minX;
-    let minZ = -(this.arena.halfLength - PLAYER.radius);
-    let maxZ = -minZ;
-
-    if (player.role === 'keeper') {
-      const sign = attackSign(player.team);
-      const goalLineZ = -sign * (this.arena.halfLength - PLAYER.radius);
-      const innerZ = -sign * (this.arena.halfLength - KEEPER.areaDepth);
-      minZ = Math.min(goalLineZ, innerZ);
-      maxZ = Math.max(goalLineZ, innerZ);
-      maxX = KEEPER.areaHalfWidth - PLAYER.radius;
-      minX = -maxX;
-    }
-
-    if (player.x < minX || player.x > maxX) {
-      player.x = clamp(player.x, minX, maxX);
-      player.vx = 0;
-    }
-    if (player.z < minZ || player.z > maxZ) {
-      player.z = clamp(player.z, minZ, maxZ);
-      player.vz = 0;
     }
   }
 
@@ -686,7 +609,7 @@ export class Simulation {
     }
     for (const player of list) {
       pushOutOfWalls(ctx.world, player);
-      this.clampToPitch(player);
+      clampToPitch(player, this.arena);
     }
   }
 

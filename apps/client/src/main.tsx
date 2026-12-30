@@ -64,10 +64,9 @@ const painted = new Promise<void>((resolve) => {
     resolve,
   );
 });
-const loading = Promise.all([import('./runtime'), painted]).then(([{ prepareGame }]) => {
-  audio.prepare();
-  return prepareGame(canvas, input);
-});
+// Start the menu audio as soon as the poster is ready. Input retries if autoplay is blocked.
+void painted.then(() => audio.unlock());
+const loading = Promise.all([import('./runtime'), painted]).then(([{ prepareGame }]) => prepareGame(canvas, input));
 loading.then(
   (runtime) => {
     game = runtime.game;

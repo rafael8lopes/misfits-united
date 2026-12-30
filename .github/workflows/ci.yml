@@ -59,10 +59,14 @@ jobs:
 
   # Production deploys from main; pull requests from this repository get a preview URL of their own.
   deploy:
-    needs: [check, e2e]
+    needs: [check, e2e, fly-deploy]
+    # A pull request skips Fly. On main an incident can also skip it with a successful exit.
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      !cancelled() && needs.check.result == 'success' && needs.e2e.result == 'success' && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+         needs.fly-deploy.result == 'success' && needs.fly-deploy.outputs.deployed == 'true') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -87,6 +91,13 @@ jobs:
 
       # Cloudflare serves the site from the domain root, so the default base path of / is used.
       - run: pnpm build
+        env:
+          VITE_PREDICTION: ${{ vars.VITE_PREDICTION }}
+
+      - name: Verify the production server accepts this client protocol and roster
+        if: github.event_name == 'push'
+        timeout-minutes: 1
+        run: pnpm --filter @spf/server exec tsx tools/check-join.ts --official
 
       - id: deploy
         name: Deploy to Cloudflare Pages
@@ -105,6 +116,8 @@ jobs:
           echo "Deployed to $url" >> "$GITHUB_STEP_SUMMARY"
 
   fly-deploy:
+    outputs:
+      deployed: ${{ steps.guard.outputs.deployed }}
     needs: [check, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -122,6 +135,7 @@ jobs:
         with:
           version: '0.5.31'
       - name: Deploy unless a shutdown incident is open
+        id: guard
         env:
           GH_TOKEN: ${{ github.token }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
